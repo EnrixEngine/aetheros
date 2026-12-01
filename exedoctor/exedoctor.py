@@ -21,6 +21,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 
 # ---------------------------------------------------------------------------
 # Affichage
@@ -649,6 +650,137 @@ def slug(path):
     return re.sub(r"[^a-z0-9]+", "-", os.path.splitext(os.path.basename(path))[0].lower()).strip("-") or "app"
 
 
+PREFIX_ROOT = "~/.local/share/exedoctor/prefixes"
+
+
+def prefix_for(path):
+    """Préfixe du programme. Un programme déjà installé dans un préfixe y reste."""
+    root = os.path.realpath(os.path.expanduser(PREFIX_ROOT))
+    real = os.path.realpath(path)
+    if real.startswith(root + os.sep):
+        return os.path.join(root, real[len(root) + 1:].split(os.sep)[0])
+    return os.path.join(root, slug(path))
+
+
+def lnk_target(lnk):
+    """Chemin Windows visé par un raccourci .lnk, ou None."""
+    try:
+        with open(lnk, "rb") as f:
+            d = f.read()
+        if len(d) < 78 or struct.unpack_from("<I", d, 0)[0] != 0x4C:
+            return None
+        flags = struct.unpack_from("<I", d, 0x14)[0]
+        off = 76
+        if flags & 1:                                   # liste d'identifiants
+            off += 2 + struct.unpack_from("<H", d, off)[0]
+        if flags & 2:                                   # bloc LinkInfo
+            hdr = struct.unpack_from("<I", d, off + 4)[0]
+            if hdr >= 0x24:
+                o = off + struct.unpack_from("<I", d, off + 28)[0]
+                end = o
+                while d[end:end + 2] not in (b"\0\0", b""):
+                    end += 2
+                t = d[o:end].decode("utf-16-le", "replace")
+            else:
+                o = off + struct.unpack_from("<I", d, off + 16)[0]
+                t = d[o:d.index(b"\0", o)].decode("cp1252", "replace")
+            if t:
+                return t
+        m = re.search(rb"(?:[A-Za-z]\0:\0\\\0(?:[^\0]\0)+?\.\0e\0x\0e\0)", d)
+        if m:
+            return m.group(0).decode("utf-16-le", "replace")
+        m = re.search(rb"[A-Za-z]:\\[^\0]+?\.exe", d)
+        return m.group(0).decode("cp1252", "replace") if m else None
+    except (OSError, ValueError, struct.error):
+        return None
+
+
+def win_to_linux(prefix, win):
+    """Traduit un chemin Windows du disque C vers le fichier réel du préfixe, sans tenir compte de la casse."""
+    if not re.match(r"^[cC]:\\", win or ""):
+        return None
+    cur = os.path.join(prefix, "drive_c")
+    for part in [x for x in win[3:].split("\\") if x]:
+        try:
+            names = os.listdir(cur)
+        except OSError:
+            return None
+        hit = part if part in names else next((n for n in names if n.lower() == part.lower()), None)
+        if hit is None:
+            return None
+        cur = os.path.join(cur, hit)
+    return cur if os.path.isfile(cur) else None
+
+
+def extract_icon(exe, name):
+    """Icône du programme en PNG (si icoutils est présent), sinon None."""
+    wrestool, icotool = shutil.which("wrestool"), shutil.which("icotool")
+    if not (wrestool and icotool):
+        return None
+    out_dir = os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps")
+    tmp = tempfile.mkdtemp(prefix="exedoctor-")
+    try:
+        ico = os.path.join(tmp, "a.ico")
+        subprocess.run([wrestool, "-x", "-t", "14", "-o", ico, exe], capture_output=True, timeout=30)
+        if not os.path.isfile(ico) or os.path.getsize(ico) == 0:
+            return None
+        subprocess.run([icotool, "-x", "-o", tmp, ico], capture_output=True, timeout=30)
+        pngs = [os.path.join(tmp, f) for f in os.listdir(tmp) if f.endswith(".png")]
+        if not pngs:
+            return None
+        os.makedirs(out_dir, exist_ok=True)
+        dest = os.path.join(out_dir, name + ".png")
+        shutil.copyfile(max(pngs, key=os.path.getsize), dest)
+        return dest
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+SKIP_SHORTCUT = re.compile(r"unins|d[ée]sinstall|remove|readme|lisez|licen[cs]e|help|aide|website|site web", re.I)
+
+
+def create_shortcuts(prefix):
+    """Ajoute au menu des applications les programmes installés dans le préfixe.
+    Renvoie la liste des noms nouvellement ajoutés."""
+    apps = os.path.expanduser("~/.local/share/applications")
+    me = shutil.which("exedoctor") or os.path.abspath(__file__)
+    tag = os.path.basename(prefix)
+    added, seen = [], set()
+    lnks = []
+    for sub in ("ProgramData/Microsoft/Windows/Start Menu", "users"):
+        for root, _dirs, files in os.walk(os.path.join(prefix, "drive_c", sub)):
+            if sub == "users" and not re.search(r"Start Menu|Desktop|Bureau", root):
+                continue
+            lnks += [os.path.join(root, f) for f in files if f.lower().endswith(".lnk")]
+    for lnk in sorted(lnks):
+        name = os.path.splitext(os.path.basename(lnk))[0]
+        target = win_to_linux(prefix, lnk_target(lnk))
+        if not target or not target.lower().endswith(".exe") or target in seen:
+            continue
+        if SKIP_SHORTCUT.search(name) or SKIP_SHORTCUT.search(os.path.basename(target)):
+            continue
+        seen.add(target)
+        ident = f"aetheros-{tag}-{slug(name)}"
+        desktop = os.path.join(apps, ident + ".desktop")
+        if os.path.exists(desktop):
+            continue
+        icon = extract_icon(target, ident) or "application-x-ms-dos-executable"
+        quoted = target.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$")
+        os.makedirs(apps, exist_ok=True)
+        with open(desktop, "w") as f:
+            f.write("[Desktop Entry]\nType=Application\n"
+                    f"Name={name}\nComment=Programme Windows\n"
+                    f'Exec="{me}" run -y "{quoted}"\n'
+                    f"Icon={icon}\nTerminal=false\nCategories=Utility;\n"
+                    f"StartupWMClass={os.path.basename(target).lower()}\n"
+                    f"X-AETHERos-Prefix={prefix}\n")
+        os.chmod(desktop, 0o755)
+        added.append(name)
+    return added
+
+
 def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
     if platform.system() != "Linux":
         print(c("33", "Le mode 'run' ne fonctionne que sous Linux."))
@@ -656,7 +788,7 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
     if rep.blocking and not assume_yes:
         if input("Un problème bloquant a été détecté. Lancer quand même ? [o/N] ").lower() not in ("o", "oui", "y"):
             return 1
-    prefix = os.path.expanduser(f"~/.local/share/exedoctor/prefixes/{slug(path)}")
+    prefix = prefix_for(path)
     os.makedirs(prefix, exist_ok=True)
     env = dict(os.environ, WINEPREFIX=prefix, **rep.env)
     umu = shutil.which("umu-run")
@@ -714,6 +846,15 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
             print(c("33", f"Étape échouée (code {code}), on continue."))
     if code != 0:
         print(c("31", f"Le programme s'est terminé avec une erreur (code {code})."))
+    try:
+        added = create_shortcuts(prefix)
+    except OSError:
+        added = []
+    for n in added:
+        msg = f"{n} ajouté au menu des applications."
+        print(msg)
+        if log:
+            log(msg)
     return code
 
 
@@ -822,7 +963,7 @@ def gui(path, rep):
         return prepare_and_run(path, rep)
     if ok:
         notify(name, "Préparation en cours. Le premier lancement peut prendre quelques minutes.")
-        code = prepare_and_run(path, rep, assume_yes=True, log=lambda m: notify(name, m) if "Téléchargement" in m else None)
+        code = prepare_and_run(path, rep, assume_yes=True, log=lambda m: notify(name, m) if ("Téléchargement" in m or "ajouté au menu" in m) else None)
         if code != 0:
             show_error(name, f"Le programme s'est terminé avec une erreur (code {code}). "
                              "Le diagnostic automatique des plantages n'est pas encore disponible.")
