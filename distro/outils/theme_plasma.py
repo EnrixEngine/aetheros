@@ -1,4 +1,4 @@
-"""Génère le thème de panneaux AETHER (barre, fenêtres surgissantes, indicateurs des tâches).
+"""Génère les thèmes de panneaux AETHER et AETHER-clair (barre, fenêtres surgissantes, indicateurs des tâches).
 
 Les fichiers produits sont versionnés dans distro/system_files : relancer ce script après
 avoir changé une forme ou une couleur.
@@ -8,8 +8,9 @@ avoir changé une forme ou une couleur.
 import json
 import os
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "system_files", "usr", "share", "plasma",
-                   "desktoptheme", "AETHER")
+BASE = os.path.join(os.path.dirname(__file__), "..", "system_files", "usr", "share", "plasma",
+                    "desktoptheme")
+OUT = ""
 
 
 def write(rel, text):
@@ -89,46 +90,54 @@ def svg(body, w, h):
             f'{body}\n<rect id="hint-stretch-borders" x="-100" y="-40" width="8" height="8" fill="#000" fill-opacity="0"/>\n</svg>\n')
 
 
-INK = "#ffffff"
-PANEL = "#12141a"
 CYAN = "#3ee0e0"
 AMBER = "#f5c56b"
 
-# --- Barre du bas : pastille de verre sombre, filet de lumière d'un pixel.
-# --- Panneau du haut (heure) : aucun fond, le texte repose directement sur le fond d'écran.
-body, w, h = frame("", 0, 0, 16, 32, (PANEL, 0.80), (INK, 0.11))
-clear, _, h2 = frame("north", 0, h + 20, 16, 32, (INK, 0.0), (INK, 0.0))
-write("widgets/panel-background.svg",
-      svg("\n".join([body, hints("", 5, 5, 10, 10, -50), clear, hints("north", 4, 4, 6, 6, -30)]), w, h + 20 + h2))
 
-# --- Fenêtres surgissantes (menu, zone de notification, infobulles)
-body, w, h = frame("", 0, 0, 14, 32, ("#111318", 0.94), (INK, 0.10))
-write("dialogs/background.svg", svg(body + "\n" + hints("", 8, 8, 8, 8, -50), w, h))
-body, w, h = frame("", 0, 0, 8, 24, ("#16181e", 0.96), (INK, 0.10))
-write("widgets/tooltip.svg", svg(body + "\n" + hints("", 6, 6, 8, 8, -50), w, h))
+def build(name, label, ink, panel, dialog, tooltip, focus, panel_alpha, border_alpha):
+    """Écrit un thème complet. `ink` : couleur des filets et des repères ; `focus` : repère de l'application active."""
+    global OUT
+    OUT = os.path.join(BASE, name)
 
-# --- Tâches : icône fine, fond discret au survol, court trait sous l'application ouverte ou active.
-# Le trait occupe la seule partie étirable du bas du cadre : les coins larges le gardent court.
-states = [
-    ("normal", (INK, 0.0), (INK, 0.34)),
-    ("hover", (INK, 0.07), (INK, 0.55)),
-    ("focus", (INK, 0.0), (CYAN, 1.0)),
-    ("attention", (AMBER, 0.12), (AMBER, 1.0)),
-    ("minimized", (INK, 0.0), (INK, 0.18)),
-]
-parts, y = [], 0
-for name, fill, line in states:
-    body, w, h = frame(name, 0, y, 8, 8, fill, (INK, 0.0), radius=8, cw=18, underline=line)
-    parts.append(body)
-    parts.append(hints(name, 10, 10, 2, 2, -50 + 12 * len(parts)))
-    y += h + 20
-write("widgets/tasks.svg", svg("\n".join(parts), 44, y))
+    # --- Barre du bas : pastille de verre, filet de lumière d'un pixel.
+    # --- Panneau du haut (heure) : aucun fond, le texte repose directement sur le fond d'écran.
+    body, w, h = frame("", 0, 0, 16, 32, (panel, panel_alpha), (ink, border_alpha))
+    clear, _, h2 = frame("north", 0, h + 20, 16, 32, (ink, 0.0), (ink, 0.0))
+    write("widgets/panel-background.svg",
+          svg("\n".join([body, hints("", 5, 5, 10, 10, -50), clear, hints("north", 4, 4, 6, 6, -30)]), w, h + 20 + h2))
 
-write("metadata.json", json.dumps({
-    "KPlugin": {"Authors": [{"Name": "AETHER"}], "Description": "Panneaux de verre sombre d'AETHERos",
-                "Id": "AETHER", "License": "GPL-3.0", "Name": "AETHER", "Version": "0.1",
-                "Website": "https://github.com/EnrixEngine/aetheros"},
-    "X-Plasma-API": "5.0"}, indent=4, ensure_ascii=False) + "\n")
-write("plasmarc", "[ContrastEffect]\nenabled=true\ncontrast=0.3\nintensity=0.5\nsaturation=1.5\n\n"
-                  "[BlurBehindEffect]\nenabled=true\n")
-print("thème écrit dans", os.path.normpath(OUT))
+    # --- Fenêtres surgissantes (menu, zone de notification, infobulles)
+    body, w, h = frame("", 0, 0, 14, 32, (dialog, 0.94), (ink, border_alpha))
+    write("dialogs/background.svg", svg(body + "\n" + hints("", 8, 8, 8, 8, -50), w, h))
+    body, w, h = frame("", 0, 0, 8, 24, (tooltip, 0.96), (ink, border_alpha))
+    write("widgets/tooltip.svg", svg(body + "\n" + hints("", 6, 6, 8, 8, -50), w, h))
+
+    # --- Tâches : icône fine, fond discret au survol, court trait sous l'application ouverte ou active.
+    # Le trait occupe la seule partie étirable du bas du cadre : les coins larges le gardent court.
+    states = [
+        ("normal", (ink, 0.0), (ink, 0.34)),
+        ("hover", (ink, 0.07), (ink, 0.55)),
+        ("focus", (ink, 0.0), (focus, 1.0)),
+        ("attention", (AMBER, 0.12), (AMBER, 1.0)),
+        ("minimized", (ink, 0.0), (ink, 0.18)),
+    ]
+    parts, y = [], 0
+    for state, fill, line in states:
+        body, w, h = frame(state, 0, y, 8, 8, fill, (ink, 0.0), radius=8, cw=18, underline=line)
+        parts.append(body)
+        parts.append(hints(state, 10, 10, 2, 2, -50 + 12 * len(parts)))
+        y += h + 20
+    write("widgets/tasks.svg", svg("\n".join(parts), 44, y))
+
+    write("metadata.json", json.dumps({
+        "KPlugin": {"Authors": [{"Name": "AETHER"}], "Description": label,
+                    "Id": name, "License": "GPL-3.0", "Name": name, "Version": "0.1",
+                    "Website": "https://github.com/EnrixEngine/aetheros"},
+        "X-Plasma-API": "5.0"}, indent=4, ensure_ascii=False) + "\n")
+    write("plasmarc", "[ContrastEffect]\nenabled=true\ncontrast=0.3\nintensity=0.5\nsaturation=1.5\n\n"
+                      "[BlurBehindEffect]\nenabled=true\n")
+    print("thème écrit dans", os.path.normpath(OUT))
+
+
+build("AETHER", "Panneaux de verre sombre d'AETHERos", "#ffffff", "#12141a", "#111318", "#16181e", CYAN, 0.80, 0.11)
+build("AETHER-clair", "Panneaux de verre clair d'AETHERos", "#000000", "#ffffff", "#fbfbfc", "#ffffff", "#12b5ba", 0.78, 0.10)

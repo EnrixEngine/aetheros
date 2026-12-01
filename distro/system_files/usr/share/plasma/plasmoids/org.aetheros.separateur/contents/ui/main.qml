@@ -1,6 +1,7 @@
 // Filet de lumière vertical entre deux groupes d'icônes de la barre.
 import QtQuick
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 
@@ -19,7 +20,7 @@ PlasmoidItem {
             anchors.centerIn: parent
             width: parent.vertical ? Math.round(parent.width * 0.42) : 1
             height: parent.vertical ? 1 : Math.round(parent.height * 0.42)
-            color: "#ffffff"
+            color: Kirigami.Theme.textColor
             opacity: 0.16
         }
     }

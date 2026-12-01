@@ -44,7 +44,7 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: parent
             radius: 8
-            color: "#ffffff"
+            color: Kirigami.Theme.textColor
             opacity: zone.pressed ? 0.11 : (zone.containsMouse ? 0.07 : 0)
             Behavior on opacity { NumberAnimation { duration: 120 } }
         }

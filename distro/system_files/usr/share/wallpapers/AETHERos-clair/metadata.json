@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "AETHER"
+            }
+        ],
+        "Id": "AETHERos-clair",
+        "License": "CC-BY-SA-4.0",
+        "Name": "AETHERos clair"
+    }
+}

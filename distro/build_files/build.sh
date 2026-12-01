@@ -54,6 +54,13 @@ magick "$WP/3840x2160.jpg" -resize 600x338 "$LNF/contents/previews/preview.png"
 magick "$WP/3840x2160.jpg" -quality 92 /usr/share/backgrounds/aetheros.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default-dark.jxl
+# variante claire : même horizon, en plein jour
+WPC=/usr/share/wallpapers/AETHERos-clair/contents/images
+LNFC=/usr/share/plasma/look-and-feel/org.aetheros.desktop.clair
+install -d "$WPC" "$LNFC/contents/previews"
+magick -seed 7 -background none /ctx/branding/aetheros-fond-clair.svg -attenuate 0.08 +noise Gaussian     -depth 8 -quality 93 "$WPC/3840x2160.jpg"
+magick "$WPC/3840x2160.jpg" -resize 600x338 "$LNFC/contents/previews/preview.png"
+cp -a "$LNF/contents/splash" "$LNFC/contents/" 2>/dev/null || true
 # logo de l'écran de chargement : rendu en image fixe (les filtres du SVG ne sont pas gérés par Qt)
 magick -background none -density 300 /ctx/branding/aetheros-symbole-atome.svg -resize 720x720 "$LNF/contents/splash/images/aetheros.png"
 install -Dm644 /ctx/branding/aetheros-symbole.svg /usr/share/icons/hicolor/scalable/apps/aetheros-symbol.svg

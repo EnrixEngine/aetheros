@@ -5,6 +5,7 @@ exedoctor : ce fichier ne fait qu'afficher le rapport et suivre le lancement.
 """
 import os
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -21,6 +22,17 @@ BRANDING = "/usr/share/aetheros/branding"
 
 def _file_url(path):
     return QUrl.fromLocalFile(path).toString() if path and os.path.isfile(path) else ""
+
+
+def is_dark():
+    """Vrai si le thème du système est sombre (d'après la couleur de fond des fenêtres)."""
+    try:
+        raw = subprocess.run(["kreadconfig6", "--file", "kdeglobals", "--group", "Colors:Window",
+                              "--key", "BackgroundNormal"], capture_output=True, text=True, timeout=5).stdout
+        r, g, b = (int(x) for x in raw.strip().split(",")[:3])
+        return (r * 299 + g * 587 + b * 114) / 1000 < 128
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return True
 
 
 def program_running(exe):
@@ -90,6 +102,10 @@ class Backend(QObject):
     @Property(str, constant=True)
     def logo(self):
         return _file_url(os.path.join(BRANDING, "aetheros-symbole.svg"))
+
+    @Property(bool, constant=True)
+    def dark(self):
+        return is_dark()
 
     @Property(str, constant=True)
     def fontFamily(self):

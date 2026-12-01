@@ -247,6 +247,50 @@ def btctl(*args, timeout=6):
     return sh(["timeout", str(timeout), "bluetoothctl", *args], timeout + 3)
 
 
+PROFILE_LABELS = (("off", "Désactivé"),
+                  ("a2dp-sink", "Écoute haute qualité sur cet appareil"),
+                  ("headset-head-unit", "Casque avec micro (appels, discussion)"),
+                  ("bap-", "Écoute basse consommation"),
+                  ("a2dp-source", "Musique de l'appareil sur ce PC"),
+                  ("audio-gateway", "Appels de l'appareil sur ce PC"))
+
+
+def profile_label(name, fallback):
+    for prefix, label in PROFILE_LABELS:
+        if name.startswith(prefix):
+            return label
+    return fallback or name
+
+
+def bt_cards():
+    """Les appareils audio Bluetooth connectés et les usages qu'ils proposent."""
+    code, out, _ = sh(["pactl", "-f", "json", "list", "cards"])
+    try:
+        cards = json.loads(out) if code == 0 else []
+    except ValueError:
+        cards = []
+    res = {}
+    for card in cards:
+        name = card.get("name", "")
+        if not name.startswith("bluez_card."):
+            continue
+        profiles, seen = [], set()
+        for key, prof in (card.get("profiles") or {}).items():
+            if not prof.get("available", True) and key != "off":
+                continue
+            label = profile_label(key, prof.get("description", ""))
+            if label in seen:               # plusieurs codecs pour un même usage : on garde le premier
+                continue
+            seen.add(label)
+            profiles.append({"id": key, "label": label})
+        active = card.get("active_profile", "")
+        index = next((i for i, pr in enumerate(profiles)
+                      if pr["id"] == active or pr["label"] == profile_label(active, "")), 0)
+        mac = name[len("bluez_card."):].replace("_", ":")
+        res[mac.upper()] = {"card": name, "profiles": profiles, "profileIndex": index}
+    return res
+
+
 def load_bluetooth():
     code, out, _ = btctl("show")
     if code != 0 or "Controller" not in out:
@@ -261,7 +305,12 @@ def load_bluetooth():
             info = btctl("info", f[1])[1]
             if "Paired: yes" not in info and "Connected: yes" not in info:
                 continue
-            devices.append({"mac": f[1], "name": f[2], "connected": "Connected: yes" in info})
+            phone = "Icon: phone" in info
+            devices.append({"mac": f[1], "name": f[2], "connected": "Connected: yes" in info, "phone": phone,
+                            "card": "", "profiles": [], "profileIndex": 0})
+    cards = bt_cards() if devices else {}
+    for d in devices:
+        d.update(cards.get(d["mac"].upper(), {}))
     devices.sort(key=lambda d: (not d["connected"], d["name"].lower()))
     return {"present": True, "on": on, "devices": devices}
 
@@ -270,7 +319,7 @@ def load_bluetooth():
 def wallpapers():
     out = []
     try:
-        names = sorted(os.listdir(WALLPAPERS), key=lambda n: (n != "AETHERos", n.lower()))
+        names = sorted(os.listdir(WALLPAPERS), key=lambda n: (not n.startswith("AETHERos"), n.lower()))
     except OSError:
         names = []
     for name in names:
@@ -300,6 +349,19 @@ def wallpapers():
     return out[:36]
 
 
+def is_dark():
+    """Vrai si le thème du système est sombre (d'après la couleur de fond des fenêtres)."""
+    raw = sh(["kreadconfig6", "--file", "kdeglobals", "--group", "Colors:Window", "--key", "BackgroundNormal"])[1]
+    try:
+        r, g, b = (int(x) for x in raw.split(",")[:3])
+        return (r * 299 + g * 587 + b * 114) / 1000 < 128
+    except ValueError:
+        return True
+
+
+THEMES = {"sombre": ("org.aetheros.desktop", "AETHERos"), "clair": ("org.aetheros.desktop.clair", "AETHERos-clair")}
+
+
 def current_wallpaper():
     for line in read(os.path.join(HOME, ".config/plasma-org.kde.plasma.desktop-appletsrc")).splitlines():
         if line.startswith("Image="):
@@ -308,7 +370,8 @@ def current_wallpaper():
 
 
 def load_apparence():
-    return {"wallpapers": wallpapers(), "wallpaper": current_wallpaper()}
+    return {"wallpapers": wallpapers(), "wallpaper": current_wallpaper(),
+            "theme": "sombre" if is_dark() else "clair"}
 
 
 # --------------------------------------------------------------------------- Programmes Windows
@@ -361,6 +424,8 @@ class Backend(QObject):
     noticeChanged = Signal()
     pageChanged = Signal()
     displayPendingChanged = Signal()
+    darkChanged = Signal()
+    _themed = Signal(bool)
     updateChanged = Signal()
     raiseRequested = Signal()
     _loaded = Signal(str, object)
@@ -375,6 +440,8 @@ class Backend(QObject):
         self._page = page if page in PAGES else PAGES[0]
         self._previous = None            # (écran, mode) à rétablir si l'image ne convient pas
         self._upd = {"state": "idle", "text": ""}
+        self._dark = is_dark()
+        self._themed.connect(self._on_themed)
         self._loaded.connect(self._on_loaded)
         self._said.connect(self._on_said)
         self._update.connect(self._on_update)
@@ -403,6 +470,15 @@ class Backend(QObject):
     @Property("QVariantMap", notify=updateChanged)
     def update(self):
         return self._upd
+
+    @Property(bool, notify=darkChanged)
+    def dark(self):
+        return self._dark
+
+    def _on_themed(self, dark):
+        if dark != self._dark:
+            self._dark = dark
+            self.darkChanged.emit()
 
     @Property("QVariantMap", constant=True)
     def advanced(self):
@@ -556,7 +632,34 @@ class Backend(QObject):
         self._act("bluetooth", ["timeout", "25", "bluetoothctl", "connect" if connect else "disconnect", mac],
                   fail="L'appareil n'a pas répondu.", timeout=30)
 
+    @Slot(str, str)
+    def setCardProfile(self, card, profile):
+        self._act("bluetooth", ["pactl", "set-card-profile", card, profile],
+                  fail="Cet usage n'est pas disponible pour le moment.")
+
     # ---- apparence
+    @Slot(str)
+    def setTheme(self, mode):
+        """Bascule tout le système (fenêtres, barre, icônes) entre le thème sombre et le thème clair."""
+        if mode not in THEMES:
+            return
+        package, wallpaper = THEMES[mode]
+
+        def job():
+            code, _, err = sh(["plasma-apply-lookandfeel", "--apply", package], 60)
+            if code != 0:
+                self._said.emit("Le thème n'a pas pu être appliqué." + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
+            else:
+                # le fond d'écran suit le thème, sauf si l'utilisateur a choisi une autre image
+                current = current_wallpaper()
+                if not current or os.path.basename(current).startswith("AETHERos"):
+                    sh(["plasma-apply-wallpaperimage", os.path.join(WALLPAPERS, wallpaper)])
+                # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
+                sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
+            self._themed.emit(is_dark())
+            self._load("apparence")
+        self._thread(job)
+
     @Slot(str)
     def setWallpaper(self, path):
         self._act("apparence", ["plasma-apply-wallpaperimage", path],

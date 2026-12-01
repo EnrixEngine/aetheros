@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "AETHER"
+            }
+        ],
+        "Description": "Panneaux de verre clair d'AETHERos",
+        "Id": "AETHER-clair",
+        "License": "GPL-3.0",
+        "Name": "AETHER-clair",
+        "Version": "0.1",
+        "Website": "https://github.com/EnrixEngine/aetheros"
+    },
+    "X-Plasma-API": "5.0"
+}

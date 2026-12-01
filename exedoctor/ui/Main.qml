@@ -15,17 +15,19 @@ ApplicationWindow {
     height: Math.min(page.implicitHeight + 60, 820)
     minimumWidth: 600
     minimumHeight: 300
-    color: "#111318"
+    color: dark ? "#111318" : "#f3f4f6"
 
-    readonly property color ink: "#f5f5f7"
-    readonly property color inkSoft: "#a1a1a6"
-    readonly property color inkFaint: "#6e6e73"
-    readonly property color accent: "#3ee0e0"
-    readonly property color good: "#4ade9c"
-    readonly property color amber: "#f5c56b"
-    readonly property color red: "#ff6b6b"
-    readonly property color hairline: Qt.rgba(1, 1, 1, 0.09)
-    readonly property color surface: Qt.rgba(1, 1, 1, 0.04)
+    readonly property bool dark: backend.dark
+    readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
+    readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
+    readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
+    readonly property color accent: dark ? "#3ee0e0" : "#12a4aa"
+    readonly property color good: dark ? "#4ade9c" : "#12925a"
+    readonly property color amber: dark ? "#f5c56b" : "#b97800"
+    readonly property color red: dark ? "#ff6b6b" : "#d1383f"
+    readonly property color hairline: veil(0.09)
+    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.04) : "#ffffff"
+    function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
     readonly property string face: backend.fontFamily
     readonly property var info: backend.info
     readonly property string level: backend.state === "error" ? "bad" : info.level
@@ -106,9 +108,9 @@ ApplicationWindow {
                 anchors.fill: parent
                 radius: 11
                 color: btn.primary ? (btn.down ? Qt.darker(win.accent, 1.12) : win.accent)
-                                   : (btn.down ? Qt.rgba(1, 1, 1, 0.11) : btn.hovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.045))
+                                   : (btn.down ? win.veil(0.11) : btn.hovered ? win.veil(0.08) : win.veil(0.045))
                 border.width: 1
-                border.color: btn.primary ? Qt.rgba(1, 1, 1, 0.35) : win.hairline
+                border.color: btn.primary ? win.veil(0.35) : win.hairline
             }
             Rectangle {          // anneau de focus clavier
                 anchors.fill: parent
@@ -140,8 +142,8 @@ ApplicationWindow {
                 border.width: 1
                 border.color: win.hairline
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: backend.programIcon !== "" ? Qt.rgba(1, 1, 1, 0.07) : "#2a6f73" }
-                    GradientStop { position: 1.0; color: backend.programIcon !== "" ? Qt.rgba(1, 1, 1, 0.03) : "#16383b" }
+                    GradientStop { position: 0.0; color: backend.programIcon !== "" ? win.veil(0.07) : "#2a6f73" }
+                    GradientStop { position: 1.0; color: backend.programIcon !== "" ? win.veil(0.03) : "#16383b" }
                 }
                 Image {
                     visible: backend.programIcon !== ""
@@ -189,7 +191,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
-                        strokeColor: Qt.rgba(1, 1, 1, 0.08); strokeWidth: 4; fillColor: "transparent"
+                        strokeColor: win.veil(0.08); strokeWidth: 4; fillColor: "transparent"
                         PathAngleArc { centerX: 40; centerY: 40; radiusX: 36; radiusY: 36; startAngle: 0; sweepAngle: 360 }
                     }
                     ShapePath {
@@ -285,7 +287,7 @@ ApplicationWindow {
             Layout.topMargin: 14
             implicitHeight: 3
             clip: true
-            Rectangle { anchors.fill: parent; radius: 2; color: Qt.rgba(1, 1, 1, 0.08) }
+            Rectangle { anchors.fill: parent; radius: 2; color: win.veil(0.08) }
             Rectangle {
                 id: runner
                 width: parent.width * 0.28

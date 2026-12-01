@@ -15,17 +15,21 @@ ApplicationWindow {
     height: 680
     minimumWidth: 820
     minimumHeight: 520
-    color: "#111318"
+    color: dark ? "#111318" : "#f3f4f6"
 
-    readonly property color ink: "#f5f5f7"
-    readonly property color inkSoft: "#a1a1a6"
-    readonly property color inkFaint: "#6e6e73"
+    readonly property bool dark: backend.dark
+    readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
+    readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
+    readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
     readonly property color accent: "#3ee0e0"
-    readonly property color good: "#4ade9c"
-    readonly property color amber: "#f5c56b"
-    readonly property color red: "#ff6b6b"
-    readonly property color hairline: Qt.rgba(1, 1, 1, 0.09)
-    readonly property color surface: Qt.rgba(1, 1, 1, 0.04)
+    readonly property color accentInk: dark ? "#3ee0e0" : "#0a959b"     // accent lisible en trait fin
+    readonly property color good: dark ? "#4ade9c" : "#12925a"
+    readonly property color amber: dark ? "#f5c56b" : "#b97800"
+    readonly property color red: dark ? "#ff6b6b" : "#d1383f"
+    readonly property color hairline: veil(0.07)
+    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.04) : "#ffffff"
+    readonly property color popup: dark ? "#1a1d24" : "#ffffff"
+    function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
     readonly property string face: "Inter"
     readonly property var d: backend.data
     readonly property bool loading: backend.busy.indexOf(backend.page) >= 0
@@ -34,17 +38,17 @@ ApplicationWindow {
         { key: "systeme", title: "Système", sub: "Votre appareil et la version d'AETHERos",
           glyph: "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 9.2v4.4M10 6.3v.4" },
         { key: "affichage", title: "Affichage", sub: "Définition, fréquence et taille des éléments",
-          glyph: "M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3" },
+          glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3" },
         { key: "son", title: "Son", sub: "Sortie, micro et volume",
-          glyph: "M3.5 8v4h2.8l3.7 3V5L6.3 8zM13 7.5a3.5 3.5 0 0 1 0 5M15 5.5a6.3 6.3 0 0 1 0 9" },
+          glyph: "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.300 7.600a3.400 3.400 0 0 1 0 4.800M15.400 5.600a6.200 6.200 0 0 1 0 8.800" },
         { key: "reseau", title: "Réseau", sub: "Wi-Fi et connexion par câble",
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
-        { key: "bluetooth", title: "Bluetooth", sub: "Manettes, casques et autres appareils sans fil",
+        { key: "bluetooth", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
           glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7" },
-        { key: "apparence", title: "Apparence", sub: "Le fond d'écran du bureau",
-          glyph: "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 2.6v14.8M10 6.2h6.2M10 10h7.4M10 13.8h6.2" },
+        { key: "apparence", title: "Apparence", sub: "Thème sombre ou clair, fond d'écran",
+          glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
         { key: "windows", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
-          glyph: "M3 4.5h14v11H3zM3 8h14M5.4 6.2h.2M7.6 6.2h.2" },
+          glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
         { key: "maj", title: "Mises à jour", sub: "Version installée et nouvelles versions",
           glyph: "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2" }
     ]
@@ -100,18 +104,19 @@ ApplicationWindow {
         font.family: win.face
         font.pixelSize: 11
         font.weight: Font.DemiBold
-        font.letterSpacing: 1.6
+        font.letterSpacing: 1.4
         font.capitalization: Font.AllUppercase
+        Layout.topMargin: 6
     }
 
     component Card: Rectangle {
         default property alias content: cardColumn.data
         Layout.fillWidth: true
         implicitHeight: cardColumn.implicitHeight
-        radius: 14
+        radius: 16
         color: win.surface
-        border.width: 1
-        border.color: win.hairline
+        border.width: win.dark ? 0 : 1
+        border.color: win.veil(0.08)
         ColumnLayout {
             id: cardColumn
             anchors.left: parent.left
@@ -129,11 +134,11 @@ ApplicationWindow {
         property bool last: false
         default property alias controls: rowSide.data
         Layout.fillWidth: true
-        implicitHeight: Math.max(60, texts.implicitHeight + 24)
+        implicitHeight: Math.max(64, texts.implicitHeight + 28)
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 18
-            anchors.rightMargin: 16
+            anchors.leftMargin: 20
+            anchors.rightMargin: 18
             spacing: 14
             Glyph { visible: row.glyph !== ""; d: row.glyph; tint: row.glyphTint; Layout.alignment: Qt.AlignVCenter }
             ColumnLayout {
@@ -150,9 +155,10 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 18
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
             height: 1
-            color: win.hairline
+            color: win.veil(0.06)
         }
     }
 
@@ -167,7 +173,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             radius: 13
-            color: tg.on ? win.accent : Qt.rgba(1, 1, 1, 0.12)
+            color: tg.on ? win.accent : win.veil(0.16)
             border.width: tg.activeFocus ? 1 : 0
             border.color: win.ink
             Behavior on color { ColorAnimation { duration: 140 } }
@@ -175,7 +181,7 @@ ApplicationWindow {
                 width: 20; height: 20; radius: 10
                 y: 3
                 x: tg.on ? parent.width - width - 3 : 3
-                color: tg.on ? "#04181a" : win.ink
+                color: tg.on ? "#04181a" : (win.dark ? win.ink : "#ffffff")
                 Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             }
         }
@@ -203,11 +209,37 @@ ApplicationWindow {
         background: Rectangle {
             radius: 10
             color: pill.primary ? (pill.down ? Qt.darker(win.accent, 1.12) : win.accent)
-                                : (pill.down ? Qt.rgba(1, 1, 1, 0.11) : pill.hovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.045))
+                                : (pill.down ? win.veil(0.11) : pill.hovered ? win.veil(0.08) : win.veil(0.045))
             opacity: pill.enabled ? 1 : 0.5
             border.width: 1
             border.color: pill.activeFocus ? win.ink : (pill.primary ? "transparent" : win.hairline)
         }
+    }
+
+    component IconButton: Item {
+        id: ib
+        property string glyph: ""
+        property string hint: ""
+        property color tint: win.inkSoft
+        signal clicked()
+        implicitWidth: 36; implicitHeight: 36
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: hint
+        Keys.onReturnPressed: clicked()
+        Keys.onSpacePressed: clicked()
+        Rectangle {
+            anchors.fill: parent
+            radius: 18
+            color: ibArea.pressed ? win.veil(0.12) : ibArea.containsMouse ? win.veil(0.08) : "transparent"
+            border.width: ib.activeFocus ? 1 : 0
+            border.color: win.inkSoft
+        }
+        Glyph { anchors.centerIn: parent; d: ib.glyph; tint: ibArea.containsMouse ? win.ink : ib.tint }
+        MouseArea { id: ibArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ib.clicked() }
+        ToolTip.visible: ibArea.containsMouse && hint !== ""
+        ToolTip.delay: 600
+        ToolTip.text: hint
     }
 
     component Choice: Item {
@@ -222,7 +254,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             radius: 10
-            color: chArea.containsMouse || pop.opened ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.045)
+            color: chArea.containsMouse || pop.opened ? win.veil(0.08) : win.veil(0.045)
             border.width: 1
             border.color: ch.activeFocus ? win.ink : win.hairline
         }
@@ -242,7 +274,7 @@ ApplicationWindow {
             width: ch.width
             height: Math.min(options.contentHeight + 12, 268)
             padding: 6
-            background: Rectangle { radius: 11; color: "#1a1d24"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.13) }
+            background: Rectangle { radius: 11; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
             contentItem: ListView {
                 id: options
                 clip: true
@@ -256,14 +288,14 @@ ApplicationWindow {
                     width: options.width
                     height: 32
                     radius: 7
-                    color: optArea.containsMouse || options.currentIndex === index ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                    color: optArea.containsMouse || options.currentIndex === index ? win.veil(0.08) : "transparent"
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 10
                         font.pixelSize: 13
                         text: modelData.label
-                        color: index === ch.current ? win.accent : win.ink
+                        color: index === ch.current ? win.accentInk : win.ink
                     }
                     MouseArea { id: optArea; anchors.fill: parent; hoverEnabled: true; onClicked: { pop.close(); ch.picked(index) } }
                 }
@@ -281,16 +313,16 @@ ApplicationWindow {
             width: lv.availableWidth
             height: 4
             radius: 2
-            color: Qt.rgba(1, 1, 1, 0.12)
-            Rectangle { width: lv.visualPosition * parent.width; height: 4; radius: 2; color: lv.enabled ? win.accent : win.inkFaint }
+            color: win.veil(0.12)
+            Rectangle { width: lv.visualPosition * parent.width; height: 4; radius: 2; color: lv.enabled ? win.accentInk : win.inkFaint }
         }
         handle: Rectangle {
             x: lv.leftPadding + lv.visualPosition * (lv.availableWidth - width)
             y: lv.topPadding + lv.availableHeight / 2 - height / 2
             width: 16; height: 16; radius: 8
-            color: win.ink
-            border.width: lv.activeFocus ? 2 : 0
-            border.color: win.accent
+            color: win.dark ? win.ink : "#ffffff"
+            border.width: lv.activeFocus ? 2 : (win.dark ? 0 : 1)
+            border.color: lv.activeFocus ? win.accent : win.veil(0.25)
         }
     }
 
@@ -301,18 +333,6 @@ ApplicationWindow {
         Label { anchors.centerIn: parent; text: parent.text; color: win.inkSoft; font.pixelSize: 13 }
     }
 
-    // ------------------------------------------------------------------ fond
-    Rectangle {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: 220
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.05) }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
-    }
-
     // ------------------------------------------------------------------ colonne de gauche
     Rectangle {
         id: side
@@ -320,8 +340,7 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         width: 244
-        color: Qt.rgba(0, 0, 0, 0.22)
-        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: win.hairline }
+        color: "transparent"
 
         ColumnLayout {
             anchors.fill: parent
@@ -359,12 +378,11 @@ ApplicationWindow {
                     Rectangle {
                         anchors.fill: parent
                         radius: 10
-                        color: nav.active ? Qt.rgba(1, 1, 1, 0.075) : navArea.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+                        color: nav.active ? win.veil(0.08) : navArea.containsMouse ? win.veil(0.04) : "transparent"
                         border.width: nav.activeFocus ? 1 : 0
-                        border.color: Qt.rgba(1, 1, 1, 0.3)
+                        border.color: win.veil(0.3)
                     }
-                    Rectangle { visible: nav.active; x: 0; y: 11; width: 3; height: 18; radius: 1.5; color: win.accent }
-                    Glyph { x: 14; anchors.verticalCenter: parent.verticalCenter; d: nav.modelData.glyph; tint: nav.active ? win.accent : win.inkSoft }
+                    Glyph { x: 14; anchors.verticalCenter: parent.verticalCenter; d: nav.modelData.glyph; tint: nav.active ? win.accentInk : win.inkSoft }
                     Label {
                         x: 46
                         width: parent.width - 54
@@ -385,7 +403,7 @@ ApplicationWindow {
                 implicitHeight: 40
                 activeFocusOnTab: true
                 Keys.onReturnPressed: backend.openAdvanced("")
-                Rectangle { anchors.fill: parent; radius: 10; color: allArea.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"; border.width: all.activeFocus ? 1 : 0; border.color: Qt.rgba(1, 1, 1, 0.3) }
+                Rectangle { anchors.fill: parent; radius: 10; color: allArea.containsMouse ? win.veil(0.05) : "transparent"; border.width: all.activeFocus ? 1 : 0; border.color: win.veil(0.3) }
                 Glyph { x: 14; anchors.verticalCenter: parent.verticalCenter; tint: win.inkFaint; d: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4.2v3.6M7 12.2v3.6" }
                 Label { x: 46; anchors.verticalCenter: parent.verticalCenter; text: "Tous les réglages"; color: win.inkSoft; font.pixelSize: 13 }
                 MouseArea { id: allArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.openAdvanced("") }
@@ -401,35 +419,26 @@ ApplicationWindow {
         anchors.left: side.right
         anchors.right: parent.right
         contentWidth: width
-        contentHeight: body.implicitHeight + 72
+        contentHeight: body.implicitHeight + 84
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
             policy: ScrollBar.AsNeeded
-            contentItem: Rectangle { implicitWidth: 5; radius: 2.5; color: Qt.rgba(1, 1, 1, 0.18) }
+            contentItem: Rectangle { implicitWidth: 5; radius: 2.5; color: win.veil(0.18) }
         }
 
         ColumnLayout {
             id: body
             x: 40
-            y: 34
-            width: Math.min(scroll.width - 80, 760)
+            y: 40
+            width: Math.min(scroll.width - 80, 720)
             spacing: 18
 
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 12
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 5
-                    Label { text: win.current.title; font.pixelSize: 26; font.weight: Font.DemiBold }
-                    Label { text: win.current.sub; color: win.inkSoft; Layout.fillWidth: true }
-                }
-                Pill {
-                    visible: backend.advanced[backend.page] !== undefined
-                    text: "Réglages avancés"
-                    onClicked: backend.openAdvanced(backend.page)
-                }
+                spacing: 6
+                Label { text: win.current.title; font.pixelSize: 28; font.weight: Font.DemiBold }
+                Label { text: win.current.sub; color: win.inkSoft; Layout.fillWidth: true }
             }
 
             Loader {
@@ -442,6 +451,18 @@ ApplicationWindow {
                                : backend.page === "bluetooth" ? pageBluetooth
                                : backend.page === "apparence" ? pageApparence
                                : backend.page === "windows" ? pageWindows : pageMaj
+            }
+
+            Item {
+                visible: backend.advanced[backend.page] !== undefined
+                Layout.alignment: Qt.AlignRight
+                implicitWidth: more.implicitWidth + 28
+                implicitHeight: 30
+                activeFocusOnTab: true
+                Keys.onReturnPressed: backend.openAdvanced(backend.page)
+                Label { id: more; anchors.verticalCenter: parent.verticalCenter; text: "Réglages avancés"; font.pixelSize: 13; color: moreArea.containsMouse || parent.activeFocus ? win.ink : win.inkSoft }
+                Glyph { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; d: "M8 6l4 4-4 4"; tint: win.inkSoft }
+                MouseArea { id: moreArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.openAdvanced(backend.page) }
             }
         }
     }
@@ -456,10 +477,10 @@ ApplicationWindow {
         width: toastText.implicitWidth + 44
         height: 42
         radius: 12
-        color: "#1c2028"
+        color: win.popup
         border.width: 1
         border.color: backend.notice.level === "bad" ? Qt.rgba(1, 0.42, 0.42, 0.5)
-                    : backend.notice.level === "ok" ? Qt.rgba(0.29, 0.87, 0.61, 0.45) : Qt.rgba(1, 1, 1, 0.14)
+                    : backend.notice.level === "ok" ? Qt.rgba(0.29, 0.87, 0.61, 0.45) : win.veil(0.14)
         opacity: shown ? 1 : 0
         Behavior on anchors.bottomMargin { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 160 } }
@@ -505,7 +526,7 @@ ApplicationWindow {
                         Layout.preferredWidth: 220
                         height: 6
                         radius: 3
-                        color: Qt.rgba(1, 1, 1, 0.1)
+                        color: win.veil(0.1)
                         Rectangle {
                             width: parent.width * Math.min(1, s.disk ? s.disk.ratio : 0)
                             height: 6
@@ -560,7 +581,7 @@ ApplicationWindow {
                         SettingRow {
                             title: "Définition"
                             sub: "Le nombre de points affichés ; la plus élevée est la plus nette"
-                            glyph: "M3 4.5h14v9H3zM7.5 16.5h5M10 13.5v3"
+                            glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3"
                             Choice {
                                 model: modelData.resolutions
                                 current: modelData.resolutionIndex
@@ -601,7 +622,7 @@ ApplicationWindow {
             spacing: 18
             readonly property var groups: [
                 { kind: "sink", title: "Sortie", items: win.d.son.sinks || [], none: "Aucune sortie audio détectée.",
-                  glyph: "M3.5 8v4h2.8l3.7 3V5L6.3 8zM13 7.5a3.5 3.5 0 0 1 0 5M15 5.5a6.3 6.3 0 0 1 0 9" },
+                  glyph: "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.300 7.600a3.400 3.400 0 0 1 0 4.800M15.400 5.600a6.200 6.200 0 0 1 0 8.800" },
                 { kind: "source", title: "Micro", items: win.d.son.sources || [], none: "Aucun micro détecté.",
                   glyph: "M10 2.8a2.4 2.4 0 0 1 2.4 2.4v4.2a2.4 2.4 0 0 1-4.8 0V5.2A2.4 2.4 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.6" }
             ]
@@ -622,7 +643,7 @@ ApplicationWindow {
                                 title: modelData.label
                                 sub: modelData.isDefault ? "Utilisé actuellement" : ""
                                 glyph: group.modelData.glyph
-                                glyphTint: modelData.isDefault ? win.accent : win.inkSoft
+                                glyphTint: modelData.isDefault ? win.accentInk : win.inkSoft
                                 last: index === group.modelData.items.length - 1
                                 Pill {
                                     visible: !modelData.isDefault
@@ -636,8 +657,10 @@ ApplicationWindow {
                                     onMoved: backend.setVolume(group.modelData.kind, modelData.name, Math.round(value))
                                 }
                                 Label { text: Math.round(level.value) + " %"; color: win.inkSoft; font.pixelSize: 12; Layout.preferredWidth: 42; horizontalAlignment: Text.AlignRight }
-                                Pill {
-                                    text: modelData.mute ? "Rétablir" : "Couper"
+                                IconButton {
+                                    glyph: modelData.mute ? "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.400 8l3.600 4M17 8l-3.600 4" : "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.300 7.600a3.400 3.400 0 0 1 0 4.800M15.400 5.600a6.200 6.200 0 0 1 0 8.800"
+                                    tint: modelData.mute ? win.red : win.inkSoft
+                                    hint: modelData.mute ? "Rétablir le son" : "Couper le son"
                                     onClicked: backend.setMute(group.modelData.kind, modelData.name, !modelData.mute)
                                 }
                             }
@@ -667,8 +690,8 @@ ApplicationWindow {
                         title: modelData.title
                         sub: modelData.sub
                         glyph: modelData.wifi ? "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3"
-                                              : "M4 3.5h12v7.2H4zM7 10.7v2.6h6v-2.6M10 13.3v3.2M6.5 6v1.6M10 6v1.6M13.5 6v1.6"
-                        glyphTint: modelData.connected ? win.accent : win.inkSoft
+                                              : "M5.500 3.600h9a1.500 1.500 0 0 1 1.500 1.500v4.200a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 4 9.300V5.100a1.500 1.500 0 0 1 1.500-1.500zM7.200 10.800v1.400a1.200 1.200 0 0 0 1.200 1.200h3.200a1.200 1.200 0 0 0 1.200-1.200v-1.400M10 13.400v3.200"
+                        glyphTint: modelData.connected ? win.accentInk : win.inkSoft
                         last: index === devices.length - 1 && !r.hasWifi
                         Label { visible: modelData.connected; text: modelData.connection; color: win.inkSoft; font.pixelSize: 12 }
                     }
@@ -693,7 +716,7 @@ ApplicationWindow {
                         title: modelData.ssid
                         sub: (modelData.active ? "Connecté · " : "") + (modelData.secure ? "Protégé" : "Ouvert") + " · signal " + modelData.signal + " %"
                         glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3"
-                        glyphTint: modelData.active ? win.accent : win.inkSoft
+                        glyphTint: modelData.active ? win.accentInk : win.inkSoft
                         last: index === networks.length - 1
                         Pill { visible: !modelData.active; text: "Se connecter"; onClicked: backend.connectWifi(modelData.ssid) }
                     }
@@ -717,7 +740,7 @@ ApplicationWindow {
                        : b.present === false ? "Aucun adaptateur Bluetooth détecté sur cet appareil"
                        : b.on ? "Activé" : "Désactivé"
                     glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7"
-                    glyphTint: b.on ? win.accent : win.inkSoft
+                    glyphTint: b.on ? win.accentInk : win.inkSoft
                     Toggle { visible: b.present === true; on: b.on === true; onToggled: value => backend.setBluetooth(value) }
                 }
             }
@@ -731,9 +754,16 @@ ApplicationWindow {
                         required property int index
                         title: modelData.name
                         sub: modelData.connected ? "Connecté" : "Non connecté"
-                        glyphTint: modelData.connected ? win.accent : win.inkSoft
-                        glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7"
+                        glyphTint: modelData.connected ? win.accentInk : win.inkSoft
+                        glyph: modelData.phone ? "M7.200 2.800h5.600a1.600 1.600 0 0 1 1.600 1.600v11.200a1.600 1.600 0 0 1-1.600 1.600H7.200a1.600 1.600 0 0 1-1.600-1.600V4.400a1.600 1.600 0 0 1 1.600-1.600zM9.200 14.700h1.600" : "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7"
                         last: index === devices.length - 1
+                        Choice {
+                            visible: modelData.connected && modelData.profiles.length > 1
+                            implicitWidth: 290
+                            model: modelData.profiles
+                            current: modelData.profileIndex
+                            onPicked: index => backend.setCardProfile(modelData.card, modelData.profiles[index].id)
+                        }
                         Pill {
                             text: modelData.connected ? "Déconnecter" : "Connecter"
                             onClicked: backend.setBluetoothDevice(modelData.mac, !modelData.connected)
@@ -741,6 +771,21 @@ ApplicationWindow {
                     }
                 }
                 Empty { visible: devices.length === 0; text: "Aucun appareil enregistré." }
+            }
+            Caption { visible: b.present === true; text: "Téléphone"; Layout.leftMargin: 4 }
+            Card {
+                visible: b.present === true
+                SettingRow {
+                    title: "Le son du téléphone sur ce PC"
+                    sub: "Reliez votre téléphone en Bluetooth : sa musique passe par la sortie audio du PC"
+                    glyph: "M7.200 2.800h5.600a1.600 1.600 0 0 1 1.600 1.600v11.200a1.600 1.600 0 0 1-1.600 1.600H7.200a1.600 1.600 0 0 1-1.600-1.600V4.400a1.600 1.600 0 0 1 1.600-1.600zM9.200 14.700h1.600"
+                }
+                SettingRow {
+                    last: true
+                    title: "Appels avec le casque et le micro du PC"
+                    sub: "Pendant un appel, la voix arrive dans votre casque et le micro du PC est transmis au téléphone"
+                    glyph: "M10 2.8a2.4 2.4 0 0 1 2.4 2.4v4.2a2.4 2.4 0 0 1-4.8 0V5.2A2.4 2.4 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.6"
+                }
             }
             Pill {
                 visible: b.present === true
@@ -756,6 +801,62 @@ ApplicationWindow {
         ColumnLayout {
             spacing: 18
             readonly property var a: win.d.apparence
+            Caption { text: "Thème"; Layout.leftMargin: 4 }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 14
+                Repeater {
+                    model: [
+                        { key: "sombre", title: "Sombre", bg: "#111318", card: "#1c1f26", line: "#f5f5f7" },
+                        { key: "clair", title: "Clair", bg: "#f3f4f6", card: "#ffffff", line: "#1d1d1f" }
+                    ]
+                    delegate: Item {
+                        id: mode
+                        required property var modelData
+                        readonly property bool chosen: a.theme === modelData.key
+                        Layout.preferredWidth: 220
+                        implicitHeight: 168
+                        activeFocusOnTab: true
+                        Keys.onReturnPressed: backend.setTheme(modelData.key)
+                        Keys.onSpacePressed: backend.setTheme(modelData.key)
+                        Rectangle {
+                            id: sample
+                            width: parent.width; height: 132
+                            radius: 14
+                            color: mode.modelData.bg
+                            border.width: mode.chosen || mode.activeFocus ? 2 : 1
+                            border.color: mode.chosen ? win.accentInk : mode.activeFocus ? win.ink : win.veil(0.14)
+                            Rectangle {
+                                x: 22; y: 20; width: 120; height: 76; radius: 9
+                                color: mode.modelData.card
+                                border.width: 1
+                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.25)
+                                Rectangle { x: 12; y: 14; width: 54; height: 5; radius: 2.5; color: mode.modelData.line; opacity: 0.85 }
+                                Rectangle { x: 12; y: 27; width: 84; height: 4; radius: 2; color: mode.modelData.line; opacity: 0.3 }
+                                Rectangle { x: 12; y: 37; width: 66; height: 4; radius: 2; color: mode.modelData.line; opacity: 0.3 }
+                                Rectangle { x: 72; y: 52; width: 36; height: 13; radius: 6.5; color: win.accent }
+                            }
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 108; width: 92; height: 14; radius: 7
+                                color: mode.modelData.card
+                                border.width: 1
+                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.25)
+                            }
+                        }
+                        Label {
+                            y: 142
+                            width: parent.width
+                            text: mode.modelData.title
+                            horizontalAlignment: Text.AlignHCenter
+                            color: mode.chosen ? win.ink : win.inkSoft
+                            font.weight: mode.chosen ? Font.DemiBold : Font.Normal
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setTheme(mode.modelData.key) }
+                    }
+                }
+                Item { Layout.fillWidth: true }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Caption { text: "Fond d'écran"; Layout.leftMargin: 4; Layout.fillWidth: true }
@@ -783,13 +884,13 @@ ApplicationWindow {
                             visible: false
                         }
                         Rectangle { id: shape; width: 176; height: 104; radius: 11; visible: false; layer.enabled: true }
-                        Rectangle { width: 176; height: 104; radius: 11; color: Qt.rgba(1, 1, 1, 0.05) }
+                        Rectangle { width: 176; height: 104; radius: 11; color: win.veil(0.05) }
                         MultiEffect { width: 176; height: 104; source: picture; maskEnabled: true; maskSource: shape }
                         Rectangle {
                             width: 176; height: 104; radius: 11
                             color: "transparent"
                             border.width: tile.chosen || tile.activeFocus ? 2 : 1
-                            border.color: tile.chosen ? win.accent : tile.activeFocus ? win.ink : win.hairline
+                            border.color: tile.chosen ? win.accentInk : tile.activeFocus ? win.ink : win.hairline
                         }
                         Label {
                             y: 112
@@ -817,8 +918,8 @@ ApplicationWindow {
                     last: true
                     title: "Ouvrir un programme Windows"
                     sub: "Double-cliquez sur un fichier .exe ou .msi : AETHERos prépare ce qu'il faut et le lance"
-                    glyph: "M3 4.5h14v11H3zM3 8h14M5.4 6.2h.2M7.6 6.2h.2"
-                    glyphTint: win.accent
+                    glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14"
+                    glyphTint: win.accentInk
                 }
             }
             Caption { text: "Programmes préparés"; Layout.leftMargin: 4 }
@@ -832,8 +933,8 @@ ApplicationWindow {
                         sub: asking === modelData.path ? "Le programme et ses données iront dans la corbeille."
                              : modelData.size + (modelData.used ? " · utilisé le " + modelData.used : "")
                         last: index === items.length - 1
-                        Pill { visible: asking !== modelData.path; text: "Ouvrir le dossier"; onClicked: backend.openFolder(modelData.path) }
-                        Pill { visible: asking !== modelData.path; text: "Retirer"; onClicked: asking = modelData.path }
+                        IconButton { visible: asking !== modelData.path; glyph: "M3.400 6.500a2 2 0 0 1 2-2h2.400a1.600 1.600 0 0 1 1.300.6l.6.800a1.600 1.600 0 0 0 1.300.6h3.600a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5.400a2 2 0 0 1-2-2z"; hint: "Ouvrir le dossier"; onClicked: backend.openFolder(modelData.path) }
+                        IconButton { visible: asking !== modelData.path; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Retirer ce programme"; onClicked: asking = modelData.path }
                         Pill { visible: asking === modelData.path; text: "Annuler"; onClicked: asking = "" }
                         Pill { visible: asking === modelData.path; text: "Mettre à la corbeille"; danger: true; onClicked: { asking = ""; backend.removePrefix(modelData.path) } }
                     }
@@ -862,7 +963,7 @@ ApplicationWindow {
                        : (m.version ? "Version " + m.version + (m.date ? " · du " + m.date : "") : "Lecture de la version…")
                     glyph: m.restart ? "M4 10.6l4 4 8-9"
                          : "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
-                    glyphTint: u.state === "error" ? win.red : m.restart ? win.good : win.accent
+                    glyphTint: u.state === "error" ? win.red : m.restart ? win.good : win.accentInk
                     Pill { visible: !m.restart; enabled: !running; text: "Rechercher"; primary: true; onClicked: backend.startUpdate() }
                     Pill { visible: m.restart === true; text: "Redémarrer"; primary: true; onClicked: backend.restart() }
                 }
@@ -872,7 +973,7 @@ ApplicationWindow {
                     implicitHeight: 14
                     Rectangle {
                         x: 18; width: parent.width - 36; height: 2; radius: 1
-                        color: Qt.rgba(1, 1, 1, 0.1)
+                        color: win.veil(0.1)
                         clip: true
                         Rectangle {
                             width: parent.width * 0.3; height: 2; radius: 1; color: win.accent
@@ -892,7 +993,7 @@ ApplicationWindow {
                     last: true
                     title: "Vos fichiers et programmes sont conservés"
                     sub: "Une mise à jour remplace le système, jamais vos documents, vos jeux ni vos réglages"
-                    glyph: "M3.5 6a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.8H15A1.5 1.5 0 0 1 16.500 7.8v6.700A1.5 1.5 0 0 1 15 16H5a1.5 1.5 0 0 1-1.500-1.500z"
+                    glyph: "M3.400 6.500a2 2 0 0 1 2-2h2.400a1.600 1.600 0 0 1 1.300.6l.6.800a1.600 1.600 0 0 0 1.300.6h3.600a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5.400a2 2 0 0 1-2-2z"
                 }
             }
         }
