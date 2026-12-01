@@ -18,22 +18,26 @@ personnalisable, sécurité qui prévient sans restreindre, installation simple.
 Version en cours : **0.1** (début de la feuille de route).
 
 - **Image système** : construite automatiquement sur GitHub et publiée sur
-  `ghcr.io/enrixengine/aetheros`. Testée dans une machine virtuelle : elle démarre, s'identifie
-  comme « AETHERos 0.1 », et contient l'outil de compatibilité, l'association des `.exe`,
-  la configuration de Firefox et le logo. Détails dans `distro/README.md`.
+  `ghcr.io/enrixengine/aetheros`. Détails dans `distro/README.md`.
 - **exedoctor** (outil de compatibilité Windows) : analyse du système et du programme, choix et
-  téléchargement vérifié de Proton, lancement dans un environnement isolé, fenêtre de confirmation,
-  ajout au menu des applications des programmes installés.
-- **Vérifié en machine virtuelle** : programmes en ligne de commande ; ouverture d'un `.exe` depuis
-  l'explorateur de fichiers ; installation complète de Notepad++ puis lancement du programme
-  installé ; les six extensions Firefox installées et actives au premier démarrage du navigateur.
+  téléchargement vérifié de Proton, lancement dans un environnement isolé, ajout au menu des
+  applications des programmes installés. Fenêtre AETHERos (Qt Quick) : verdict, points
+  d'attention, détails repliables, suivi du lancement.
+- **Habillage** : fond d'écran AETHERos (bureau, écran de connexion, verrouillage), jeu de
+  couleurs AETHER, police Inter, écran de chargement de session, icône du menu.
+- **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de
+  fichiers avec une seule fenêtre de confirmation ; installation complète de Notepad++ (`.exe`) et
+  de 7-Zip (`.msi`), raccourcis créés dans le menu, relance du programme installé ; les six
+  extensions Firefox installées et actives ; habillage appliqué à un nouveau compte.
 - **Pas encore testé** : jeux (la machine virtuelle n'a pas de carte graphique), installation des
-  dépendances Windows, fichiers `.msi`.
-- **Limites connues** : à l'ouverture d'un `.exe`, l'explorateur de fichiers affiche sa propre
-  confirmation avant celle d'exedoctor (deux fenêtres) ; la fenêtre d'exedoctor est encore une
-  boîte de dialogue en texte brut, pas l'interface définitive.
-- **Pas encore fait** : habillage du système (démarrage, thème, fond d'écran), magasin, module
-  sécurité, installateur et ISO, et le reste de `docs/OBJECTIFS.md`.
+  dépendances Windows.
+- **Limites connues** : l'écran de démarrage de la machine (avant l'écran de connexion) et les
+  annonces au premier lancement sont encore ceux de Bazzite ; un compte créé avant cette version
+  garde son ancien habillage.
+- **Pas encore fait** : écran de démarrage animé, explorateur et paramètres façon Windows,
+  magasin, module sécurité, installateur et ISO, et le reste de `docs/OBJECTIFS.md`.
+
+Captures d'écran : `docs/captures/`.
 
 ## Essayer
 

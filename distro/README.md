@@ -14,11 +14,21 @@ arrière possible.
 
 | Élément | Fichier | Effet |
 |---|---|---|
-| Outil de compatibilité Windows | `/usr/bin/exedoctor` | analyse et lance les programmes Windows, ajoute au menu ceux qui sont installés |
-| Double-clic sur un `.exe` | `aetheros-compat.desktop`, `kde-mimeapps.list` | ouvre le programme avec l'outil de compatibilité |
+| Outil de compatibilité Windows | `/usr/bin/exedoctor`, `/usr/share/aetheros/exedoctor/` | analyse et lance les programmes Windows, ajoute au menu ceux qui sont installés |
+| Ouverture d'un `.exe` ou `.msi` | `aetheros-compat.desktop`, `kde-mimeapps.list`, `kiorc` | une seule fenêtre : celle de l'outil de compatibilité |
+| `.exe` marqué exécutable | `binfmt.d/aetheros-exe.conf`, `/usr/libexec/aetheros-run-exe` | passe aussi par l'outil de compatibilité |
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
-| Identité | icône `aetheros`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
-| Nom affiché | `/usr/lib/os-release` | « AETHERos 0.1 (base Bazzite) » |
+| Fond d'écran | `/usr/share/wallpapers/AETHERos`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
+| Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
+| Police | paquet `rsms-inter-fonts`, `/etc/xdg/kdeglobals` | Inter par défaut |
+| Identité | icônes `aetheros` et `aetheros-symbol`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
+| Nom affiché | `/usr/lib/os-release`, `kcm-about-distrorc` | « AETHERos 0.1 (base Bazzite) » |
+
+Paquets ajoutés à la base : `python3-pyside6` (interface Qt des outils AETHERos) et
+`rsms-inter-fonts`.
+
+Conséquence du réglage `kiorc` : l'explorateur ne demande plus confirmation avant de lancer un
+script déjà marqué exécutable. Un fichier téléchargé ne l'est pas par défaut.
 
 Extensions Firefox : uBlock Origin, SponsorBlock, Consent-O-Matic, PopUpOFF, Port Authority,
 Malwarebytes Browser Guard. Elles sont installées d'office ; l'utilisateur peut les désactiver,
@@ -26,9 +36,9 @@ mais pas les supprimer (limite du mode d'installation choisi).
 
 ## Pas encore dans l'image
 
-Écran de démarrage et thème AETHERos, fond d'écran, explorateur de fichiers préconfiguré,
-raccourcis clavier façon Windows, paramètres simplifiés, magasin, module sécurité, installateur
-maison, ISO d'installation.
+Écran de démarrage de la machine (Plymouth), explorateur de fichiers préconfiguré, raccourcis
+clavier façon Windows, paramètres simplifiés, magasin, module sécurité, installateur maison,
+ISO d'installation.
 
 ## Organisation
 

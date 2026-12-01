@@ -1,5 +1,6 @@
 // Écran de chargement de la session AETHERos.
 import QtQuick
+import QtQuick.Shapes
 
 Rectangle {
     id: root
@@ -21,15 +22,27 @@ Rectangle {
         opacity: 0
 
         // Halo qui respire derrière le symbole
-        Rectangle {
+        Shape {
             id: halo
             anchors.centerIn: logo
-            width: logo.width * 1.9
+            width: logo.width * 3.2
             height: width
-            radius: width / 2
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.10) }
-                GradientStop { position: 1.0; color: "transparent" }
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: halo.width / 2; centerY: halo.height / 2
+                    focalX: centerX; focalY: centerY
+                    centerRadius: halo.width / 2
+                    GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.16) }
+                    GradientStop { position: 0.45; color: Qt.rgba(0.24, 0.88, 0.88, 0.05) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.0) }
+                }
+                startX: 0; startY: 0
+                PathLine { x: halo.width; y: 0 }
+                PathLine { x: halo.width; y: halo.height }
+                PathLine { x: 0; y: halo.height }
+                PathLine { x: 0; y: 0 }
             }
             SequentialAnimation on opacity {
                 loops: Animation.Infinite

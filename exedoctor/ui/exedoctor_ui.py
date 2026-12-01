@@ -26,6 +26,8 @@ def _file_url(path):
 def program_running(exe):
     """Vrai si un processus Windows portant le nom du programme est en cours."""
     name = os.path.basename(exe).lower()
+    if name.endswith(".msi"):                   # un paquet MSI est exécuté par msiexec
+        name = "msiexec.exe"
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
             continue
