@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=AETHER
+Comment=Icônes au trait d'AETHERos pour les applications principales
+Inherits=breeze-dark
+Directories=apps/scalable
+FollowsColorScheme=true
+
+[apps/scalable]
+Size=48
+MinSize=8
+MaxSize=512
+Context=Applications
+Type=Scalable

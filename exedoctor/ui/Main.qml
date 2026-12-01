@@ -2,52 +2,82 @@
 // Reçoit l'objet `backend` (voir exedoctor_ui.py).
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtQuick.Window
 
 ApplicationWindow {
     id: win
     visible: true
-    title: backend.programName
-    width: 600
-    height: Math.min(page.implicitHeight + 56, 760)
-    minimumWidth: 520
-    minimumHeight: 260
-    color: "#0c0c0e"
+    title: "Compatibilité"
+    width: 680
+    height: Math.min(page.implicitHeight + 60, 820)
+    minimumWidth: 600
+    minimumHeight: 300
+    color: "#111318"
 
     readonly property color ink: "#f5f5f7"
     readonly property color inkSoft: "#a1a1a6"
     readonly property color inkFaint: "#6e6e73"
     readonly property color accent: "#3ee0e0"
-    readonly property color amber: "#f5b84a"
+    readonly property color good: "#4ade9c"
+    readonly property color amber: "#f5c56b"
     readonly property color red: "#ff6b6b"
-    readonly property color hairline: Qt.rgba(1, 1, 1, 0.10)
+    readonly property color hairline: Qt.rgba(1, 1, 1, 0.09)
     readonly property color surface: Qt.rgba(1, 1, 1, 0.04)
     readonly property string face: backend.fontFamily
+    readonly property var info: backend.info
+    readonly property string level: backend.state === "error" ? "bad" : info.level
 
-    function levelColor(level) {
-        return level === "bad" ? red : level === "warn" ? amber : level === "ok" ? accent : inkFaint
+    function tone(l) {
+        return l === "bad" ? red : l === "warn" ? amber : accent
+    }
+    function stateColor(s) {
+        return s === "ok" ? good : s === "todo" || s === "warn" ? amber : s === "bad" ? red : inkSoft
+    }
+    function stateGlyph(s) {
+        if (s === "ok") return "M4 10.6l4 4 8-9"
+        if (s === "todo") return "M10 3.2v8.6M6.6 8.6l3.4 3.4 3.4-3.4M4.2 16h11.6"
+        if (s === "warn") return "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 6.3v4.6M10 13.5v.4"
+        if (s === "bad") return "M5.6 5.6l8.8 8.8M14.4 5.6l-8.8 8.8"
+        return "M10 2.6l5.8 2.1v4.6c0 3.7-2.4 6.4-5.8 8c-3.4-1.6-5.8-4.3-5.8-8V4.7z"
     }
 
     onClosing: function (close) { backend.cancel() }
 
-    // Lueur discrète en haut de la fenêtre
+    // Reflet discret en haut du panneau
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 180
+        height: 200
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.07) }
+            GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.055) }
             GradientStop { position: 1.0; color: "transparent" }
         }
     }
 
-    component PillButton: Button {
+    component Glyph: Shape {
+        property string d: ""
+        property color tint: win.ink
+        property real weight: 1.6
+        width: 20; height: 20
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: tint
+            strokeWidth: weight
+            fillColor: "transparent"
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: d }
+        }
+    }
+
+    component ActionButton: Button {
         id: btn
         property bool primary: false
-        property bool quiet: false
-        implicitHeight: 40
+        implicitHeight: 42
         leftPadding: 22
         rightPadding: 22
         font.family: win.face
@@ -56,24 +86,36 @@ ApplicationWindow {
         contentItem: Text {
             text: btn.text
             font: btn.font
-            color: btn.primary ? "#04181a" : (btn.quiet ? win.inkSoft : win.ink)
+            color: btn.primary ? "#04181a" : win.ink
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            opacity: btn.enabled ? 1 : 0.4
         }
-        background: Rectangle {
-            radius: height / 2
-            color: btn.primary ? (btn.down ? Qt.darker(win.accent, 1.15) : (btn.hovered ? Qt.lighter(win.accent, 1.08) : win.accent))
-                               : (btn.quiet ? (btn.hovered ? win.surface : "transparent")
-                                            : (btn.down ? Qt.rgba(1, 1, 1, 0.12) : (btn.hovered ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.06))))
-            border.width: btn.primary || btn.quiet ? 0 : 1
-            border.color: win.hairline
-            Rectangle {            // anneau de focus clavier
+        background: Item {
+            Rectangle {          // lueur du bouton principal
+                visible: btn.primary
+                anchors.fill: face
+                anchors.margins: -1
+                radius: 12
+                color: win.accent
+                opacity: btn.hovered ? 0.55 : 0.38
+                layer.enabled: btn.primary
+                layer.effect: MultiEffect { blurEnabled: true; blur: 1.0; blurMax: 28 }
+            }
+            Rectangle {
+                id: face
                 anchors.fill: parent
-                anchors.margins: -3
-                radius: height / 2
+                radius: 11
+                color: btn.primary ? (btn.down ? Qt.darker(win.accent, 1.12) : win.accent)
+                                   : (btn.down ? Qt.rgba(1, 1, 1, 0.11) : btn.hovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.045))
+                border.width: 1
+                border.color: btn.primary ? Qt.rgba(1, 1, 1, 0.35) : win.hairline
+            }
+            Rectangle {          // anneau de focus clavier
+                anchors.fill: parent
+                anchors.margins: -4
+                radius: 14
                 color: "transparent"
-                border.width: btn.visualFocus ? 2 : 0
+                border.width: btn.visualFocus && !btn.primary ? 2 : 0
                 border.color: Qt.rgba(0.24, 0.88, 0.88, 0.6)
             }
         }
@@ -86,43 +128,54 @@ ApplicationWindow {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 28
-        spacing: 22
+        anchors.margins: 30
+        spacing: 0
 
-        // En-tête : icône du programme, nom, origine
+        // --- En-tête : programme et estimation
         RowLayout {
-            spacing: 16
             Layout.fillWidth: true
+            spacing: 20
             Rectangle {
-                width: 56; height: 56; radius: 14
-                color: win.surface
+                width: 64; height: 64; radius: 17
                 border.width: 1
                 border.color: win.hairline
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: backend.programIcon !== "" ? Qt.rgba(1, 1, 1, 0.07) : "#2a6f73" }
+                    GradientStop { position: 1.0; color: backend.programIcon !== "" ? Qt.rgba(1, 1, 1, 0.03) : "#16383b" }
+                }
                 Image {
+                    visible: backend.programIcon !== ""
                     anchors.centerIn: parent
-                    width: backend.programIcon !== "" ? 40 : 30
-                    height: width
-                    sourceSize.width: 80
-                    sourceSize.height: 80
+                    width: 44; height: 44
+                    sourceSize.width: 88; sourceSize.height: 88
                     fillMode: Image.PreserveAspectFit
-                    source: backend.programIcon !== "" ? backend.programIcon : backend.logo
+                    source: backend.programIcon
                     smooth: true
+                }
+                Text {
+                    visible: backend.programIcon === ""
+                    anchors.centerIn: parent
+                    text: win.info.name.charAt(0).toUpperCase()
+                    color: win.ink
+                    font.family: win.face
+                    font.pixelSize: 28
+                    font.weight: Font.Bold
                 }
             }
             ColumnLayout {
-                spacing: 3
                 Layout.fillWidth: true
+                spacing: 5
                 Text {
-                    text: backend.programName
+                    text: win.info.name
                     color: win.ink
                     font.family: win.face
-                    font.pixelSize: 20
+                    font.pixelSize: 23
                     font.weight: Font.DemiBold
-                    elide: Text.ElideMiddle
+                    elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Text {
-                    text: backend.subtitle
+                    text: [win.info.file, win.info.size, win.info.kind].filter(function (x) { return x !== "" }).join("  ·  ")
                     color: win.inkSoft
                     font.family: win.face
                     font.pixelSize: 13
@@ -130,46 +183,90 @@ ApplicationWindow {
                     Layout.fillWidth: true
                 }
             }
+            Item {
+                width: 80; height: 80
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: Qt.rgba(1, 1, 1, 0.08); strokeWidth: 4; fillColor: "transparent"
+                        PathAngleArc { centerX: 40; centerY: 40; radiusX: 36; radiusY: 36; startAngle: 0; sweepAngle: 360 }
+                    }
+                    ShapePath {
+                        strokeColor: win.tone(win.level); strokeWidth: 4; fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: 40; centerY: 40; radiusX: 36; radiusY: 36
+                            startAngle: -90; sweepAngle: 3.6 * ring.shown
+                        }
+                    }
+                }
+                QtObject {
+                    id: ring
+                    property real shown: 0
+                    Component.onCompleted: shown = win.info.score
+                    Behavior on shown { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+                }
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 2
+                    Text {
+                        text: Math.round(ring.shown)
+                        color: win.ink
+                        font.family: win.face
+                        font.pixelSize: 21
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: "%"
+                        color: win.inkSoft
+                        font.family: win.face
+                        font.pixelSize: 11
+                        anchors.baseline: parent.children[0].baseline
+                    }
+                }
+                HoverHandler { id: ringHover }
+                ToolTip.visible: ringHover.hovered
+                ToolTip.delay: 400
+                ToolTip.text: "Estimation de compatibilité, calculée à partir des vérifications ci-dessous."
+            }
         }
 
-        // Verdict
+        // --- Bandeau de verdict ou d'état
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: verdictRow.implicitHeight + 28
-            radius: 14
-            color: win.surface
+            Layout.topMargin: 26
+            implicitHeight: bannerRow.implicitHeight + 28
+            radius: 12
+            color: Qt.rgba(win.tone(win.level).r, win.tone(win.level).g, win.tone(win.level).b, 0.09)
             border.width: 1
-            border.color: win.hairline
+            border.color: Qt.rgba(win.tone(win.level).r, win.tone(win.level).g, win.tone(win.level).b, 0.34)
             RowLayout {
-                id: verdictRow
+                id: bannerRow
                 anchors.fill: parent
                 anchors.margins: 14
                 anchors.leftMargin: 18
                 spacing: 14
-                Rectangle {
-                    width: 10; height: 10; radius: 5
-                    color: win.levelColor(backend.state === "error" ? "bad" : backend.verdictLevel)
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 22; height: 22; radius: 11
-                        color: parent.color
-                        opacity: 0.18
-                    }
+                Glyph {
+                    tint: win.tone(win.level)
+                    d: win.level === "ok" ? "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM6.6 10.3l2.3 2.3 4.5-4.9"
+                                          : "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 6.3v4.6M10 13.5v.4"
+                    Layout.alignment: Qt.AlignTop
                 }
                 ColumnLayout {
-                    spacing: 2
                     Layout.fillWidth: true
+                    spacing: 3
                     Text {
-                        text: backend.headline
+                        text: backend.state === "report" ? win.info.banner : backend.headline
                         color: win.ink
                         font.family: win.face
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
                         wrapMode: Text.WordWrap
                         Layout.fillWidth: true
                     }
                     Text {
-                        visible: text !== ""
+                        visible: backend.state !== "report" && text !== ""
                         text: backend.statusText
                         color: win.inkSoft
                         font.family: win.face
@@ -181,11 +278,13 @@ ApplicationWindow {
             }
         }
 
-        // Barre d'avancement pendant la préparation
+        // --- Avancement pendant la préparation
         Item {
             visible: backend.state === "running"
             Layout.fillWidth: true
+            Layout.topMargin: 14
             implicitHeight: 3
+            clip: true
             Rectangle { anchors.fill: parent; radius: 2; color: Qt.rgba(1, 1, 1, 0.08) }
             Rectangle {
                 id: runner
@@ -196,109 +295,116 @@ ApplicationWindow {
                 SequentialAnimation on x {
                     running: backend.state === "running"
                     loops: Animation.Infinite
-                    NumberAnimation { from: 0; to: runner.parent.width - runner.width; duration: 1100; easing.type: Easing.InOutCubic }
-                    NumberAnimation { from: runner.parent.width - runner.width; to: 0; duration: 1100; easing.type: Easing.InOutCubic }
+                    NumberAnimation { from: -runner.width; to: runner.parent.width; duration: 1500; easing.type: Easing.InOutCubic }
                 }
             }
         }
 
-        // Points d'attention
+        // --- Vérifications
         ColumnLayout {
-            visible: backend.state === "report" && backend.issues.length > 0
             Layout.fillWidth: true
-            spacing: 10
-            Text {
-                text: "À savoir"
-                color: win.inkFaint
-                font.family: win.face
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.6
-                font.capitalization: Font.AllUppercase
-            }
+            Layout.topMargin: 10
+            spacing: 0
             Repeater {
-                model: backend.issues
-                RowLayout {
-                    spacing: 12
+                model: win.info.rows
+                ColumnLayout {
                     Layout.fillWidth: true
+                    spacing: 0
                     Rectangle {
-                        width: 6; height: 6; radius: 3
-                        color: win.levelColor(modelData.level)
-                        Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: 7
-                    }
-                    Text {
-                        text: modelData.text
-                        color: win.ink
-                        font.family: win.face
-                        font.pixelSize: 13
-                        lineHeight: 1.25
-                        wrapMode: Text.WordWrap
+                        visible: index > 0
                         Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: win.hairline
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 15
+                        Layout.bottomMargin: 15
+                        spacing: 0
+                        Text {
+                            text: modelData.label
+                            color: win.inkSoft
+                            font.family: win.face
+                            font.pixelSize: 14
+                            Layout.preferredWidth: 166
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Text {
+                                text: modelData.title
+                                color: win.ink
+                                font.family: win.face
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: modelData.sub
+                                color: win.inkFaint
+                                font.family: win.face
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                        Glyph {
+                            d: win.stateGlyph(modelData.state)
+                            tint: win.stateColor(modelData.state)
+                            Layout.leftMargin: 16
+                            Layout.alignment: Qt.AlignVCenter
+                        }
                     }
                 }
             }
         }
 
-        // Détails techniques repliables
-        ColumnLayout {
-            visible: backend.state === "report" || backend.state === "error"
-            Layout.fillWidth: true
-            spacing: 10
-            property bool open: false
+        // --- Détails techniques
+        Rectangle {
             id: detailsBox
-            Text {
-                text: (detailsBox.open ? "Masquer" : "Afficher") + " les détails techniques"
-                color: detailsArea.containsMouse ? win.ink : win.inkSoft
-                font.family: win.face
-                font.pixelSize: 13
-                MouseArea {
-                    id: detailsArea
-                    anchors.fill: parent
-                    anchors.margins: -6
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: detailsBox.open = !detailsBox.open
-                }
-            }
-            Rectangle {
-                visible: detailsBox.open
-                Layout.fillWidth: true
-                implicitHeight: Math.min(detailsCol.implicitHeight + 24, 260)
-                radius: 12
-                color: Qt.rgba(0, 0, 0, 0.35)
-                border.width: 1
-                border.color: win.hairline
-                clip: true
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    contentHeight: detailsCol.implicitHeight
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                    ColumnLayout {
-                        id: detailsCol
-                        width: parent.width - 10
-                        spacing: 7
-                        Repeater {
-                            model: backend.details
-                            RowLayout {
-                                spacing: 10
+            property bool open: false
+            visible: open
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            implicitHeight: Math.min(detailsCol.implicitHeight + 28, 150)
+            radius: 12
+            color: Qt.rgba(0, 0, 0, 0.30)
+            border.width: 1
+            border.color: win.hairline
+            clip: true
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 14
+                contentHeight: detailsCol.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ColumnLayout {
+                    id: detailsCol
+                    width: parent.width - 10
+                    spacing: 8
+                    Repeater {
+                        model: backend.details
+                        RowLayout {
+                            spacing: 10
+                            Layout.fillWidth: true
+                            Rectangle {
+                                width: 5; height: 5; radius: 3
+                                color: modelData.level === "bad" ? win.red : modelData.level === "warn" ? win.amber
+                                     : modelData.level === "ok" ? win.good : win.inkFaint
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 6
+                            }
+                            Text {
+                                text: modelData.text
+                                color: win.inkSoft
+                                font.family: win.face
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
                                 Layout.fillWidth: true
-                                Rectangle {
-                                    width: 5; height: 5; radius: 3
-                                    color: win.levelColor(modelData.level)
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.topMargin: 6
-                                }
-                                Text {
-                                    text: modelData.text
-                                    color: win.inkSoft
-                                    font.family: win.face
-                                    font.pixelSize: 12
-                                    wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
-                                }
                             }
                         }
                     }
@@ -306,34 +412,38 @@ ApplicationWindow {
             }
         }
 
-        // Actions
+        // --- Actions
         RowLayout {
             Layout.fillWidth: true
-            Layout.topMargin: 4
-            spacing: 10
+            Layout.topMargin: 20
+            spacing: 12
             Item { Layout.fillWidth: true }
-            PillButton {
-                text: backend.state === "report" ? "Annuler" : (backend.state === "running" ? "Masquer" : "Fermer")
-                quiet: backend.state === "running"
-                onClicked: { backend.cancel(); win.close() }
+            ActionButton {
+                text: detailsBox.open ? "Masquer les détails" : "Détails"
+                onClicked: detailsBox.open = !detailsBox.open
             }
-            PillButton {
+            ActionButton {
                 visible: backend.state === "report" && backend.hasFixes
                 text: "Lancer sans corriger"
                 onClicked: backend.launch(false)
             }
-            PillButton {
+            ActionButton {
+                visible: backend.state !== "report"
+                text: backend.state === "running" ? "Masquer" : "Fermer"
+                onClicked: { backend.cancel(); if (backend.state !== "running") win.close() }
+            }
+            ActionButton {
                 id: go
                 visible: backend.state === "report"
                 primary: true
                 focus: true
-                text: backend.hasFixes ? "Corriger et lancer" : (backend.verdictLevel === "bad" ? "Lancer quand même" : "Lancer")
+                text: backend.hasFixes ? "Corriger et lancer" : (win.info.level === "bad" ? "Lancer quand même" : "Lancer")
                 onClicked: backend.launch(backend.hasFixes)
             }
         }
     }
 
-    Shortcut { sequence: "Escape"; onActivated: { backend.cancel(); win.close() } }
+    Shortcut { sequence: "Escape"; onActivated: { backend.cancel(); if (backend.state !== "running") win.close() } }
     Connections {
         target: backend
         function onHideWindow() { win.hide() }

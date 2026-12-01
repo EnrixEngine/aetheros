@@ -52,6 +52,7 @@ class Backend(QObject):
         self._state = "report"
         self._status = ""
         self._headline = core.verdict(rep)[1]
+        self._info = core.summary(path, rep)
         self.code = 1
         self._events = queue.Queue()
         self._launched_at = None
@@ -98,9 +99,9 @@ class Backend(QObject):
     def verdictLevel(self):
         return self.core.verdict(self.rep)[0]
 
-    @Property("QVariantList", constant=True)
-    def issues(self):
-        return self._items(("warn", "bad"))
+    @Property("QVariantMap", constant=True)
+    def info(self):
+        return self._info
 
     @Property("QVariantList", constant=True)
     def details(self):

@@ -147,6 +147,7 @@ def check_system(rep):
     if not gpus:
         rep.add("warn", "Impossible de détecter le GPU.")
     rep.sys["vendors"] = [v for v, _ in gpus]
+    rep.sys["gpus"] = gpus
     for vendor, driver in gpus:
         if vendor == "NVIDIA":
             if driver == "nouveau":
@@ -191,6 +192,7 @@ def check_system(rep):
     else:
         summary = run_cmd(["vulkaninfo", "--summary"])
         devices = re.findall(r"deviceName\s*=\s*(.+)", summary)
+        rep.sys["vk_devices"] = [d.strip() for d in devices]
         if devices and all("llvmpipe" in d.lower() for d in devices):
             rep.sys["software_vulkan"] = True
             rep.add("warn", "Vulkan fonctionne uniquement en rendu logiciel (llvmpipe, sans carte graphique) : "
@@ -580,6 +582,7 @@ def analyze_exe(path, rep):
     if "vulkan-1.dll" in imps: gfx.append("Vulkan (natif)")
     if gfx:
         rep.add("info", "Graphismes : " + ", ".join(gfx))
+        rep.sys["uses_3d"] = True
     is_game = bool(gfx) or any(re.search(r"unity|unreal|steam_api|xinput", i) for i in imps) \
         or os.path.exists(os.path.join(folder, "UnityPlayer.dll")) \
         or glob.glob(os.path.join(folder, "*", "Binaries", "Win64"))
@@ -918,6 +921,158 @@ def print_report(rep):
 
 
 # ---------------------------------------------------------------------------
+# Résumé structuré (pour la fenêtre de compatibilité)
+# ---------------------------------------------------------------------------
+GPU_WORDS = re.compile(r"GPU|Carte graphique|Vulkan|Mesa|NVIDIA|pilote|3D", re.I)
+ENGINE_WORDS = re.compile(r"Proton|Wine|umu|ntsync|fsync|GameMode", re.I)
+LEVEL_RANK = {"bad": 3, "warn": 2, "info": 1, "ok": 0}
+
+
+def pe_string(path, key):
+    """Valeur d'une information de version du programme (FileDescription, ProductName...)."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(64_000_000)
+    except OSError:
+        return ""
+    needle = key.encode("utf-16-le") + bytes(2)
+    i = raw.find(needle)
+    if i < 0:
+        return ""
+    i += len(needle)
+    while raw[i:i + 2] == bytes(2) and i < len(raw):
+        i += 2
+    j = i
+    while j < len(raw) and raw[j:j + 2] != bytes(2):
+        j += 2
+    text = raw[i:j].decode("utf-16-le", "ignore").strip()
+    return text if 1 < len(text) < 80 and text.isprintable() else ""
+
+
+def has_signature(path):
+    """Vrai si le programme porte une signature d'éditeur (présence seulement, non vérifiée)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+        pe = struct.unpack_from("<I", head, 0x3C)[0]
+        magic = struct.unpack_from("<H", head, pe + 24)[0]
+        dirs = pe + 24 + (112 if magic == 0x20B else 96)
+        _addr, size = struct.unpack_from("<II", head, dirs + 4 * 8)
+        return size > 0
+    except (OSError, struct.error):
+        return False
+
+
+def human_size(n):
+    for unit in ("octets", "Ko", "Mo", "Go"):
+        if n < 1024 or unit == "Go":
+            return f"{n:.0f} {unit}" if unit in ("octets", "Ko") else f"{n:.1f} {unit}".replace(".", ",")
+        n /= 1024
+
+
+def gpu_label(rep):
+    names = [d for d in rep.sys.get("vk_devices", []) if "llvmpipe" not in d.lower()]
+    if names:
+        return re.sub(r"\s*\(.*?\)\s*$", "", names[0])
+    for vendor, _driver in rep.sys.get("gpus", []):
+        if vendor in VIRTUAL_GPUS:
+            return f"Carte virtuelle ({VIRTUAL_GPUS[vendor]})"
+        return f"Carte {vendor}"
+    return "Non détectée"
+
+
+def worst(items):
+    return max(items, key=lambda it: LEVEL_RANK[it[0]]) if items else None
+
+
+def summary(path, rep):
+    """Données de la fenêtre : identité du programme, estimation, lignes de vérification."""
+    name = os.path.basename(path)
+    msi = is_msi(path)
+    title = "" if msi else pe_string(path, "FileDescription")
+    if len(title) > 40:                       # description trop longue pour un titre
+        title = pe_string(path, "ProductName")
+        if len(title) > 40 or "Operating System" in title:
+            title = ""
+    installer = msi or any("Installateur" in m for _l, m in rep.items)
+    try:
+        size = human_size(os.path.getsize(path))
+    except OSError:
+        size = ""
+    kind = "paquet d'installation Windows" if msi else "installateur Windows" if installer else "programme Windows"
+    uses_3d = bool(rep.sys.get("uses_3d"))
+
+    rows = []
+    # --- Carte graphique : ses avertissements ne comptent que si le programme utilise la 3D
+    gpu_items = [(l, m) for l, m in rep.items if GPU_WORDS.search(m) and not ENGINE_WORDS.search(m)
+                 and l in ("ok", "warn", "bad") and "Graphismes" not in m]
+    w = worst(gpu_items)
+    if w and w[0] != "ok" and not uses_3d:
+        rows.append({"label": "Carte graphique", "title": gpu_label(rep), "state": "ok",
+                     "sub": "Suffisante pour ce programme, qui n'utilise pas la 3D"})
+    elif w and w[0] != "ok":
+        rows.append({"label": "Carte graphique", "title": gpu_label(rep), "state": w[0], "sub": w[1]})
+    else:
+        rows.append({"label": "Carte graphique", "title": gpu_label(rep), "state": "ok",
+                     "sub": "Pilote à jour, Vulkan actif" if gpu_items else "Aucune vérification possible"})
+
+    # --- Moteur
+    engine = "Wine"
+    if rep.runner == "proton":
+        rt4 = umu_supports_rt4()
+        usable = [p for p in find_protons() if proton_usable(p, rt4)]
+        engine = os.path.basename(usable[0]).replace("-x86_64", "").replace("GE-Proton", "Proton GE ") \
+            if usable else "Proton"
+        engine_sub = "Choisi automatiquement pour ce programme" if usable \
+            else "Sera téléchargé au premier lancement"
+        engine_state = "ok" if usable else "todo"
+    else:
+        engine_sub, engine_state = "Choisi automatiquement pour ce programme", "ok"
+    if rep.blocking:
+        b = worst([(l, m) for l, m in rep.items if l == "bad"])
+        engine_sub, engine_state = (b[1] if b else engine_sub), "bad"
+    rows.append({"label": "Moteur", "title": engine, "state": engine_state, "sub": engine_sub})
+
+    # --- Dépendances
+    if rep.verbs:
+        labels = sorted({why for _dll, (verb, why) in DEPS.items() if verb in rep.verbs}) or sorted(rep.verbs)
+        rows.append({"label": "Dépendances", "title": ", ".join(labels), "state": "todo",
+                     "sub": "Sera installé avant le lancement"})
+    else:
+        rows.append({"label": "Dépendances", "title": "Aucune à installer", "state": "ok",
+                     "sub": "Le programme n'en demande pas de particulière"})
+
+    # --- Sécurité : seule la présence d'une signature est connue pour l'instant
+    if msi:
+        rows.append({"label": "Sécurité", "title": "Non analysé", "state": "info",
+                     "sub": "L'analyse des fichiers n'est pas encore disponible"})
+    elif has_signature(path):
+        rows.append({"label": "Sécurité", "title": "Signature d'éditeur présente", "state": "info",
+                     "sub": "Signature non vérifiée ; analyse antivirus pas encore disponible"})
+    else:
+        rows.append({"label": "Sécurité", "title": "Programme non signé", "state": "info",
+                     "sub": "Fréquent pour les petits logiciels ; analyse antivirus pas encore disponible"})
+
+    # --- Estimation : part de 100, retire des points pour ce qui concerne ce programme
+    score = 100
+    for l, m in rep.items:
+        if GPU_WORDS.search(m) and not ENGINE_WORDS.search(m) and not uses_3d:
+            continue
+        score -= {"bad": 35, "warn": 8}.get(l, 0)
+    score -= 4 * len(rep.verbs)
+    score = max(5, min(99, score))
+    if rep.blocking:
+        score = min(score, 10)
+
+    level, _txt = verdict(rep)
+    banner = {"ok": "Prêt à lancer. La configuration a été choisie pour votre matériel.",
+              "warn": "Lancement possible. Des corrections sont proposées pour ce système.",
+              "bad": "Ce programme ne fonctionnera probablement pas sur ce système."}[level]
+    return {"name": title or os.path.splitext(name)[0], "file": name, "size": size, "kind": kind,
+            "score": score, "level": level, "banner": banner, "rows": rows}
+
+
+# ---------------------------------------------------------------------------
 # Interface graphique minimale (kdialog sous KDE, zenity sous GNOME)
 # ---------------------------------------------------------------------------
 def ask(title, text, yes, no, icon="question"):
@@ -967,7 +1122,7 @@ def apply_system_fixes(rep):
     return r.returncode == 0
 
 
-UI_DIRS = ("/usr/share/aetheros/exedoctor", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui"))
+UI_DIRS = (os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui"), "/usr/share/aetheros/exedoctor")
 
 
 def qt_gui(path, rep):

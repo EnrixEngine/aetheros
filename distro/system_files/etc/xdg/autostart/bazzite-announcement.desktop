@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Bazzite Announcements
+Exec=/usr/libexec/bazzite-announcement
+Hidden=true

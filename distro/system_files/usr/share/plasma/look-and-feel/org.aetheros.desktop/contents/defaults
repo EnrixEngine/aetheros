@@ -6,10 +6,10 @@ ColorScheme=AETHER
 AccentColor=62,224,224
 
 [kdeglobals][Icons]
-Theme=breeze-dark
+Theme=AETHER
 
 [plasmarc][Theme]
-name=Vapor
+name=default
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors
