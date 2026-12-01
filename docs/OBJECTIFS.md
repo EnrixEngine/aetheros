@@ -1,4 +1,4 @@
-# AETHERos — objectifs validés (2026-12-01)
+# AetherOS — objectifs validés (2026-12-01)
 
 ## Vision
 1. **Compatibilité maximale avec les `.exe` / `.msi`** : double-clic et ça marche. Ce qui ne peut pas
@@ -118,7 +118,7 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - Overlay : MangoHud (FPS, températures, GPU/CPU) par raccourci.
 
 ## 12. Identité (à choisir)
-- **Nom retenu : « AETHERos »**, sous la marque AETHER (site web, application mobile, application
+- **Nom retenu : « AetherOS »**, sous la marque AETHER (site web, application mobile, application
   sur le Microsoft Store). Vérification du 2026-12-01 : aucun système connu ne porte ce nom ;
   quelques petits projets l'utilisent (prototypes « AetherOS » sur GitHub, « Linux Aether » sur
   SourceForge, un bureau en ligne « Aether OS » en alpha).

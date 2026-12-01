@@ -1,3 +1,3 @@
 #!/bin/sh
-# Ouvre les paramètres d AETHERos (une page peut être donnée : son, reseau, affichage...).
+# Ouvre les paramètres d AetherOS (une page peut être donnée : son, reseau, affichage...).
 exec /usr/bin/python3 /usr/share/aetheros/parametres/aetheros_parametres.py "$@"

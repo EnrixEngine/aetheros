@@ -1,6 +1,6 @@
-# AETHERos - image système (v0.1)
+# AetherOS - image système (v0.1)
 # Base : Bazzite (Fedora Atomic, KDE), qui fournit déjà les pilotes, Steam, Proton et les réglages jeu.
-# Cette couche ajoute ce qui est propre à AETHERos.
+# Cette couche ajoute ce qui est propre à AetherOS.
 ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
 
 # Étape de contexte : rassemble les fichiers du dépôt sans les laisser dans l'image finale.
@@ -13,7 +13,7 @@ COPY parametres /parametres
 COPY branding /branding
 
 FROM ${BASE_IMAGE}
-LABEL org.opencontainers.image.title="AETHERos" \
+LABEL org.opencontainers.image.title="AetherOS" \
       org.opencontainers.image.description="Système Linux orienté jeu et compatibilité Windows. Gratuit, sans compte, sans télémétrie." \
       org.opencontainers.image.licenses="GPL-3.0-only"
 

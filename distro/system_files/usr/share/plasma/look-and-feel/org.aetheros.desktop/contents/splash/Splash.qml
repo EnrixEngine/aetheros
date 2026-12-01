@@ -1,4 +1,4 @@
-// Écran de chargement de la session AETHERos.
+// Écran de chargement de la session AetherOS.
 import QtQuick
 import QtQuick.Shapes
 

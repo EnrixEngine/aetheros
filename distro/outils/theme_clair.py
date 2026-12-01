@@ -1,4 +1,4 @@
-"""Génère la variante claire d'AETHERos à partir de la variante sombre.
+"""Génère la variante claire d'AetherOS à partir de la variante sombre.
 
 - couleurs : `AETHERClair.colors` dérivé de `AETHER.colors` ;
 - icônes : thème `AETHER-clair`, les mêmes icônes au trait, tracées en encre sombre ;
@@ -93,8 +93,8 @@ def lookandfeel():
     os.makedirs(os.path.join(dst, "contents"))
     with open(os.path.join(src, "metadata.json"), encoding="utf-8") as f:
         meta = json.load(f)
-    meta["KPlugin"].update({"Id": "org.aetheros.desktop.clair", "Name": "AETHERos clair",
-                            "Description": "Thème clair d'AETHERos"})
+    meta["KPlugin"].update({"Id": "org.aetheros.desktop.clair", "Name": "AetherOS clair",
+                            "Description": "Thème clair d'AetherOS"})
     with open(os.path.join(dst, "metadata.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(meta, indent=4, ensure_ascii=False) + "\n")
     with open(os.path.join(src, "contents", "defaults"), encoding="utf-8") as f:
@@ -103,8 +103,8 @@ def lookandfeel():
                 .replace("AccentColor=62,224,224\n", "AccentColor=24,184,190\n")
                 .replace("[kdeglobals][Icons]\nTheme=AETHER\n", "[kdeglobals][Icons]\nTheme=AETHER-clair\n")
                 .replace("[plasmarc][Theme]\nname=AETHER\n", "[plasmarc][Theme]\nname=AETHER-clair\n")
-                .replace("[Wallpaper]\nImage=AETHERos\n", "[Wallpaper]\nImage=AETHERos-clair\n"))
-    assert "AETHERClair" in text and "AETHER-clair" in text and "AETHERos-clair" in text
+                .replace("[Wallpaper]\nImage=AetherOS\n", "[Wallpaper]\nImage=AetherOS-clair\n"))
+    assert "AETHERClair" in text and "AETHER-clair" in text and "AetherOS-clair" in text
     with open(os.path.join(dst, "contents", "defaults"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
 

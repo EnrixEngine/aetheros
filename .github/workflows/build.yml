@@ -1,4 +1,4 @@
-name: Construire l'image AETHERos
+name: Construire l'image AetherOS
 
 on:
   push:

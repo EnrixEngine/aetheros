@@ -1,12 +1,12 @@
 #!/usr/bin/bash
-# Construction de la couche AETHERos par-dessus l'image de base.
+# Construction de la couche AetherOS par-dessus l'image de base.
 # Règle : n'écrire que dans /usr et /etc (jamais dans /var, qui n'appartient pas à l'image).
 set -euxo pipefail
 
 VERSION="0.1"
 
 # --- Paquets ajoutés à la base
-# python3-pyside6 : interface Qt des outils AETHERos. rsms-inter-fonts : police de l'identité.
+# python3-pyside6 : interface Qt des outils AetherOS. rsms-inter-fonts : police de l'identité.
 dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts
 dnf5 clean all
 
@@ -42,7 +42,7 @@ update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
 # --- Habillage : fond d'écran, thème global, écran de connexion, police
-WP=/usr/share/wallpapers/AETHERos/contents/images
+WP=/usr/share/wallpapers/AetherOS/contents/images
 LNF=/usr/share/plasma/look-and-feel/org.aetheros.desktop
 VAPOR=/usr/share/plasma/look-and-feel/com.valve.vapor.desktop
 install -d "$WP" "$LNF/contents/previews" "$LNF/contents/splash/images"
@@ -54,7 +54,7 @@ magick "$WP/3840x2160.jpg" -quality 92 /usr/share/backgrounds/aetheros.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default-dark.jxl
 # variante claire : même horizon, en plein jour
-WPC=/usr/share/wallpapers/AETHERos-clair/contents/images
+WPC=/usr/share/wallpapers/AetherOS-clair/contents/images
 LNFC=/usr/share/plasma/look-and-feel/org.aetheros.desktop.clair
 install -d "$WPC" "$LNFC/contents/previews"
 magick -seed 7 -background none /ctx/branding/aetheros-fond-clair.svg -attenuate 0.08 +noise Gaussian     -depth 8 -quality 93 "$WPC/3840x2160.jpg"
@@ -76,5 +76,5 @@ gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 rm -f /etc/skel/.config/autostart/steam.desktop
 
 # --- Nom affiché (on garde ID=bazzite : les outils de la base s'y fient)
-sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AETHERos ${VERSION} (base Bazzite)\"|" /usr/lib/os-release
+sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION} (base Bazzite)\"|" /usr/lib/os-release
 echo "${VERSION}" > /usr/share/aetheros/version

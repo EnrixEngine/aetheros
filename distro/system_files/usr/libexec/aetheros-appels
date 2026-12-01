@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Appels du téléphone sur le PC (service de session d'AETHERos).
+"""Appels du téléphone sur le PC (service de session d'AetherOS).
 
 Quand un téléphone est relié en Bluetooth, PipeWire publie ses appels sur le bus de session
 (org.pipewire.Telephony). Ce service :

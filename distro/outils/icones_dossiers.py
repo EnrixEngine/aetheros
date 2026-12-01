@@ -97,7 +97,7 @@ for _key, (color, glyph, names) in TYPES.items():
 with open(os.path.join(ROOT, "index.theme"), "w", encoding="utf-8", newline="\n") as f:
     f.write('''[Icon Theme]
 Name=AETHER
-Comment=Icônes d'AETHERos : applications principales au trait, dossiers en couleur
+Comment=Icônes d'AetherOS : applications principales au trait, dossiers en couleur
 Inherits=breeze-dark
 Directories=apps/scalable,places/scalable,places/16,places/22,places/24
 FollowsColorScheme=true

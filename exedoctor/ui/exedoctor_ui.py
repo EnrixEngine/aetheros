@@ -1,4 +1,4 @@
-"""Fenêtre de compatibilité AETHERos (Qt Quick).
+"""Fenêtre de compatibilité AetherOS (Qt Quick).
 
 Chargée par `exedoctor gui` quand PySide6 est présent. Toute la logique reste dans
 exedoctor : ce fichier ne fait qu'afficher le rapport et suivre le lancement.
@@ -222,7 +222,7 @@ class Backend(QObject):
 def run(core, path, rep):
     """Affiche la fenêtre. Renvoie le code de sortie à transmettre."""
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
-    app.setApplicationName("AETHERos")
+    app.setApplicationName("AetherOS")
     app.setDesktopFileName("aetheros-compat")
     app.setWindowIcon(QIcon.fromTheme("aetheros"))
     app.setQuitOnLastWindowClosed(False)

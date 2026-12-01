@@ -7,10 +7,10 @@
             }
         ],
         "Category": "",
-        "Description": "Thème clair d'AETHERos",
+        "Description": "Thème clair d'AetherOS",
         "Id": "org.aetheros.desktop.clair",
         "License": "GPL-3.0",
-        "Name": "AETHERos clair",
+        "Name": "AetherOS clair",
         "Version": "0.1",
         "Website": "https://github.com/EnrixEngine/aetheros"
     },

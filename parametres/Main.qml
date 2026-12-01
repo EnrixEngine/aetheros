@@ -1,4 +1,4 @@
-// Paramètres d'AETHERos.
+// Paramètres d'AetherOS.
 // Reçoit l'objet `backend` (voir aetheros_parametres.py).
 import QtQuick
 import QtQuick.Controls.Basic
@@ -35,7 +35,7 @@ ApplicationWindow {
     readonly property bool loading: backend.busy.indexOf(backend.page) >= 0
 
     readonly property var pages: [
-        { key: "systeme", title: "Système", sub: "Votre appareil et la version d'AETHERos",
+        { key: "systeme", title: "Système", sub: "Votre appareil et la version d'AetherOS",
           glyph: "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 9.2v4.4M10 6.3v.4" },
         { key: "affichage", title: "Affichage", sub: "Définition, fréquence et taille des éléments",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3" },
@@ -497,7 +497,7 @@ ApplicationWindow {
                 SettingRow {
                     last: true
                     implicitHeight: 92
-                    title: s.name || "AETHERos"
+                    title: s.name || "AetherOS"
                     sub: "Gratuit, sans compte, sans télémétrie"
                     Pill { text: "Mises à jour"; onClicked: backend.open("maj") }
                 }
@@ -917,7 +917,7 @@ ApplicationWindow {
                 SettingRow {
                     last: true
                     title: "Ouvrir un programme Windows"
-                    sub: "Double-cliquez sur un fichier .exe ou .msi : AETHERos prépare ce qu'il faut et le lance"
+                    sub: "Double-cliquez sur un fichier .exe ou .msi : AetherOS prépare ce qu'il faut et le lance"
                     glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14"
                     glyphTint: win.accentInk
                 }
@@ -956,7 +956,7 @@ ApplicationWindow {
                     implicitHeight: 92
                     last: !running
                     title: m.restart ? "Une nouvelle version est prête"
-                         : u.state === "uptodate" ? "AETHERos est à jour"
+                         : u.state === "uptodate" ? "AetherOS est à jour"
                          : running ? "Mise à jour en cours" : "Version installée"
                     sub: m.restart ? "Elle sera active après un redémarrage. Vos fichiers ne sont pas modifiés."
                        : running || u.state === "error" ? u.text

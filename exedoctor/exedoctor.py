@@ -798,7 +798,7 @@ def create_shortcuts(prefix):
                     f'Exec="{me}" run -y "{quoted}"\n'
                     f"Icon={icon}\nTerminal=false\nCategories=Utility;\n"
                     f"StartupWMClass={os.path.basename(target).lower()}\n"
-                    f"X-AETHERos-Prefix={prefix}\n")
+                    f"X-AetherOS-Prefix={prefix}\n")
         os.chmod(desktop, 0o755)
         added.append(name)
     return added
@@ -1093,7 +1093,7 @@ def ask(title, text, yes, no, icon="question"):
 
 def notify(title, text):
     """Notification de bureau discrète (sans bloquer). Ne fait rien si aucun outil n'est disponible."""
-    for cmd in (["notify-send", "-a", "AETHERos", "-i", "aetheros", title, text],
+    for cmd in (["notify-send", "-a", "AetherOS", "-i", "aetheros", title, text],
                 ["kdialog", "--title", title, "--passivepopup", text, "6"]):
         if shutil.which(cmd[0]):
             try:
@@ -1126,7 +1126,7 @@ UI_DIRS = (os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui"), "/usr
 
 
 def qt_gui(path, rep):
-    """Fenêtre AETHERos (Qt). Renvoie None si elle n'est pas disponible."""
+    """Fenêtre AetherOS (Qt). Renvoie None si elle n'est pas disponible."""
     if os.environ.get("EXEDOCTOR_UI") == "simple":
         return None
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):

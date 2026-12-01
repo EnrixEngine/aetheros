@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=AETHERos - emplacements de l'explorateur
+Name=AetherOS - emplacements de l'explorateur
 Exec=/usr/libexec/aetheros-places
 Terminal=false
 NoDisplay=true

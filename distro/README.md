@@ -1,13 +1,13 @@
-# Image système AETHERos
+# Image système AetherOS
 
 Définition de l'image du système. Elle est construite automatiquement par GitHub
 (`.github/workflows/build.yml`) et publiée sur `ghcr.io/enrixengine/aetheros`.
 
 ## Principe
 
-AETHERos est une **couche par-dessus Bazzite** (Fedora Atomic, bureau KDE). La base fournit le
+AetherOS est une **couche par-dessus Bazzite** (Fedora Atomic, bureau KDE). La base fournit le
 noyau, les pilotes graphiques, Steam, Proton et les réglages pour le jeu. Cette couche ajoute ce qui
-est propre à AETHERos. Le système est en lecture seule et se met à jour d'un bloc, avec retour en
+est propre à AetherOS. Le système est en lecture seule et se met à jour d'un bloc, avec retour en
 arrière possible.
 
 ## Contenu de la v0.1
@@ -18,11 +18,11 @@ arrière possible.
 | Ouverture d'un `.exe` ou `.msi` | `aetheros-compat.desktop`, `kde-mimeapps.list`, `kiorc` | une seule fenêtre : celle de l'outil de compatibilité |
 | `.exe` marqué exécutable | `binfmt.d/aetheros-exe.conf`, `/usr/libexec/aetheros-run-exe` | passe aussi par l'outil de compatibilité |
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
-| Fond d'écran | `/usr/share/wallpapers/AETHERos`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
+| Fond d'écran | `/usr/share/wallpapers/AetherOS`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
 | Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications, paramètres) ; heure et date en haut à droite, zone de notification repliée derrière sa flèche |
 | Paramètres | `/usr/bin/aetheros-parametres`, `/usr/share/aetheros/parametres/` | fenêtre unique pour les réglages courants ; « Réglages avancés » ouvre le module KDE correspondant |
-| Thème clair | `color-schemes/AETHERClair.colors`, `icons/AETHER-clair`, `desktoptheme/AETHER-clair`, `look-and-feel/org.aetheros.desktop.clair`, `wallpapers/AETHERos-clair` | généré par `distro/outils/theme_clair.py` et `theme_plasma.py` ; se choisit dans Paramètres > Apparence |
+| Thème clair | `color-schemes/AETHERClair.colors`, `icons/AETHER-clair`, `desktoptheme/AETHER-clair`, `look-and-feel/org.aetheros.desktop.clair`, `wallpapers/AetherOS-clair` | généré par `distro/outils/theme_clair.py` et `theme_plasma.py` ; se choisit dans Paramètres > Apparence |
 | Téléphone en Bluetooth | `/usr/share/wireplumber/wireplumber.conf.d/60-aetheros-telephone.conf` | le PC reçoit la musique et les appels du téléphone (rôles A2DP et mains-libres) ; non testé sur matériel réel |
 | Appels du téléphone | `/usr/libexec/aetheros-appels`, `/etc/xdg/autostart/aetheros-appels.desktop` | notification d'appel avec Décrocher / Refuser / Raccrocher (service `org.pipewire.Telephony`), bascule du téléphone en mode appel le temps de la conversation ; `--essai` affiche un faux appel |
 | Widgets de la barre | `/usr/share/plasma/plasmoids/org.aetheros.separateur`, `org.aetheros.reglages` | filet de séparation et bouton des paramètres |
@@ -34,9 +34,9 @@ arrière possible.
 | Session sobre | `autostart/bazzite-announcement.desktop`, `/etc/skel` | plus d'annonces de la base ni de Steam à l'ouverture de session |
 | Police | paquet `rsms-inter-fonts`, `/etc/xdg/kdeglobals` | Inter par défaut |
 | Identité | icônes `aetheros` et `aetheros-symbol`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
-| Nom affiché | `/usr/lib/os-release`, `kcm-about-distrorc` | « AETHERos 0.1 (base Bazzite) » |
+| Nom affiché | `/usr/lib/os-release`, `kcm-about-distrorc` | « AetherOS 0.1 (base Bazzite) » |
 
-Paquets ajoutés à la base : `python3-pyside6` (interface Qt des outils AETHERos) et
+Paquets ajoutés à la base : `python3-pyside6` (interface Qt des outils AetherOS) et
 `rsms-inter-fonts`.
 
 Conséquence du réglage `kiorc` : l'explorateur ne demande plus confirmation avant de lancer un

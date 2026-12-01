@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Paramètres d'AETHERos (Qt Quick).
+"""Paramètres d'AetherOS (Qt Quick).
 
 Une seule fenêtre pour les réglages courants : écran, son, réseau, Bluetooth, fond d'écran,
 programmes Windows, mises à jour. Chaque page s'appuie sur les outils du système
@@ -109,7 +109,7 @@ def load_systeme():
                 "ratio": du.used / du.total if du.total else 0}
     except OSError:
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
-    return {"name": osr.get("PRETTY_NAME", "AETHERos"), "version": osr.get("VERSION", ""),
+    return {"name": osr.get("PRETTY_NAME", "AetherOS"), "version": osr.get("VERSION", ""),
             "rows": rows, "disk": disk}
 
 
@@ -320,7 +320,7 @@ def load_bluetooth():
 def wallpapers():
     out = []
     try:
-        names = sorted(os.listdir(WALLPAPERS), key=lambda n: (not n.startswith("AETHERos"), n.lower()))
+        names = sorted(os.listdir(WALLPAPERS), key=lambda n: (not n.startswith("AetherOS"), n.lower()))
     except OSError:
         names = []
     for name in names:
@@ -360,7 +360,7 @@ def is_dark():
         return True
 
 
-THEMES = {"sombre": ("org.aetheros.desktop", "AETHERos"), "clair": ("org.aetheros.desktop.clair", "AETHERos-clair")}
+THEMES = {"sombre": ("org.aetheros.desktop", "AetherOS"), "clair": ("org.aetheros.desktop.clair", "AetherOS-clair")}
 
 
 def current_wallpaper():
@@ -653,7 +653,7 @@ class Backend(QObject):
             else:
                 # le fond d'écran suit le thème, sauf si l'utilisateur a choisi une autre image
                 current = current_wallpaper()
-                if not current or os.path.basename(current).startswith("AETHERos"):
+                if not current or os.path.basename(current).startswith("AetherOS"):
                     sh(["plasma-apply-wallpaperimage", os.path.join(WALLPAPERS, wallpaper)])
                 # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
                 sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)

@@ -139,5 +139,5 @@ def build(name, label, ink, panel, dialog, tooltip, focus, panel_alpha, border_a
     print("thème écrit dans", os.path.normpath(OUT))
 
 
-build("AETHER", "Panneaux de verre sombre d'AETHERos", "#ffffff", "#12141a", "#111318", "#16181e", CYAN, 0.80, 0.11)
-build("AETHER-clair", "Panneaux de verre clair d'AETHERos", "#000000", "#ffffff", "#fbfbfc", "#ffffff", "#12b5ba", 0.78, 0.10)
+build("AETHER", "Panneaux de verre sombre d'AetherOS", "#ffffff", "#12141a", "#111318", "#16181e", CYAN, 0.80, 0.11)
+build("AETHER-clair", "Panneaux de verre clair d'AetherOS", "#000000", "#ffffff", "#fbfbfc", "#ffffff", "#12b5ba", 0.78, 0.10)

@@ -1,6 +1,6 @@
 [Icon Theme]
 Name=AETHER clair
-Comment=Icônes d'AETHERos : applications principales au trait, dossiers en couleur
+Comment=Icônes d'AetherOS : applications principales au trait, dossiers en couleur
 Inherits=breeze
 Directories=apps/scalable,places/scalable,places/16,places/22,places/24
 FollowsColorScheme=true

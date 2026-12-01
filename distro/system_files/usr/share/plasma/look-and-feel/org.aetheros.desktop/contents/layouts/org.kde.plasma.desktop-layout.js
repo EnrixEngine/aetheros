@@ -1,4 +1,4 @@
-// Disposition du bureau AETHERos : une barre flottante centrée en bas, l'heure en haut à droite.
+// Disposition du bureau AetherOS : une barre flottante centrée en bas, l'heure en haut à droite.
 var panel = new Panel
 panel.location = "bottom"
 panel.height = 2 * Math.ceil(gridUnit * 2.9 / 2)
@@ -85,5 +85,5 @@ var desktopsArray = desktopsForActivity(currentActivity());
 for (var j = 0; j < desktopsArray.length; j++) {
     desktopsArray[j].wallpaperPlugin = "org.kde.image";
     desktopsArray[j].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    desktopsArray[j].writeConfig("Image", "/usr/share/wallpapers/AETHERos");
+    desktopsArray[j].writeConfig("Image", "/usr/share/wallpapers/AetherOS");
 }

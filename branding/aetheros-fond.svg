@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
-  <!-- Fond d'écran AETHERos : l'éther au-dessus de l'horizon. -->
+  <!-- Fond d'écran AetherOS : l'éther au-dessus de l'horizon. -->
   <defs>
     <linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#030407"/>

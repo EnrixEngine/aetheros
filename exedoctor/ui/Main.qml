@@ -1,4 +1,4 @@
-// Fenêtre de compatibilité AETHERos.
+// Fenêtre de compatibilité AetherOS.
 // Reçoit l'objet `backend` (voir exedoctor_ui.py).
 import QtQuick
 import QtQuick.Controls.Basic

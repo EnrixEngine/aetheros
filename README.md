@@ -1,4 +1,4 @@
-# AETHERos
+# AetherOS
 
 Une distribution Linux orientée jeu, pensée pour les utilisateurs de Windows :
 compatibilité maximale avec les `.exe` / `.msi`, interface épurée et entièrement
@@ -10,7 +10,7 @@ personnalisable, sécurité qui prévient sans restreindre, installation simple.
 |---|---|
 | `docs/` | Documents du projet. `OBJECTIFS.md` : vision, objectifs validés, feuille de route. `ENVIRONNEMENT.md` : PC de développement, VM de test, emplacement des gros fichiers. |
 | `exedoctor/` | L'outil de compatibilité : analyse un `.exe` avant lancement, propose et applique la bonne configuration. |
-| `branding/` | Logo AETHERos en SVG : symbole, icône, logo complet, versions fond clair et une couleur. `apercu.png` montre le rendu. |
+| `branding/` | Logo AetherOS en SVG : symbole, icône, logo complet, versions fond clair et une couleur. `apercu.png` montre le rendu. |
 | `distro/` | Définition de l'OS (image, paquets, réglages système). Vide pour l'instant, prévu pour la v0.1. |
 
 ## État actuel
@@ -29,7 +29,7 @@ Version en cours : **0.1** (début de la feuille de route).
   l'application active ; heure et date en texte seul en haut à droite ; application Paramètres maison (`parametres/` : écran,
   son, réseau, Bluetooth, thème sombre ou clair, fond d'écran, programmes Windows, mises à jour) ;
   thème clair complet (`org.aetheros.desktop.clair`) ; son et appels d'un téléphone Bluetooth sur le PC ; explorateur de fichiers façon Windows (barre de commandes, Accueil en
-  tuiles, liste détaillée ailleurs, dossiers en couleur par type, réseau et disques séparés) ; fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
+  tuiles, liste détaillée ailleurs, dossiers en couleur par type, réseau et disques séparés) ; fond d'écran AetherOS (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
   écran de chargement de session avec le logo à l'atome.
 - **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de
   fichiers avec une seule fenêtre de confirmation ; installation complète de Notepad++ (`.exe`) et
