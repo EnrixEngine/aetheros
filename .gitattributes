@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.jpg binary
+*.cmd -text
+distro/system_files/usr/share/aetheros/windows/*.txt -text

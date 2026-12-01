@@ -1,0 +1,11 @@
+Revenir sur AetherOS
+====================
+
+Copiez le fichier "Revenir sur AetherOS.cmd" sur le bureau de Windows.
+
+Un double-clic redemarre le PC sur AetherOS, une seule fois : rien n'est modifie
+durablement dans le demarrage de Windows. Windows demande une confirmation
+d'administrateur, necessaire pour choisir le systeme du prochain demarrage.
+
+Depuis AetherOS, le chemin inverse est le bouton "Redemarrer sous Windows"
+(Parametres > Systeme).

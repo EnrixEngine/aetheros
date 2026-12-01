@@ -734,6 +734,21 @@ class Backend(QObject):
         self._act("", ["pkexec", "/usr/libexec/aetheros-windows", "redemarrer"],
                   fail="Le redémarrage sous Windows n'a pas pu être préparé.", timeout=120)
 
+    @Slot()
+    def exportWindowsTool(self):
+        """Copie l'outil « Revenir sur AetherOS » dans les téléchargements, prêt à être posé sous Windows."""
+        def job():
+            src = "/usr/share/aetheros/windows"
+            dst = os.path.join(sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "Revenir sur AetherOS")
+            try:
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+            except OSError:
+                self._said.emit("L'outil n'a pas pu être copié.", "bad")
+                return
+            self._said.emit("Outil copié dans vos téléchargements.", "ok")
+            sh(["xdg-open", dst])
+        self._thread(job)
+
     # ---- sécurité
     @Slot(bool)
     def setAntivirus(self, on):
