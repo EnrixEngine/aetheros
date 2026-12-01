@@ -24,6 +24,7 @@ arrière possible.
 | Paramètres | `/usr/bin/aetheros-parametres`, `/usr/share/aetheros/parametres/` | fenêtre unique pour les réglages courants ; « Réglages avancés » ouvre le module KDE correspondant |
 | Thème clair | `color-schemes/AETHERClair.colors`, `icons/AETHER-clair`, `desktoptheme/AETHER-clair`, `look-and-feel/org.aetheros.desktop.clair`, `wallpapers/AETHERos-clair` | généré par `distro/outils/theme_clair.py` et `theme_plasma.py` ; se choisit dans Paramètres > Apparence |
 | Téléphone en Bluetooth | `/usr/share/wireplumber/wireplumber.conf.d/60-aetheros-telephone.conf` | le PC reçoit la musique et les appels du téléphone (rôles A2DP et mains-libres) ; non testé sur matériel réel |
+| Appels du téléphone | `/usr/libexec/aetheros-appels`, `/etc/xdg/autostart/aetheros-appels.desktop` | notification d'appel avec Décrocher / Refuser / Raccrocher (service `org.pipewire.Telephony`), bascule du téléphone en mode appel le temps de la conversation ; `--essai` affiche un faux appel |
 | Widgets de la barre | `/usr/share/plasma/plasmoids/org.aetheros.separateur`, `org.aetheros.reglages` | filet de séparation et bouton des paramètres |
 | Panneaux | `/usr/share/plasma/desktoptheme/AETHER/` | pastilles de verre sombre, trait cyan sous l'application active |
 | Icônes | `/usr/share/icons/AETHER/` | applications principales au trait ; dossiers en couleur, une teinte par type (hérite de Breeze sombre) |

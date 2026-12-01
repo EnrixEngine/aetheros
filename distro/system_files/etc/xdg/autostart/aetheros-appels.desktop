@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Appels du téléphone
+Comment=Affiche les appels d'un téléphone relié en Bluetooth et les fait passer par le son du PC
+Exec=/usr/libexec/aetheros-appels
+NoDisplay=true
+X-KDE-autostart-phase=2

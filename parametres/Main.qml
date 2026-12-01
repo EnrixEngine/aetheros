@@ -783,7 +783,7 @@ ApplicationWindow {
                 SettingRow {
                     last: true
                     title: "Appels avec le casque et le micro du PC"
-                    sub: "Pendant un appel, la voix arrive dans votre casque et le micro du PC est transmis au téléphone"
+                    sub: "Une notification propose de décrocher ; la voix arrive dans votre casque et le micro du PC est transmis"
                     glyph: "M10 2.8a2.4 2.4 0 0 1 2.4 2.4v4.2a2.4 2.4 0 0 1-4.8 0V5.2A2.4 2.4 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.6"
                 }
             }

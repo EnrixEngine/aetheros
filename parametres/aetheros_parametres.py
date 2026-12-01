@@ -252,6 +252,7 @@ PROFILE_LABELS = (("off", "Désactivé"),
                   ("headset-head-unit", "Casque avec micro (appels, discussion)"),
                   ("bap-", "Écoute basse consommation"),
                   ("a2dp-source", "Musique de l'appareil sur ce PC"),
+                  ("headset-audio-gateway", "Appels de l'appareil sur ce PC"),
                   ("audio-gateway", "Appels de l'appareil sur ce PC"))
 
 

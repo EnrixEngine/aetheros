@@ -1,0 +1,174 @@
+#!/usr/bin/python3
+"""Appels du téléphone sur le PC (service de session d'AETHERos).
+
+Quand un téléphone est relié en Bluetooth, PipeWire publie ses appels sur le bus de session
+(org.pipewire.Telephony). Ce service :
+- affiche l'appel entrant ou en cours, avec les boutons Décrocher / Refuser / Raccrocher ;
+- bascule le téléphone en mode « appel » le temps de la conversation, pour que la voix sorte
+  sur la sortie audio du PC et que le micro du PC soit transmis, puis rétablit le mode musique.
+
+    aetheros-appels            service (lancé à l'ouverture de session)
+    aetheros-appels --essai    affiche un faux appel entrant pour vérifier l'affichage
+"""
+import json
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+SERVICE = "org.pipewire.Telephony"
+ROOT = "/org/pipewire/Telephony"
+OM = "org.freedesktop.DBus.ObjectManager"
+AG = "org.pipewire.Telephony.AudioGateway1"
+CALL = "org.pipewire.Telephony.Call1"
+NOTIF = "org.freedesktop.Notifications"
+NOTIF_PATH = "/org/freedesktop/Notifications"
+LIVE = ("incoming", "waiting", "dialing", "alerting", "active", "held")
+TEXTS = {"incoming": "Appel entrant", "waiting": "Second appel entrant", "dialing": "Appel en cours de composition",
+         "alerting": "Ça sonne chez votre correspondant", "active": "Appel en cours", "held": "Appel en attente"}
+
+
+def sh(cmd, timeout=10):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+class Calls:
+    def __init__(self, bus):
+        self.bus = bus
+        self.calls = {}          # chemin de l'appel -> {state, who, address}
+        self.notes = {}          # chemin de l'appel -> identifiant de notification
+        self.saved = {}          # carte audio -> mode à rétablir après l'appel
+        self.pending = 0
+        flags = Gio.DBusSignalFlags.NONE
+        bus.signal_subscribe(SERVICE, OM, None, None, None, flags, self.changed)
+        bus.signal_subscribe(SERVICE, "org.freedesktop.DBus.Properties", "PropertiesChanged", None, None, flags, self.changed)
+        bus.signal_subscribe(NOTIF, NOTIF, "ActionInvoked", NOTIF_PATH, None, flags, self.action)
+        Gio.bus_watch_name_on_connection(bus, SERVICE, Gio.BusNameWatcherFlags.NONE,
+                                         lambda *a: self.changed(), lambda *a: self.changed())
+
+    # ---- lecture de l'état
+    def managed(self, path):
+        try:
+            res = self.bus.call_sync(SERVICE, path, OM, "GetManagedObjects", None,
+                                     GLib.VariantType("(a{oa{sa{sv}}})"), Gio.DBusCallFlags.NO_AUTO_START, 3000, None)
+            return res.unpack()[0]
+        except GLib.Error:
+            return {}
+
+    def read(self):
+        objects = self.managed(ROOT)
+        gateways = {p: i[AG].get("Address", "") for p, i in objects.items() if AG in i}
+        for path in gateways:                       # chaque téléphone publie ses propres appels
+            objects.update(self.managed(path))
+        calls = {}
+        for path, ifaces in objects.items():
+            props = ifaces.get(CALL)
+            if props is None or props.get("State") not in LIVE:
+                continue
+            owner = max((g for g in gateways if path.startswith(g + "/")), key=len, default="")
+            calls[path] = {"state": props.get("State"), "address": gateways.get(owner, ""),
+                           "who": props.get("Name") or props.get("LineIdentification") or "Numéro inconnu"}
+        return calls
+
+    def changed(self, *_args):
+        # plusieurs signaux arrivent d'un coup : une seule relecture, un instant plus tard
+        if not self.pending:
+            self.pending = GLib.timeout_add(250, self.refresh)
+
+    def refresh(self):
+        self.pending = 0
+        calls = self.read()
+        for path in list(self.notes):
+            if path not in calls and not path.startswith("/essai"):
+                self.close(path)
+        for path, call in calls.items():
+            if self.calls.get(path) != call:
+                self.show(path, call)
+        self.calls = calls
+        self.route({c["address"] for c in calls.values() if c["address"]})
+        return False
+
+    # ---- affichage
+    def show(self, path, call):
+        ringing = call["state"] in ("incoming", "waiting")
+        actions = ["answer", "Décrocher", "hangup", "Refuser"] if ringing else ["hangup", "Raccrocher"]
+        hints = {"urgency": GLib.Variant("y", 2), "resident": GLib.Variant("b", True),
+                 "desktop-entry": GLib.Variant("s", "aetheros-parametres"),
+                 "category": GLib.Variant("s", "x-kde.incoming-call" if ringing else "call")}
+        args = GLib.Variant("(susssasa{sv}i)", ("Téléphone", self.notes.get(path, 0),
+                                                "call-incoming" if ringing else "call-start",
+                                                TEXTS.get(call["state"], "Appel"), call["who"], actions, hints, 0))
+        try:
+            res = self.bus.call_sync(NOTIF, NOTIF_PATH, NOTIF, "Notify", args, GLib.VariantType("(u)"),
+                                     Gio.DBusCallFlags.NONE, 3000, None)
+            self.notes[path] = res.unpack()[0]
+        except GLib.Error as err:
+            print("notification impossible :", err.message, file=sys.stderr)
+
+    def close(self, path):
+        ident = self.notes.pop(path, 0)
+        if ident:
+            try:
+                self.bus.call_sync(NOTIF, NOTIF_PATH, NOTIF, "CloseNotification", GLib.Variant("(u)", (ident,)),
+                                   None, Gio.DBusCallFlags.NONE, 3000, None)
+            except GLib.Error:
+                pass
+
+    def action(self, _bus, _sender, _path, _iface, _signal, params):
+        ident, key = params.unpack()
+        path = next((p for p, i in self.notes.items() if i == ident), None)
+        if not path or key not in ("answer", "hangup"):
+            return
+        if path.startswith("/essai"):
+            self.close(path)
+            return
+        self.bus.call(SERVICE, path, CALL, "Answer" if key == "answer" else "Hangup", None, None,
+                      Gio.DBusCallFlags.NONE, 5000, None, None)
+
+    # ---- son : mode « appel » pendant la conversation, mode précédent ensuite
+    def route(self, busy):
+        wanted = {"bluez_card." + a.replace(":", "_") for a in busy}
+        if not wanted and not self.saved:
+            return
+        code, out = sh(["pactl", "-f", "json", "list", "cards"])
+        try:
+            cards = {c.get("name"): c for c in json.loads(out)} if code == 0 else {}
+        except ValueError:
+            cards = {}
+        for name in wanted:
+            card = cards.get(name)
+            if not card or name in self.saved:
+                continue
+            active = card.get("active_profile", "")
+            target = next((p for p, d in (card.get("profiles") or {}).items()
+                           if "audio-gateway" in p and d.get("available", True)), "")
+            if target and target != active:
+                self.saved[name] = active
+                sh(["pactl", "set-card-profile", name, target])
+        for name in [n for n in self.saved if n not in wanted]:
+            previous = self.saved.pop(name)
+            if name in cards and previous:
+                sh(["pactl", "set-card-profile", name, previous])
+
+
+def main():
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    calls = Calls(bus)
+    if "--essai" in sys.argv:
+        calls.show("/essai/1", {"state": "incoming", "who": "06 12 34 56 78", "address": ""})
+        GLib.timeout_add_seconds(25, lambda: (calls.close("/essai/1"), loop.quit()))
+    else:
+        calls.changed()
+    loop = GLib.MainLoop()
+    loop.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,3 @@
+# AETHERos : les notifications apparaissent en bas à droite, hors de la zone de l heure.
+[Notifications]
+PopupPosition=BottomRight
