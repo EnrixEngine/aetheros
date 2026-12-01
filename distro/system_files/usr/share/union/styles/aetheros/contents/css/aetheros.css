@@ -1,0 +1,116 @@
+/*
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Formes communes à toute l'interface d'AetherOS. Les couleurs viennent du jeu de couleurs
+ * (AETHER ou AETHER clair) : rien n'est fixé ici, le thème clair suit donc tout seul.
+ */
+
+:root {
+    --corner-radius: 9px;
+    --aether-surface-radius: 14px;
+    --aether-item-radius: 8px;
+
+    --large-element-size: 34px;
+    --menu-item-width: 190px;
+
+    /* Voile et filet : l'encre du thème, très diluée */
+    --aether-veil: modify-color(var(--window-text-color) set-alpha 0.08);
+    --aether-veil-strong: modify-color(var(--window-text-color) set-alpha 0.14);
+    --aether-hairline: modify-color(var(--window-text-color) set-alpha 0.12);
+    --aether-accent: custom-color("kcolorscheme", "active", "window", "decoration", "focus");
+
+    --popup-shadow-size: 28px;
+    --focus-outline-alpha: 0.45;
+    --button-shadow: none;
+}
+
+/* ---------------------------------------------------------------- menus */
+menu, popup
+{
+    border-radius: var(--aether-surface-radius);
+    border: 1px solid var(--aether-hairline);
+    box-shadow: 0px 10px var(--popup-shadow-size) 0px rgba(0, 0, 0, 0.32);
+}
+
+menu
+{
+    padding: 6px;
+}
+
+menuitem
+{
+    padding: 6px 10px;
+    spacing: 10px;
+    border-radius: var(--aether-item-radius);
+
+    &:hovered,
+    &.with-submenu:highlighted
+    {
+        background-color: var(--aether-veil);
+        border: none;
+        color: var(--window-text-color);
+    }
+
+    &:pressed,
+    &.with-submenu:pressed
+    {
+        background-color: var(--aether-veil-strong);
+        border: none;
+        color: var(--window-text-color);
+    }
+
+    shortcuttext {
+        spacing: 48px;
+        color: mix(var(--window-background-color), var(--window-text-color), 0.42);
+    }
+}
+
+menuseparator
+{
+    background-color: var(--aether-hairline);
+    inset: 3px 8px;
+}
+
+menubaritem
+{
+    border-radius: var(--aether-item-radius);
+
+    &:hovered,
+    &:highlighted
+    {
+        background-color: var(--aether-veil);
+        border: none;
+    }
+    &:pressed
+    {
+        background-color: var(--aether-veil-strong);
+        color: var(--window-text-color);
+    }
+}
+
+/* ---------------------------------------------------------------- infobulles, dialogues */
+tooltip
+{
+    padding: 7px 10px;
+    border-radius: var(--corner-radius);
+    border: 1px solid var(--aether-hairline);
+}
+
+dialog
+{
+    border-radius: var(--aether-surface-radius);
+    border: 1px solid var(--aether-hairline);
+}
+
+/* ---------------------------------------------------------------- boutons */
+button,
+combobox,
+roundbutton,
+delaybutton
+{
+    border: 1px solid var(--aether-hairline);
+
+    &:hovered
+    {
+        border-color: var(--aether-accent);
+    }
+}

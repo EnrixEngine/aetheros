@@ -1,0 +1,11 @@
+{
+    "input-type": "css",
+    "input-version": 1,
+    "name": "AetherOS",
+    "description": "Le style d'AetherOS : menus, boutons et fenêtres aux mêmes formes que le reste du système.",
+    "version": "1.0",
+    "license": "BSD-2-Clause",
+    "authors": [
+        "AetherOS"
+    ]
+}

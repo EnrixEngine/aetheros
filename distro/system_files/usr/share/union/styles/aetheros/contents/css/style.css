@@ -1,0 +1,6 @@
+/*
+ * Style AetherOS. Il reprend le style Breeze de Union (BSD-2-Clause) et n'en change que
+ * les formes : mêmes rayons, mêmes survols et mêmes filets que le dock et les Paramètres.
+ */
+@import "../../../breeze/contents/css/style.css";
+@import "aetheros.css";
