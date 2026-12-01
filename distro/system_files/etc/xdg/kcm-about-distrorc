@@ -1,0 +1,5 @@
+[General]
+LogoPath=/usr/share/pixmaps/aetheros.svg
+Name=AETHERos
+Website=https://github.com/EnrixEngine/aetheros
+Variant=base Bazzite

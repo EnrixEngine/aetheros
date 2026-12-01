@@ -36,6 +36,29 @@ chmod 755 /usr/libexec/aetheros-run-exe
 update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
+# --- Habillage : fond d'écran, thème global, écran de connexion, police
+WP=/usr/share/wallpapers/AETHERos/contents/images
+LNF=/usr/share/plasma/look-and-feel/org.aetheros.desktop
+VAPOR=/usr/share/plasma/look-and-feel/com.valve.vapor.desktop
+install -d "$WP" "$LNF/contents/previews" "$LNF/contents/splash/images"
+# le léger grain évite les bandes dans les dégradés ; graine fixe pour un résultat stable
+magick -seed 7 -background none /ctx/branding/aetheros-fond.svg -attenuate 0.15 +noise Gaussian \
+    -depth 8 -quality 93 "$WP/3840x2160.jpg"
+magick "$WP/3840x2160.jpg" -resize 600x338 "$LNF/contents/previews/preview.png"
+magick "$WP/3840x2160.jpg" -quality 92 /usr/share/backgrounds/aetheros.jxl
+ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default.jxl
+ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default-dark.jxl
+install -m644 /ctx/branding/aetheros-symbole.svg "$LNF/contents/splash/images/aetheros.svg"
+install -Dm644 /ctx/branding/aetheros-symbole.svg /usr/share/icons/hicolor/scalable/apps/aetheros-symbol.svg
+cp -n "$VAPOR/contents/plasmoidsetupscripts/org.kde.plasma.systemtray.js" "$LNF/contents/plasmoidsetupscripts/" || true
+sed -i -e 's|^LookAndFeelPackage=.*|LookAndFeelPackage=org.aetheros.desktop|' \
+       -e 's|=Noto Sans,|=Inter,|' /etc/xdg/kdeglobals
+grep -q '^LookAndFeelPackage=org.aetheros.desktop' /etc/xdg/kdeglobals
+if [ -f /etc/xdg/kscreenlockerrc ]; then
+    sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
+fi
+gtk-update-icon-cache -f /usr/share/icons/hicolor || true
+
 # --- Nom affiché (on garde ID=bazzite : les outils de la base s'y fient)
 sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AETHERos ${VERSION} (base Bazzite)\"|" /usr/lib/os-release
 echo "${VERSION}" > /usr/share/aetheros/version

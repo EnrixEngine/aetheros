@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "AETHER"
+            }
+        ],
+        "Category": "",
+        "Description": "Thème par défaut d'AETHERos",
+        "Id": "org.aetheros.desktop",
+        "License": "GPL-3.0",
+        "Name": "AETHERos",
+        "Version": "0.1",
+        "Website": "https://github.com/EnrixEngine/aetheros"
+    },
+    "X-Plasma-MainScript": "defaults"
+}
