@@ -3,3 +3,4 @@ application/x-ms-dos-executable=aetheros-compat.desktop;
 application/vnd.microsoft.portable-executable=aetheros-compat.desktop;
 application/x-msdownload=aetheros-compat.desktop;
 application/x-dosexec=aetheros-compat.desktop;
+application/x-msi=aetheros-compat.desktop;

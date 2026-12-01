@@ -1,0 +1,3 @@
+#!/usr/bin/bash
+# Appelé par le noyau (binfmt_misc) quand un programme Windows est exécuté directement.
+exec /usr/bin/exedoctor gui "$1"

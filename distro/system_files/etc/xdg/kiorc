@@ -1,0 +1,5 @@
+# AETHERos : l'explorateur de fichiers ne pose pas sa propre question avant d'ouvrir un
+# programme. Pour un programme Windows, la seule fenêtre affichée est celle de l'outil de
+# compatibilité, qui fait le diagnostic et demande la confirmation.
+[Executable scripts]
+behaviourOnLaunch=execute

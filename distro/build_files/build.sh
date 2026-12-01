@@ -5,9 +5,17 @@ set -euxo pipefail
 
 VERSION="0.1"
 
+# --- Paquets ajoutés à la base
+# python3-pyside6 : interface Qt des outils AETHERos. rsms-inter-fonts : police de l'identité.
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts
+dnf5 clean all
+
 # --- Outil de compatibilité Windows
 install -Dm755 /ctx/exedoctor.py /usr/bin/exedoctor
+install -d /usr/share/aetheros/exedoctor
+install -m644 /ctx/exedoctor-ui/* /usr/share/aetheros/exedoctor/
 python3 /usr/bin/exedoctor --help > /dev/null
+python3 -c "import PySide6.QtQml, PySide6.QtGui"
 
 # --- Fichiers système (associations de fichiers, Firefox, etc.)
 cp -a /ctx/system_files/. /
@@ -21,9 +29,10 @@ install -m644 /ctx/branding/*.svg /usr/share/aetheros/branding/
 # --- Double-clic sur un .exe : ouvrir avec l'outil de compatibilité
 # (l'image de base l'associait à un gestionnaire d'archives)
 if [ -f /usr/share/applications/mimeapps.list ]; then
-    sed -i 's|^application/x-ms-dos-executable=.*|application/x-ms-dos-executable=aetheros-compat.desktop;|' \
+    sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
+chmod 755 /usr/libexec/aetheros-run-exe
 update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 

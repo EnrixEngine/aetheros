@@ -525,7 +525,27 @@ DEPS = {
 }
 
 
+def is_msi(path):
+    return path.lower().endswith(".msi")
+
+
 def analyze_exe(path, rep):
+    if is_msi(path):
+        try:
+            with open(path, "rb") as f:
+                ok = f.read(8) == bytes.fromhex("d0cf11e0a1b11ae1")
+        except OSError as e:
+            rep.add("bad", f"Analyse impossible : {e}")
+            rep.blocking = True
+            return
+        if not ok:
+            rep.add("bad", "Ce fichier .msi n'est pas un paquet d'installation Windows valide.")
+            rep.blocking = True
+            return
+        rep.add("info", f"{os.path.basename(path)} : paquet d'installation Windows (MSI).")
+        rep.runner = "wine" if shutil.which("wine") and not shutil.which("umu-run") else "proton"
+        rep.add("info", "Moteur recommandé : " + ("Proton (via umu-launcher)" if rep.runner == "proton" else "Wine"))
+        return
     try:
         pe = parse_pe(path)
     except (OSError, ValueError, struct.error) as e:
@@ -712,12 +732,12 @@ def win_to_linux(prefix, win):
     return cur if os.path.isfile(cur) else None
 
 
-def extract_icon(exe, name):
+def extract_icon(exe, name, out_dir=None):
     """Icône du programme en PNG (si icoutils est présent), sinon None."""
     wrestool, icotool = shutil.which("wrestool"), shutil.which("icotool")
     if not (wrestool and icotool):
         return None
-    out_dir = os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps")
+    out_dir = out_dir or os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps")
     tmp = tempfile.mkdtemp(prefix="exedoctor-")
     try:
         ico = os.path.join(tmp, "a.ico")
@@ -826,7 +846,10 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
         else:
             print(c("33", "winetricks absent : dépendances non installées : " + " ".join(sorted(rep.verbs))))
     launcher = ["gamemoderun"] if shutil.which("gamemoderun") and rep.runner == "proton" else []
-    steps.append(launcher + base + [os.path.abspath(path)])
+    target = [os.path.abspath(path)]
+    if is_msi(path):
+        target = ["msiexec", "/i", os.path.basename(path)]    # le dossier courant est celui du fichier
+    steps.append(launcher + base + target)
 
     # sauvegarde de la recette pour relancer sans refaire l'analyse
     recipe = os.path.join(prefix, "exedoctor.json")
@@ -840,6 +863,8 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
         return 0
     code = 0
     for s in steps:
+        if s is steps[-1] and log:
+            log("Lancement du programme.")
         r = subprocess.run(s, env=env, cwd=os.path.dirname(os.path.abspath(path)))
         code = r.returncode
         if code != 0 and s is not steps[-1]:
@@ -942,7 +967,31 @@ def apply_system_fixes(rep):
     return r.returncode == 0
 
 
+UI_DIRS = ("/usr/share/aetheros/exedoctor", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui"))
+
+
+def qt_gui(path, rep):
+    """Fenêtre AETHERos (Qt). Renvoie None si elle n'est pas disponible."""
+    if os.environ.get("EXEDOCTOR_UI") == "simple":
+        return None
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        return None                          # sans affichage, Qt interrompt le programme
+    for d in UI_DIRS:
+        if os.path.isfile(os.path.join(d, "exedoctor_ui.py")):
+            sys.path.insert(0, d)
+            try:
+                import exedoctor_ui
+                return exedoctor_ui.run(sys.modules[__name__], path, rep)
+            except Exception as e:          # PySide6 absent, pas d'affichage... : repli sur kdialog
+                print(f"Interface Qt indisponible ({e}), repli sur l'interface simple.", file=sys.stderr)
+                return None
+    return None
+
+
 def gui(path, rep):
+    code = qt_gui(path, rep)
+    if code is not None:
+        return code
     name = os.path.basename(path)
     lvl, _ = verdict(rep)
     text = format_report(rep, color=False)
