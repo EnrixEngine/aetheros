@@ -19,7 +19,6 @@ python3 /usr/bin/exedoctor --help > /dev/null
 # Application Paramètres
 install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
-chmod 755 /usr/bin/aetheros-parametres
 python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 
@@ -38,7 +37,7 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
     sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
-chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places
+chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/bin/aetheros-parametres
 update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
