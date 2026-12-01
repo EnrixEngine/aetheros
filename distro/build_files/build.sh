@@ -48,7 +48,8 @@ magick "$WP/3840x2160.jpg" -resize 600x338 "$LNF/contents/previews/preview.png"
 magick "$WP/3840x2160.jpg" -quality 92 /usr/share/backgrounds/aetheros.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default-dark.jxl
-install -m644 /ctx/branding/aetheros-symbole.svg "$LNF/contents/splash/images/aetheros.svg"
+# logo de l'écran de chargement : rendu en image fixe (les filtres du SVG ne sont pas gérés par Qt)
+magick -background none -density 300 /ctx/branding/aetheros-symbole-atome.svg -resize 720x720 "$LNF/contents/splash/images/aetheros.png"
 install -Dm644 /ctx/branding/aetheros-symbole.svg /usr/share/icons/hicolor/scalable/apps/aetheros-symbol.svg
 cp -n "$VAPOR/contents/plasmoidsetupscripts/org.kde.plasma.systemtray.js" "$LNF/contents/plasmoidsetupscripts/" || true
 sed -i -e 's|^LookAndFeelPackage=.*|LookAndFeelPackage=org.aetheros.desktop|' \
