@@ -47,6 +47,11 @@ chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexe
 sed -i 's/^X-KDE-Shortcuts=Print,Meta+Shift+S$/X-KDE-Shortcuts=/' /usr/share/applications/org.kde.spectacle.desktop
 grep -q '^X-KDE-Shortcuts=$' /usr/share/applications/org.kde.spectacle.desktop
 ln -sf ../applications/aetheros-capture.desktop /usr/share/kglobalaccel/aetheros-capture.desktop
+# L'outil de capture porte un nom parlant, dans le menu comme dans ses notifications
+for f in /usr/share/applications/org.kde.spectacle.desktop /usr/share/knotifications6/spectacle.notifyrc; do
+    sed -i -e "s/^Name=Spectacle$/Name=Capture d'écran/" -e "s/^Name\[fr\]=Spectacle$/Name[fr]=Capture d'écran/" "$f"
+    grep -q "^Name=Capture d'écran$" "$f"
+done
 
 # Clic droit du bureau : « Personnaliser » et « Affichage » ouvrent les Paramètres d'AetherOS
 python3 /ctx/build/menu_bureau.py
