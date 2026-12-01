@@ -15,19 +15,28 @@ personnalisable, sécurité qui prévient sans restreindre, installation simple.
 
 ## État actuel
 
-- Objectifs et feuille de route validés (`docs/OBJECTIFS.md`).
-- `exedoctor` : prototype en ligne de commande, testé sous Linux dans la VM (Bazzite 42).
-  Fonctionne : analyse du système et du `.exe`, détection d'une machine virtuelle et du rendu 3D
-  logiciel, téléchargement vérifié de Proton, choix d'un Proton compatible avec le lanceur umu
-  installé, lancement réel d'un programme Windows en ligne de commande, remontée des erreurs.
-  Pas encore testé : fenêtre graphique, programmes avec interface, installateurs, dépendances
-  (winetricks), jeux (impossible dans la VM, faute de carte graphique).
-- Environnement de test en place : VM VirtualBox accessible en SSH (`docs/ENVIRONNEMENT.md`).
+Version en cours : **0.1** (début de la feuille de route).
 
-## Prochaine étape
+- **Image système** : construite automatiquement sur GitHub et publiée sur
+  `ghcr.io/enrixengine/aetheros`. Testée dans une machine virtuelle : elle démarre, s'identifie
+  comme « AETHERos 0.1 », et contient l'outil de compatibilité, l'association des `.exe`,
+  la configuration de Firefox et le logo. Détails dans `distro/README.md`.
+- **exedoctor** (outil de compatibilité Windows) : analyse du système et du programme, choix et
+  téléchargement vérifié de Proton, lancement dans un environnement isolé, fenêtre de confirmation.
+  Vérifié en machine virtuelle : programmes en ligne de commande, et ouverture de l'installateur
+  de Notepad++.
+- **Pas encore testé** : jeux (la machine virtuelle n'a pas de carte graphique), installation des
+  dépendances Windows, installation complète d'un logiciel, extensions Firefox en fonctionnement.
+- **Pas encore fait** : habillage du système (démarrage, thème, fond d'écran), magasin, module
+  sécurité, installateur et ISO, et le reste de `docs/OBJECTIFS.md`.
 
-v0.1 : OS de base prêt pour le jeu, `exedoctor` simple, Firefox configuré,
-raccourcis Windows, explorateur de fichiers préconfiguré.
+## Essayer
+
+Sur un Bazzite existant :
+
+```
+sudo rpm-ostree rebase ostree-unverified-registry:ghcr.io/enrixengine/aetheros:latest
+```
 
 ## Licence
 
