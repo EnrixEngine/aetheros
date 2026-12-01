@@ -23,8 +23,9 @@ arrière possible.
 | Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications) ; zone de notification et horloge en haut à droite |
 | Panneaux | `/usr/share/plasma/desktoptheme/AETHER/` | pastilles de verre sombre, trait cyan sous l'application active |
 | Icônes | `/usr/share/icons/AETHER/` | applications principales au trait ; dossiers en couleur, une teinte par type (hérite de Breeze sombre) |
-| Explorateur de fichiers | `/etc/xdg/dolphinrc`, `/etc/skel/.local/share/kxmlgui5/dolphin/dolphinui.rc` | barre de commandes façon Windows, barre d'état |
-| Colonne de l'explorateur | `/usr/libexec/aetheros-places`, `autostart/aetheros-places.desktop` | rangée une fois par compte dans l'ordre de Windows ; Réseau, Récent et Recherche masqués |
+| Explorateur de fichiers | `/etc/xdg/dolphinrc`, `/etc/skel/.local/share/kxmlgui5/dolphin/dolphinui.rc` | barre de commandes façon Windows, barre d'état, liste détaillée par défaut |
+| Préparation de l'explorateur | `/usr/libexec/aetheros-places`, `autostart/aetheros-places.desktop` | une fois par compte : dossier personnel présenté comme « Accueil » en tuiles, colonne rangée dans l'ordre de Windows, sections Réseau, disques et périphériques amovibles visibles, Récent et Recherche masqués |
+| Réseau | `kio/servicemenus/aetheros-reseau.desktop` | entrée « Connecter un lecteur réseau… » au clic droit sur les éléments réseau |
 | Session sobre | `autostart/bazzite-announcement.desktop`, `/etc/skel` | plus d'annonces de la base ni de Steam à l'ouverture de session |
 | Police | paquet `rsms-inter-fonts`, `/etc/xdg/kdeglobals` | Inter par défaut |
 | Identité | icônes `aetheros` et `aetheros-symbol`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
