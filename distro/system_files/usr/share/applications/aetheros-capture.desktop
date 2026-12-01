@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Capture d'écran
+Comment=Sélectionner une zone de l'écran : elle est copiée et enregistrée dans Images
+Exec=/usr/bin/spectacle --region --background
+Icon=aetheros-capture
+Categories=Utility;
+NoDisplay=true
+StartupNotify=false
+X-KDE-Shortcuts=Print,Meta+Shift+S

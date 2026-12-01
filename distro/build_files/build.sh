@@ -41,6 +41,12 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
         /usr/share/applications/mimeapps.list
 fi
 chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/bin/aetheros-parametres
+
+# Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
+# l'image est copiee et enregistree sans ouvrir de fenetre (aetheros-capture.desktop).
+sed -i 's/^X-KDE-Shortcuts=Print,Meta+Shift+S$/X-KDE-Shortcuts=/' /usr/share/applications/org.kde.spectacle.desktop
+grep -q '^X-KDE-Shortcuts=$' /usr/share/applications/org.kde.spectacle.desktop
+ln -sf ../applications/aetheros-capture.desktop /usr/share/kglobalaccel/aetheros-capture.desktop
 update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 

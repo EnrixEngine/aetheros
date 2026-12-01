@@ -1,0 +1,6 @@
+[General]
+autoSaveImage=true
+clipboardGroup=PostScreenshotCopyImage
+launchAction=TakeRectangularScreenshot
+rememberSelectionRect=Never
+useReleaseToCapture=false

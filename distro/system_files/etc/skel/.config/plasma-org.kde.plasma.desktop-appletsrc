@@ -1,0 +1,16 @@
+[ActionPlugins][0]
+MiddleButton;NoModifier=org.kde.paste
+RightButton;NoModifier=org.kde.contextmenu
+
+[ActionPlugins][0][RightButton;NoModifier]
+_lock_screen=false
+_logout=false
+_open_terminal=false
+
+[ActionPlugins][1]
+RightButton;NoModifier=org.kde.contextmenu
+
+[ActionPlugins][1][RightButton;NoModifier]
+_lock_screen=false
+_logout=false
+_open_terminal=false
