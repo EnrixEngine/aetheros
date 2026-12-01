@@ -1,5 +1,6 @@
 # AETHERos : explorateur de fichiers lisible, dans l'esprit de celui de Windows.
 [General]
+GlobalViewProps=false
 ShowFullPath=false
 ShowStatusBar=FullWidth
 RememberOpenedTabs=false
@@ -14,4 +15,11 @@ Places Icons Auto-resize=false
 Places Icons Static Size=22
 
 [IconsMode]
-PreviewSize=80
+IconSize=96
+PreviewSize=96
+
+[DetailsMode]
+IconSize=22
+PreviewSize=22
+ExpandableFolders=false
+HighlightEntireRow=true

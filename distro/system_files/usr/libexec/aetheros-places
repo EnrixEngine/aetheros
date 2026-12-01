@@ -1,9 +1,12 @@
 #!/usr/bin/python3
-"""Range la colonne de gauche de l'explorateur de fichiers à la manière de Windows.
+"""Prépare l'explorateur de fichiers à la manière de Windows, une fois par compte.
 
-Ordre : Dossier personnel, Bureau, Téléchargements, Documents, Images, Musique, Vidéos, puis le
-reste. Les sections Réseau, Récent et Recherche sont masquées (réaffichables par clic droit).
-Ne s'exécute qu'une fois par compte ; les emplacements ajoutés par l'utilisateur sont conservés.
+- « Accueil » : le dossier personnel, affiché en tuiles.
+- Colonne de gauche : Accueil, Bureau, Téléchargements, Documents, Images,
+  Musique, Vidéos, puis le réseau et les disques. Récent et Recherche sont masqués
+  (réaffichables par clic droit).
+- Affichage en liste détaillée partout, en tuiles sur l'Accueil.
+Les emplacements ajoutés par l'utilisateur sont conservés.
 """
 import os
 import re
@@ -14,7 +17,7 @@ from urllib.parse import quote
 
 HOME = os.path.expanduser("~")
 XBEL = os.path.join(HOME, ".local/share/user-places.xbel")
-MARK = os.path.join(HOME, ".local/state/aetheros/emplacements-v1")
+MARK = os.path.join(HOME, ".local/state/aetheros/emplacements-v2")
 ORDER = ["user-home", "user-desktop", "folder-downloads", "folder-documents", "folder-pictures",
          "folder-music", "folder-videos"]
 XDG = {"user-desktop": "DESKTOP", "folder-downloads": "DOWNLOAD", "folder-documents": "DOCUMENTS",
@@ -22,41 +25,89 @@ XDG = {"user-desktop": "DESKTOP", "folder-downloads": "DOWNLOAD", "folder-docume
 TITLES = {"user-home": "Home", "user-desktop": "Desktop", "folder-downloads": "Downloads",
           "folder-documents": "Documents", "folder-pictures": "Pictures", "folder-music": "Music",
           "folder-videos": "Videos"}
-HIDDEN = ["Remote", "RecentlySaved", "SearchFor", "Tags"]
+GROUPS = ["Places", "Remote", "Devices", "RemovableDevices", "Tags", "RecentlySaved", "SearchFor"]
+HIDDEN = ["RecentlySaved", "SearchFor", "Tags"]
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def xdg_dir(key):
-    try:
-        out = subprocess.run(["xdg-user-dir", key], capture_output=True, text=True, timeout=10).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        out = ""
+    out = run(["xdg-user-dir", key])
     return out if out and out != HOME else ""
 
 
-def bookmark(href, title, icon, ident):
-    return (f' <bookmark href="{href}">\n  <title>{title}</title>\n  <info>\n'
-            f'   <metadata owner="http://freedesktop.org">\n    <bookmark:icon name="{icon}"/>\n   </metadata>\n'
-            f'   <metadata owner="http://www.kde.org">\n    <ID>{ident}</ID>\n    <isSystemItem>true</isSystemItem>\n'
-            f'   </metadata>\n  </info>\n </bookmark>\n')
+def bookmark(href, title, icon, ident, system=True):
+    lines = [f' <bookmark href="{href}">',
+             f'  <title>{title}</title>',
+             '  <info>',
+             '   <metadata owner="http://freedesktop.org">',
+             f'    <bookmark:icon name="{icon}"/>',
+             '   </metadata>',
+             '   <metadata owner="http://www.kde.org">',
+             f'    <ID>{ident}</ID>']
+    if system:
+        lines.append('    <isSystemItem>true</isSystemItem>')
+    lines += ['   </metadata>', '  </info>', ' </bookmark>']
+    return "\n".join(lines) + "\n"
+
+
+def accueil_bookmark():
+    """Le dossier personnel, présenté comme l'Accueil."""
+    return bookmark("file://" + quote(HOME), "Accueil", "aetheros-accueil",
+                    f"{int(time.time())}/accueil", system=False)
+
+
+def build_accueil():
+    """L'Accueil (dossier personnel) s'affiche en tuiles ; les autres dossiers en liste."""
+    props = os.path.join(HOME, ".directory")
+    text = ""
+    if os.path.exists(props):
+        with open(props, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    if "[Dolphin]" not in text:
+        lines = ["[Dolphin]", "ViewMode=0", "PreviewsShown=false", "SortFoldersFirst=true", "Version=4", ""]
+        with open(props, "w", encoding="utf-8") as f:
+            if text and not text.endswith("\n"):
+                text += "\n"
+            f.write(text + "\n".join(lines))
+
+
+def view_defaults():
+    """Liste détaillée par défaut, réglages propres à chaque dossier, ouverture sur l'Accueil."""
+    props = os.path.join(HOME, ".local/share/dolphin/view_properties/global/.directory")
+    if not os.path.exists(props):
+        os.makedirs(os.path.dirname(props), exist_ok=True)
+        lines = ["[Dolphin]", "ViewMode=1", "SortFoldersFirst=true", "PreviewsShown=true", "Version=4",
+                 "VisibleRoles=CustomizedDetails,Details_text,Details_modificationtime,Details_type,Details_size",
+                 ""]
+        with open(props, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+    run(["kwriteconfig6", "--file", "dolphinrc", "--group", "General", "--key", "GlobalViewProps", "false"])
+
+
+def group_state(name):
+    hidden = "true" if name in HIDDEN else "false"
+    return f"   <GroupState-{name}-IsHidden>{hidden}</GroupState-{name}-IsHidden>\n"
 
 
 def fresh():
-    try:        # les dossiers Documents, Images... doivent exister avant d'être listés
-        subprocess.run(["xdg-user-dirs-update"], capture_output=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        pass
     stamp = int(time.time())
-    states = "".join(f"   <GroupState-{g}-IsHidden>{'true' if g in HIDDEN else 'false'}</GroupState-{g}-IsHidden>\n"
-                     for g in ["Places", "Remote", "Devices", "RemovableDevices", "Tags", "RecentlySaved", "SearchFor"])
     out = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xbel>\n'
            '<xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks" '
            'xmlns:kdepriv="http://www.kde.org/kdepriv" xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">\n'
            ' <info>\n  <metadata owner="http://www.kde.org">\n   <kde_places_version>4</kde_places_version>\n'
-           + states + '   <withRecentlyUsed>true</withRecentlyUsed>\n   <withBaloo>true</withBaloo>\n'
+           + "".join(group_state(g) for g in GROUPS)
+           + '   <withRecentlyUsed>true</withRecentlyUsed>\n   <withBaloo>true</withBaloo>\n'
            '  </metadata>\n </info>\n')
+    out += accueil_bookmark()
     n = 0
-    for icon in ORDER:
-        path = HOME if icon == "user-home" else xdg_dir(XDG[icon])
+    for icon in ORDER[1:]:
+        path = xdg_dir(XDG[icon])
         if not path:
             continue
         out += bookmark("file://" + quote(path), TITLES[icon], icon, f"{stamp}/{n}")
@@ -72,26 +123,32 @@ def reorder(text):
         return None
     first = text.index(blocks[0])
     last = text.rindex(blocks[-1]) + len(blocks[-1])
+    mine = 'href="file://' + quote(HOME) + '"'
 
     def rank(block):
         m = re.search(r'<bookmark:icon name="([^"]+)"', block)
         icon = m.group(1) if m else ""
         return ORDER.index(icon) if icon in ORDER and block.startswith(' <bookmark href="file://') else len(ORDER)
 
-    ordered = sorted(blocks, key=rank)            # tri stable : le reste garde son ordre
-    text = text[:first] + "".join(ordered) + text[last:]
-    for g in HIDDEN:
+    keep = [b for b in blocks if mine not in b and 'name="aetheros-accueil"' not in b]
+    ordered = sorted(keep, key=rank)   # tri stable
+    text = text[:first] + accueil_bookmark() + "".join(ordered) + text[last:]
+    for g in GROUPS:
         tag = f"GroupState-{g}-IsHidden"
+        value = "true" if g in HIDDEN else "false"
         if f"<{tag}>" in text:
-            text = re.sub(f"<{tag}>.*?</{tag}>", f"<{tag}>true</{tag}>", text)
+            text = re.sub(f"<{tag}>.*?</{tag}>", f"<{tag}>{value}</{tag}>", text)
         else:
-            text = text.replace("  </metadata>\n </info>\n", f"   <{tag}>true</{tag}>\n  </metadata>\n </info>\n", 1)
+            text = text.replace("  </metadata>\n </info>\n", f"   <{tag}>{value}</{tag}>\n  </metadata>\n </info>\n", 1)
     return text
 
 
 def main():
     if os.path.exists(MARK) and "--force" not in sys.argv:
         return 0
+    run(["xdg-user-dirs-update"])       # les dossiers Documents, Images... doivent exister
+    build_accueil()
+    view_defaults()
     new = None
     if os.path.exists(XBEL):
         with open(XBEL, encoding="utf-8") as f:
