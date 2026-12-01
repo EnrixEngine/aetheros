@@ -20,8 +20,10 @@ arrière possible.
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
 | Fond d'écran | `/usr/share/wallpapers/AETHERos`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
-| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée : menu, applications, zone de notification, horloge |
-| Icônes | `/usr/share/icons/AETHER/` | icônes au trait pour les applications principales (hérite de Breeze sombre) |
+| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications) ; zone de notification et horloge en haut à droite |
+| Panneaux | `/usr/share/plasma/desktoptheme/AETHER/` | pastilles de verre sombre, trait cyan sous l'application active |
+| Icônes | `/usr/share/icons/AETHER/` | applications principales au trait, dossiers AETHER (hérite de Breeze sombre) |
+| Explorateur de fichiers | `/etc/xdg/dolphinrc`, `/etc/skel/.local/share/kxmlgui5/dolphin/dolphinui.rc` | barre de commandes façon Windows, barre d'état |
 | Session sobre | `autostart/bazzite-announcement.desktop`, `/etc/skel` | plus d'annonces de la base ni de Steam à l'ouverture de session |
 | Police | paquet `rsms-inter-fonts`, `/etc/xdg/kdeglobals` | Inter par défaut |
 | Identité | icônes `aetheros` et `aetheros-symbol`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
@@ -42,6 +44,15 @@ mais pas les supprimer (limite du mode d'installation choisi).
 Écran de démarrage de la machine (Plymouth), explorateur de fichiers préconfiguré, raccourcis
 clavier façon Windows, paramètres simplifiés, magasin, module sécurité, installateur maison,
 ISO d'installation.
+
+## Fichiers générés
+
+Le thème de panneaux et les icônes de dossiers sont produits par `distro/outils/theme_plasma.py`
+et `distro/outils/icones_dossiers.py`, puis versionnés. Relancer le script après une modification.
+
+La barre d'outils de l'explorateur (`dolphinui.rc`) est copiée dans le dossier des nouveaux
+comptes : un compte existant garde la sienne. Elle porte le numéro de version de Dolphin 26.08 ;
+si une mise à jour de Dolphin change ce numéro, la barre d'origine revient et le fichier est à refaire.
 
 ## Organisation
 

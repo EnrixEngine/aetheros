@@ -24,9 +24,11 @@ Version en cours : **0.1** (début de la feuille de route).
   applications des programmes installés. Fenêtre « Compatibilité » conforme à la direction
   visuelle : identité du programme, estimation, verdict, lignes Carte graphique / Moteur /
   Dépendances / Sécurité, volet Détails.
-- **Interface** (cible : `branding/direction-visuelle.png`) : barre flottante centrée avec icônes
-  au trait, fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police
-  Inter, écran de chargement de session avec le logo à l'atome.
+- **Interface** (cible : `branding/direction-visuelle.png`) : barre flottante en pastille de verre
+  avec icônes au trait et trait cyan sous l'application active ; zone de notification et horloge
+  en haut à droite ; explorateur de fichiers avec barre de commandes façon Windows et dossiers
+  AETHER ; fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
+  écran de chargement de session avec le logo à l'atome.
 - **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de
   fichiers avec une seule fenêtre de confirmation ; installation complète de Notepad++ (`.exe`) et
   de 7-Zip (`.msi`), raccourcis créés dans le menu, relance du programme installé ; les six
