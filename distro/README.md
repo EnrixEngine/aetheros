@@ -20,6 +20,9 @@ arrière possible.
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
 | Fond d'écran | `/usr/share/wallpapers/AETHERos`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
+| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée : menu, applications, zone de notification, horloge |
+| Icônes | `/usr/share/icons/AETHER/` | icônes au trait pour les applications principales (hérite de Breeze sombre) |
+| Session sobre | `autostart/bazzite-announcement.desktop`, `/etc/skel` | plus d'annonces de la base ni de Steam à l'ouverture de session |
 | Police | paquet `rsms-inter-fonts`, `/etc/xdg/kdeglobals` | Inter par défaut |
 | Identité | icônes `aetheros` et `aetheros-symbol`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
 | Nom affiché | `/usr/lib/os-release`, `kcm-about-distrorc` | « AETHERos 0.1 (base Bazzite) » |

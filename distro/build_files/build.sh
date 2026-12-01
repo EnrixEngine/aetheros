@@ -60,6 +60,9 @@ if [ -f /etc/xdg/kscreenlockerrc ]; then
 fi
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
+# --- Session sobre : Steam ne s'ouvre plus tout seul à chaque ouverture de session
+rm -f /etc/skel/.config/autostart/steam.desktop
+
 # --- Nom affiché (on garde ID=bazzite : les outils de la base s'y fient)
 sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AETHERos ${VERSION} (base Bazzite)\"|" /usr/lib/os-release
 echo "${VERSION}" > /usr/share/aetheros/version

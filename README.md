@@ -21,19 +21,23 @@ Version en cours : **0.1** (début de la feuille de route).
   `ghcr.io/enrixengine/aetheros`. Détails dans `distro/README.md`.
 - **exedoctor** (outil de compatibilité Windows) : analyse du système et du programme, choix et
   téléchargement vérifié de Proton, lancement dans un environnement isolé, ajout au menu des
-  applications des programmes installés. Fenêtre AETHERos (Qt Quick) : verdict, points
-  d'attention, détails repliables, suivi du lancement.
-- **Habillage** : fond d'écran AETHERos (bureau, écran de connexion, verrouillage), jeu de
-  couleurs AETHER, police Inter, écran de chargement de session, icône du menu.
+  applications des programmes installés. Fenêtre « Compatibilité » conforme à la direction
+  visuelle : identité du programme, estimation, verdict, lignes Carte graphique / Moteur /
+  Dépendances / Sécurité, volet Détails.
+- **Interface** (cible : `branding/direction-visuelle.png`) : barre flottante centrée avec icônes
+  au trait, fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police
+  Inter, écran de chargement de session avec le logo à l'atome.
 - **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de
   fichiers avec une seule fenêtre de confirmation ; installation complète de Notepad++ (`.exe`) et
   de 7-Zip (`.msi`), raccourcis créés dans le menu, relance du programme installé ; les six
   extensions Firefox installées et actives ; habillage appliqué à un nouveau compte.
 - **Pas encore testé** : jeux (la machine virtuelle n'a pas de carte graphique), installation des
   dépendances Windows.
-- **Limites connues** : l'écran de démarrage de la machine (avant l'écran de connexion) et les
-  annonces au premier lancement sont encore ceux de Bazzite ; un compte créé avant cette version
-  garde son ancien habillage.
+- **Limites connues** : l'estimation de compatibilité est un calcul simple à partir des
+  vérifications, pas une mesure ; la ligne Sécurité indique seulement si le programme est signé
+  (pas encore d'analyse antivirus) ; l'écran de démarrage de la machine et l'assistant de premier
+  lancement sont encore ceux de Bazzite ; un compte créé avant cette version garde son ancien
+  habillage ; seules six applications ont une icône au trait.
 - **Pas encore fait** : écran de démarrage animé, explorateur et paramètres façon Windows,
   magasin, module sécurité, installateur et ISO, et le reste de `docs/OBJECTIFS.md`.
 
