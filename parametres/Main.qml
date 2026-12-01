@@ -49,6 +49,8 @@ ApplicationWindow {
           glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
         { key: "windows", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
+        { key: "securite", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
+          glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z" },
         { key: "maj", title: "Mises à jour", sub: "Version installée et nouvelles versions",
           glyph: "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2" }
     ]
@@ -450,7 +452,8 @@ ApplicationWindow {
                                : backend.page === "reseau" ? pageReseau
                                : backend.page === "bluetooth" ? pageBluetooth
                                : backend.page === "apparence" ? pageApparence
-                               : backend.page === "windows" ? pageWindows : pageMaj
+                               : backend.page === "windows" ? pageWindows
+                               : backend.page === "securite" ? pageSecurite : pageMaj
             }
 
             Item {
@@ -945,6 +948,82 @@ ApplicationWindow {
     }
 
     Component {
+        id: pageSecurite
+        ColumnLayout {
+            spacing: 18
+            readonly property var s: win.d.securite
+            readonly property var history: s.history || []
+            function tint(state) { return state === "bad" ? win.red : state === "ok" ? win.good : win.inkSoft }
+            function mark(state) {
+                return state === "bad" ? "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 6.300v4.600M10 13.500v.4"
+                     : state === "ok" ? "M4 10.600l4 4 8-9" : "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
+            }
+            Caption { text: "Programmes Windows"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Analyser les programmes à l'ouverture"
+                    sub: s.installed === false ? "L'antivirus n'est pas installé sur ce système"
+                       : "Chaque .exe ou .msi est vérifié par l'antivirus avant son premier lancement"
+                    glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
+                    glyphTint: s.enabled ? win.accentInk : win.inkSoft
+                    Toggle { visible: s.installed === true; on: s.enabled === true; onToggled: value => backend.setAntivirus(value) }
+                }
+                SettingRow {
+                    title: "Définitions antivirus"
+                    sub: "Mises à jour automatiquement en arrière-plan"
+                    Label { text: s.definitions ? "du " + s.definitions : "Pas encore téléchargées"; color: s.definitions ? win.inkSoft : win.amber; font.pixelSize: 13 }
+                }
+                SettingRow {
+                    last: true
+                    title: "Signature des éditeurs"
+                    sub: "Un programme modifié après sa signature est signalé avant le lancement"
+                    Label { text: "Vérifiée"; color: win.inkSoft; font.pixelSize: 13 }
+                }
+            }
+            Caption { text: "Système"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Pare-feu"
+                    sub: "Refuse les connexions entrantes non sollicitées"
+                    Label { text: s.firewall ? "Actif" : "Inactif"; color: s.firewall ? win.good : win.amber; font.pixelSize: 13 }
+                }
+                SettingRow {
+                    title: "Système protégé en écriture"
+                    sub: "Les fichiers du système ne peuvent pas être modifiés par un programme"
+                    Label { text: "Actif"; color: win.good; font.pixelSize: 13 }
+                }
+                SettingRow {
+                    last: true
+                    title: "Cloisonnement des applications"
+                    sub: "Chaque application du système est limitée à ce dont elle a besoin (SELinux)"
+                    Label { text: s.selinux ? "Actif" : "Inactif"; color: s.selinux ? win.good : win.amber; font.pixelSize: 13 }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Caption { text: "Dernières analyses"; Layout.leftMargin: 4; Layout.fillWidth: true }
+                Pill { text: "Analyser un fichier…"; onClicked: backend.scanFile() }
+            }
+            Card {
+                Repeater {
+                    model: history
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.name
+                        sub: modelData.title
+                        glyph: mark(modelData.state)
+                        glyphTint: tint(modelData.state)
+                        last: index === history.length - 1
+                        Label { text: modelData.date; color: win.inkFaint; font.pixelSize: 12 }
+                    }
+                }
+                Empty { visible: history.length === 0; text: win.loading ? "Lecture…" : "Aucun programme analysé pour l'instant." }
+            }
+        }
+    }
+
+    Component {
         id: pageMaj
         ColumnLayout {
             spacing: 18
@@ -987,7 +1066,7 @@ ApplicationWindow {
                 SettingRow {
                     title: "Sans risque"
                     sub: "La version précédente est conservée : en cas de souci, elle reste disponible au démarrage"
-                    glyph: "M10 2.6l5.8 2.1v4.6c0 3.7-2.4 6.4-5.8 8c-3.4-1.6-5.8-4.3-5.8-8V4.7z"
+                    glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
                 }
                 SettingRow {
                     last: true

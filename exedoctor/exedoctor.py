@@ -985,7 +985,176 @@ def worst(items):
     return max(items, key=lambda it: LEVEL_RANK[it[0]]) if items else None
 
 
-def summary(path, rep):
+# ---------------------------------------------------------------------------
+# Sécurité : signature de l'éditeur et analyse antivirus. Prévient, ne bloque jamais.
+# ---------------------------------------------------------------------------
+SEC_STATE = os.path.expanduser("~/.local/state/aetheros/securite.json")
+SEC_CONF = os.path.expanduser("~/.config/aetheros/securite.json")
+CODE_CA = "/etc/pki/ca-trust/extracted/pem/objsign-ca-bundle.pem"
+CLAM_DB = "/var/lib/clamav"
+
+
+def sec_load(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def sec_save(path, data):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def antivirus_enabled():
+    return sec_load(SEC_CONF, {}).get("antivirus", True) is not False
+
+
+def antivirus_db():
+    """Date des définitions antivirus (secondes), ou 0 si elles ne sont pas encore téléchargées."""
+    newest = 0
+    for name in ("daily.cvd", "daily.cld", "main.cvd", "main.cld"):
+        try:
+            newest = max(newest, int(os.path.getmtime(os.path.join(CLAM_DB, name))))
+        except OSError:
+            pass
+    return newest if shutil.which("clamscan") else 0
+
+
+def file_sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return ""
+    return h.hexdigest()
+
+
+def verify_signature(path):
+    """Vérifie la signature Authenticode. Renvoie {state, signer} ; state :
+    valid (éditeur reconnu, fichier intact), unverified (intact, éditeur non vérifié : hors ligne
+    ou autorité inconnue),
+    invalid (fichier modifié après signature), none (pas de signature), unknown (outil absent)."""
+    if not shutil.which("osslsigncode"):
+        return {"state": "unknown" if is_msi(path) or has_signature(path) else "none", "signer": ""}
+    cmd = ["osslsigncode", "verify"]
+    if os.path.isfile(CODE_CA):
+        cmd += ["-CAfile", CODE_CA, "-TSA-CAfile", CODE_CA]
+    try:
+        p = subprocess.run(cmd + ["-in", path], capture_output=True, text=True, timeout=40,
+                           env=dict(os.environ, LC_ALL="C"))
+        out = p.stdout + "\n" + p.stderr
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "unknown", "signer": ""}
+    if "No signature found" in out or "has no signature" in out:
+        return {"state": "none", "signer": ""}
+    signer = ""
+    m = re.search(r"Signer #0:\s*\n\s*Subject:\s*(.+)", out)
+    if m:
+        cn = re.search(r"(?:^|,)CN=((?:\\.|[^,])+)", m.group(1))
+        if cn:
+            signer = re.sub(r"\\(.)", r"\1", cn.group(1)).strip()
+    if "MISMATCH" in out:
+        return {"state": "invalid", "signer": signer}
+    if re.search(r"^Signature verification: ok", out, re.M):
+        return {"state": "valid", "signer": signer}
+    if "Calculated message digest" in out:
+        return {"state": "unverified", "signer": signer}
+    return {"state": "unknown", "signer": signer}
+
+
+def antivirus_scan(path):
+    """Analyse un fichier avec ClamAV. Renvoie {state, threat} ; state : clean, infected, unavailable."""
+    if not antivirus_db():
+        return {"state": "unavailable", "threat": ""}
+    try:
+        p = subprocess.run(["nice", "-n", "10", "clamscan", "--no-summary", path], capture_output=True,
+                           text=True, timeout=600, env=dict(os.environ, LC_ALL="C"))
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "unavailable", "threat": ""}
+    if p.returncode == 0:
+        return {"state": "clean", "threat": ""}
+    if p.returncode == 1:
+        m = re.search(r": (.+) FOUND", p.stdout)
+        return {"state": "infected", "threat": m.group(1).strip() if m else "menace inconnue"}
+    return {"state": "unavailable", "threat": ""}
+
+
+def security_check(path, scan=True):
+    """Signature puis antivirus, avec mémoire : un fichier déjà analysé avec les mêmes définitions
+    n'est pas relu. Chaque analyse est consignée pour la page Sécurité des paramètres."""
+    sha = file_sha256(path)
+    state = sec_load(SEC_STATE, {})
+    cache = state.setdefault("cache", {})
+    db = antivirus_db()
+    hit = cache.get(sha) if sha else None
+    sig = hit["sig"] if hit and "sig" in hit else verify_signature(path)
+    if not scan or not antivirus_enabled():
+        av = {"state": "off" if not antivirus_enabled() else "pending", "threat": ""}
+        return {"sig": sig, "av": av, "sha": sha}
+    if hit and hit.get("db") == db and hit.get("av", {}).get("state") in ("clean", "infected"):
+        av = hit["av"]
+    else:
+        av = antivirus_scan(path)
+    if sha:
+        state = sec_load(SEC_STATE, {})          # relu : l'analyse a pu durer
+        cache = state.setdefault("cache", {})
+        cache[sha] = {"sig": sig, "av": av, "db": db}
+        for old in list(cache)[:-300]:
+            del cache[old]
+        history = [h for h in state.get("history", []) if h.get("sha") != sha]
+        history.append({"sha": sha, "name": os.path.basename(path), "path": path,
+                        "date": int(__import__("time").time()), "sig": sig, "av": av})
+        state["history"] = history[-60:]
+        sec_save(SEC_STATE, state)
+    return {"sig": sig, "av": av, "sha": sha}
+
+
+def security_level(sec):
+    """bad : menace ou fichier altéré ; ok : analysé et sain ; info : rien de certain."""
+    if sec["av"]["state"] == "infected" or sec["sig"]["state"] == "invalid":
+        return "bad"
+    return "ok" if sec["av"]["state"] == "clean" else "info"
+
+
+def security_row(sec):
+    """La ligne « Sécurité » de la fenêtre de compatibilité."""
+    sig, av = sec["sig"], sec["av"]
+    signer = sig.get("signer") or "son éditeur"
+    about = {"valid": f"Signé par {signer}, signature valide",
+             "unverified": f"Signé par {signer}, éditeur non vérifié",
+             "invalid": "Signature invalide",
+             "none": "Programme non signé, fréquent pour les petits logiciels",
+             "unknown": "Signature non vérifiée"}[sig["state"]]
+    if av["state"] == "infected":
+        return {"label": "Sécurité", "title": f"Menace détectée : {av['threat']}", "state": "bad",
+                "sub": "L'antivirus reconnaît ce fichier comme dangereux. Ne le lancez que si vous êtes sûr de sa provenance."}
+    if sig["state"] == "invalid":
+        return {"label": "Sécurité", "title": "Fichier modifié après sa signature", "state": "bad",
+                "sub": f"Il ne correspond plus à ce que {signer} a publié. Téléchargez-le à nouveau depuis le site officiel."}
+    if av["state"] == "clean":
+        return {"label": "Sécurité", "title": "Aucune menace détectée", "state": "ok", "sub": about}
+    if av["state"] == "pending":
+        return {"label": "Sécurité", "title": "Analyse antivirus en cours…", "state": "info", "sub": about}
+    reason = "Analyse antivirus désactivée dans les paramètres" if av["state"] == "off" \
+        else "Analyse antivirus indisponible : définitions pas encore téléchargées"
+    title = {"valid": f"Signé par {signer}", "unverified": f"Signé par {signer}", "none": "Programme non signé",
+             "unknown": "Non analysé"}[sig["state"]]
+    return {"label": "Sécurité", "title": title, "state": "ok" if sig["state"] == "valid" else "info", "sub": reason}
+
+
+def summary(path, rep, sec=None):
     """Données de la fenêtre : identité du programme, estimation, lignes de vérification."""
     name = os.path.basename(path)
     msi = is_msi(path)
@@ -1042,16 +1211,21 @@ def summary(path, rep):
         rows.append({"label": "Dépendances", "title": "Aucune à installer", "state": "ok",
                      "sub": "Le programme n'en demande pas de particulière"})
 
-    # --- Sécurité : seule la présence d'une signature est connue pour l'instant
-    if msi:
-        rows.append({"label": "Sécurité", "title": "Non analysé", "state": "info",
-                     "sub": "L'analyse des fichiers n'est pas encore disponible"})
-    elif has_signature(path):
-        rows.append({"label": "Sécurité", "title": "Signature d'éditeur présente", "state": "info",
-                     "sub": "Signature non vérifiée ; analyse antivirus pas encore disponible"})
-    else:
-        rows.append({"label": "Sécurité", "title": "Programme non signé", "state": "info",
-                     "sub": "Fréquent pour les petits logiciels ; analyse antivirus pas encore disponible"})
+    # --- Anti-triche : dit clairement quand l'éditeur du jeu refuse Linux
+    cheat = next((m for _l, m in rep.items if m.startswith("Anti-cheat")), "")
+    if cheat:
+        ac = cheat.split(" détecté")[0].replace("Anti-cheat ", "")
+        if rep.blocking:
+            rows.append({"label": "Anti-triche", "title": f"{ac} : le jeu en ligne est refusé sous Linux", "state": "bad",
+                         "sub": "Choix de l'éditeur, sans contournement possible. Jeu en nuage ou Windows en double démarrage."})
+        else:
+            rows.append({"label": "Anti-triche", "title": f"{ac} : selon l'éditeur du jeu", "state": "warn",
+                         "sub": "Fonctionne si le studio a activé Linux pour ce jeu (liste : areweanticheatyet.com)"})
+
+    # --- Sécurité : signature vérifiée tout de suite, antivirus en arrière-plan (voir security_check)
+    if sec is None:
+        sec = security_check(path, scan=False)
+    rows.append(security_row(sec))
 
     # --- Estimation : part de 100, retire des points pour ce qui concerne ce programme
     score = 100
@@ -1065,9 +1239,13 @@ def summary(path, rep):
         score = min(score, 10)
 
     level, _txt = verdict(rep)
+    danger = security_level(sec) == "bad"
     banner = {"ok": "Prêt à lancer. La configuration a été choisie pour votre matériel.",
               "warn": "Lancement possible. Des corrections sont proposées pour ce système.",
               "bad": "Ce programme ne fonctionnera probablement pas sur ce système."}[level]
+    if danger:          # on prévient clairement, le bouton Lancer reste disponible
+        level = "bad"
+        banner = "Attention : ce fichier est signalé comme dangereux. La décision vous appartient."
     return {"name": title or os.path.splitext(name)[0], "file": name, "size": size, "kind": kind,
             "score": score, "level": level, "banner": banner, "rows": rows}
 

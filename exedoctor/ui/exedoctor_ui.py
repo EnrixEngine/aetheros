@@ -55,6 +55,8 @@ def program_running(exe):
 
 class Backend(QObject):
     changed = Signal()
+    infoChanged = Signal()
+    _scanned = Signal(object)
     hideWindow = Signal()
     showWindow = Signal()
 
@@ -65,6 +67,9 @@ class Backend(QObject):
         self._status = ""
         self._headline = core.verdict(rep)[1]
         self._info = core.summary(path, rep)
+        self._scanned.connect(self._on_scanned)
+        # l'antivirus tourne en arrière-plan : la ligne Sécurité se met à jour quand il a fini
+        threading.Thread(target=self._scan, daemon=True).start()
         self.code = 1
         self._events = queue.Queue()
         self._launched_at = None
@@ -81,6 +86,17 @@ class Backend(QObject):
         except Exception:      # l'icône est un confort, jamais une raison d'échouer
             icon = None
         self._icon = _file_url(icon)
+
+    def _scan(self):
+        try:
+            sec = self.core.security_check(self.path)
+            self._scanned.emit(self.core.summary(self.path, self.rep, sec))
+        except Exception:      # la sécurité informe, elle n'empêche jamais d'ouvrir la fenêtre
+            pass
+
+    def _on_scanned(self, info):
+        self._info = info
+        self.infoChanged.emit()
 
     # --- données affichées -------------------------------------------------
     def _items(self, levels):
@@ -115,7 +131,7 @@ class Backend(QObject):
     def verdictLevel(self):
         return self.core.verdict(self.rep)[0]
 
-    @Property("QVariantMap", constant=True)
+    @Property("QVariantMap", notify=infoChanged)
     def info(self):
         return self._info
 

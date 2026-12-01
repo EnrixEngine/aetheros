@@ -29,7 +29,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "windows", "maj"]
+PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
             "apparence": "kcm_lookandfeel"}
@@ -396,6 +396,40 @@ def load_windows():
     return {"items": items}
 
 
+# --------------------------------------------------------------------------- Sécurité
+_core = None
+
+
+def core():
+    """Le module exedoctor : la sécurité des programmes Windows y est définie une seule fois."""
+    global _core
+    if _core is None:
+        import importlib.machinery
+        import importlib.util
+        path = next((p for p in (os.path.join(HERE, "..", "exedoctor", "exedoctor.py"), "/usr/bin/exedoctor")
+                     if os.path.isfile(p)), "/usr/bin/exedoctor")
+        loader = importlib.machinery.SourceFileLoader("exedoctor_core", path)
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader("exedoctor_core", loader))
+        loader.exec_module(module)
+        _core = module
+    return _core
+
+
+def load_securite():
+    c = core()
+    db = c.antivirus_db()
+    history = []
+    for h in reversed(c.sec_load(c.SEC_STATE, {}).get("history", [])):
+        row = c.security_row({"sig": h.get("sig", {"state": "unknown"}), "av": h.get("av", {"state": "unavailable"})})
+        history.append({"name": h.get("name", ""), "title": row["title"], "state": row["state"],
+                        "date": time.strftime("%d/%m/%Y à %H:%M", time.localtime(h.get("date", 0)))})
+    return {"installed": bool(shutil.which("clamscan")), "enabled": c.antivirus_enabled(),
+            "definitions": time.strftime("%d/%m/%Y", time.localtime(db)) if db else "",
+            "firewall": sh(["systemctl", "is-active", "firewalld"])[1] == "active",
+            "selinux": sh(["getenforce"])[1] == "Enforcing",
+            "history": history[:20]}
+
+
 # --------------------------------------------------------------------------- Mises à jour
 def load_maj():
     code, out, _ = sh(["rpm-ostree", "status", "--json"], 30)
@@ -416,7 +450,8 @@ def load_maj():
 
 
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
-           "bluetooth": load_bluetooth, "apparence": load_apparence, "windows": load_windows, "maj": load_maj}
+           "bluetooth": load_bluetooth, "apparence": load_apparence, "windows": load_windows,
+           "securite": load_securite, "maj": load_maj}
 
 
 class Backend(QObject):
@@ -691,6 +726,31 @@ class Backend(QObject):
             return
         self._act("windows", ["gio", "trash", real], ok="Le programme a été placé dans la corbeille.",
                   fail="Le programme n'a pas pu être retiré.", timeout=120)
+
+    # ---- sécurité
+    @Slot(bool)
+    def setAntivirus(self, on):
+        c = core()
+        conf = c.sec_load(c.SEC_CONF, {})
+        conf["antivirus"] = bool(on)
+        c.sec_save(c.SEC_CONF, conf)
+        self.refresh("securite")
+
+    @Slot()
+    def scanFile(self):
+        """Analyse à la demande d'un fichier choisi par l'utilisateur."""
+        def job():
+            code, out, _ = sh(["kdialog", "--title", "Choisir un fichier à analyser", "--getopenfilename",
+                               sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME], 600)
+            if code != 0 or not out:
+                return
+            self._said.emit("Analyse de " + os.path.basename(out) + "…", "info")
+            sec = core().security_check(out)
+            row = core().security_row(sec)
+            self._said.emit(os.path.basename(out) + " : " + row["title"],
+                            "bad" if row["state"] == "bad" else "ok" if row["state"] == "ok" else "info")
+            self._load("securite")
+        self._thread(job)
 
     # ---- mises à jour
     @Slot()

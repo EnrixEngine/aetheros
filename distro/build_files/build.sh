@@ -7,7 +7,10 @@ VERSION="0.1"
 
 # --- Paquets ajoutés à la base
 # python3-pyside6 : interface Qt des outils AetherOS. rsms-inter-fonts : police de l'identité.
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts
+# clamav : analyse antivirus des programmes Windows. osslsigncode : vérification de leur signature.
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode
+# les définitions antivirus se téléchargent et se tiennent à jour toutes seules
+systemctl enable clamav-freshclam.service
 dnf5 clean all
 
 # --- Outil de compatibilité Windows
