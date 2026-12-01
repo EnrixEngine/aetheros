@@ -505,6 +505,18 @@ ApplicationWindow {
                     Pill { text: "Mises à jour"; onClicked: backend.open("maj") }
                 }
             }
+            Caption { visible: s.windows === true; text: "Double démarrage"; Layout.leftMargin: 4 }
+            Card {
+                visible: s.windows === true
+                SettingRow {
+                    last: true
+                    implicitHeight: 84
+                    title: "Windows est installé sur cet appareil"
+                    sub: "Pour les jeux dont l'anti-triche refuse Linux. Au redémarrage suivant, vous revenez sur AetherOS."
+                    glyph: "M3.200 4.800l5.800-.8v5.600H3.200zM10.200 3.800l6.600-1v6.800h-6.600zM3.200 10.800H9v5.600l-5.800-.8zM10.200 10.800h6.600v6.800l-6.600-1z"
+                    Pill { text: "Redémarrer sous Windows"; onClicked: backend.restartToWindows() }
+                }
+            }
             Caption { text: "Cet appareil"; Layout.leftMargin: 4 }
             Card {
                 Repeater {

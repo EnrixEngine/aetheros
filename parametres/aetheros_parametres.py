@@ -110,7 +110,7 @@ def load_systeme():
     except OSError:
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
     return {"name": osr.get("PRETTY_NAME", "AetherOS"), "version": osr.get("VERSION", ""),
-            "rows": rows, "disk": disk}
+            "rows": rows, "disk": disk, "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
 
 
 # --------------------------------------------------------------------------- Affichage
@@ -726,6 +726,13 @@ class Backend(QObject):
             return
         self._act("windows", ["gio", "trash", real], ok="Le programme a été placé dans la corbeille.",
                   fail="Le programme n'a pas pu être retiré.", timeout=120)
+
+    # ---- Windows en double démarrage
+    @Slot()
+    def restartToWindows(self):
+        self._on_said("Redémarrage sous Windows…", "info")
+        self._act("", ["pkexec", "/usr/libexec/aetheros-windows", "redemarrer"],
+                  fail="Le redémarrage sous Windows n'a pas pu être préparé.", timeout=120)
 
     # ---- sécurité
     @Slot(bool)

@@ -1154,6 +1154,15 @@ def security_row(sec):
     return {"label": "Sécurité", "title": title, "state": "ok" if sig["state"] == "valid" else "info", "sub": reason}
 
 
+def windows_installed():
+    """Vrai si un Windows en double démarrage est présent (voir /usr/libexec/aetheros-windows)."""
+    try:
+        return subprocess.run(["/usr/libexec/aetheros-windows", "detecter"], capture_output=True,
+                              timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def summary(path, rep, sec=None):
     """Données de la fenêtre : identité du programme, estimation, lignes de vérification."""
     name = os.path.basename(path)
@@ -1217,7 +1226,9 @@ def summary(path, rep, sec=None):
         ac = cheat.split(" détecté")[0].replace("Anti-cheat ", "")
         if rep.blocking:
             rows.append({"label": "Anti-triche", "title": f"{ac} : le jeu en ligne est refusé sous Linux", "state": "bad",
-                         "sub": "Choix de l'éditeur, sans contournement possible. Jeu en nuage ou Windows en double démarrage."})
+                         "sub": "Choix de l'éditeur, sans contournement possible. "
+                                + ("Ce jeu se lance depuis Windows, installé sur cet appareil." if windows_installed()
+                                   else "Jeu en nuage, ou Windows installé à côté d'AetherOS.")})
         else:
             rows.append({"label": "Anti-triche", "title": f"{ac} : selon l'éditeur du jeu", "state": "warn",
                          "sub": "Fonctionne si le studio a activé Linux pour ce jeu (liste : areweanticheatyet.com)"})
@@ -1247,7 +1258,8 @@ def summary(path, rep, sec=None):
         level = "bad"
         banner = "Attention : ce fichier est signalé comme dangereux. La décision vous appartient."
     return {"name": title or os.path.splitext(name)[0], "file": name, "size": size, "kind": kind,
-            "score": score, "level": level, "banner": banner, "rows": rows}
+            "score": score, "level": level, "banner": banner, "rows": rows,
+            "windows": bool(rep.blocking) and windows_installed()}
 
 
 # ---------------------------------------------------------------------------

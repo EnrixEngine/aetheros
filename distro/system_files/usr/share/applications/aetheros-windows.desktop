@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Redémarrer sous Windows
+Name[en]=Restart into Windows
+Comment=Démarre une fois le Windows installé à côté d'AetherOS ; le redémarrage suivant revient sur AetherOS
+Exec=sh -c "/usr/libexec/aetheros-windows detecter >/dev/null && exec pkexec /usr/libexec/aetheros-windows redemarrer || kdialog --title 'Redémarrer sous Windows' --sorry \"Aucune installation de Windows n'a été trouvée sur cet appareil.\""
+Icon=system-reboot
+Terminal=false
+Categories=System;
+Keywords=windows;double démarrage;dual boot;redémarrer;

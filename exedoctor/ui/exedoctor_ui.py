@@ -94,6 +94,12 @@ class Backend(QObject):
         except Exception:      # la sécurité informe, elle n'empêche jamais d'ouvrir la fenêtre
             pass
 
+    @Slot()
+    def restartToWindows(self):
+        """Redémarre sous le Windows installé à côté (jeux dont l'anti-triche refuse Linux)."""
+        subprocess.Popen(["pkexec", "/usr/libexec/aetheros-windows", "redemarrer"],
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+
     def _on_scanned(self, info):
         self._info = info
         self.infoChanged.emit()

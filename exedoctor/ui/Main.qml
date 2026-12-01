@@ -435,6 +435,11 @@ ApplicationWindow {
                 onClicked: { backend.cancel(); if (backend.state !== "running") win.close() }
             }
             ActionButton {
+                visible: backend.state === "report" && win.info.windows === true
+                text: "Redémarrer sous Windows"
+                onClicked: backend.restartToWindows()
+            }
+            ActionButton {
                 id: go
                 visible: backend.state === "report"
                 primary: true

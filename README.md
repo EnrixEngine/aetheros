@@ -30,6 +30,7 @@ Version en cours : **0.1** (début de la feuille de route).
   son, réseau, Bluetooth, thème sombre ou clair, fond d'écran, programmes Windows, mises à jour) ;
   sécurité qui prévient sans bloquer (antivirus ClamAV et vérification de la signature à l'ouverture d'un
   programme Windows, page Sécurité, détection des anti-triche incompatibles) ;
+  bouton « Redémarrer sous Windows » pour les jeux dont l'anti-triche refuse Linux (double démarrage) ;
   thème clair complet (`org.aetheros.desktop.clair`) ; son et appels d'un téléphone Bluetooth sur le PC ; explorateur de fichiers façon Windows (barre de commandes, Accueil en
   tuiles, liste détaillée ailleurs, dossiers en couleur par type, réseau et disques séparés) ; fond d'écran AetherOS (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
   écran de chargement de session avec le logo à l'atome.

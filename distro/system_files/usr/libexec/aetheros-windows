@@ -1,0 +1,57 @@
+#!/usr/bin/python3
+"""Bascule vers le Windows installé à côté d'AetherOS (double démarrage).
+
+Demande à la carte mère de démarrer Windows une seule fois (variable UEFI BootNext), puis
+redémarre. Rien n'est modifié durablement : au redémarrage suivant, la machine revient
+sur AetherOS.
+
+    aetheros-windows detecter     affiche le numéro de l'entrée Windows, code 1 s'il n'y en a pas
+    aetheros-windows redemarrer   prépare le démarrage sur Windows et redémarre (droits administrateur)
+"""
+import re
+import subprocess
+import sys
+
+NAMES = re.compile(r"windows boot manager|^windows\b", re.I)
+
+
+def entries():
+    """Les entrées de démarrage UEFI : {numéro: nom}."""
+    try:
+        out = subprocess.run(["efibootmgr"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    found = {}
+    for line in out.splitlines():
+        m = re.match(r"Boot([0-9A-Fa-f]{4})\*?\s+(.*)", line)
+        if m:
+            found[m.group(1)] = m.group(2).split("\t")[0].strip()
+    return found
+
+
+def windows_entry():
+    return next((num for num, name in entries().items() if NAMES.search(name)), "")
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "detecter"
+    num = windows_entry()
+    if cmd == "detecter":
+        if num:
+            print(num)
+        return 0 if num else 1
+    if cmd == "redemarrer":
+        if not num:
+            print("Aucune installation de Windows n'a été trouvée sur cet appareil.", file=sys.stderr)
+            return 1
+        done = subprocess.run(["efibootmgr", "--bootnext", num], capture_output=True, text=True)
+        if done.returncode != 0:
+            print(done.stderr.strip() or "Le démarrage sur Windows n'a pas pu être préparé.", file=sys.stderr)
+            return 2
+        return subprocess.run(["systemctl", "reboot"]).returncode
+    print(__doc__, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main())
