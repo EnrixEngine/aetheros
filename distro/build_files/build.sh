@@ -47,6 +47,9 @@ chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexe
 sed -i 's/^X-KDE-Shortcuts=Print,Meta+Shift+S$/X-KDE-Shortcuts=/' /usr/share/applications/org.kde.spectacle.desktop
 grep -q '^X-KDE-Shortcuts=$' /usr/share/applications/org.kde.spectacle.desktop
 ln -sf ../applications/aetheros-capture.desktop /usr/share/kglobalaccel/aetheros-capture.desktop
+
+# Clic droit du bureau : « Personnaliser » et « Affichage » ouvrent les Paramètres d'AetherOS
+python3 /ctx/build/menu_bureau.py
 update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 

@@ -3,6 +3,8 @@ MiddleButton;NoModifier=org.kde.paste
 RightButton;NoModifier=org.kde.contextmenu
 
 [ActionPlugins][0][RightButton;NoModifier]
+configure=false
+_display_settings=false
 _lock_screen=false
 _logout=false
 _open_terminal=false
@@ -11,6 +13,8 @@ _open_terminal=false
 RightButton;NoModifier=org.kde.contextmenu
 
 [ActionPlugins][1][RightButton;NoModifier]
+configure=false
+_display_settings=false
 _lock_screen=false
 _logout=false
 _open_terminal=false

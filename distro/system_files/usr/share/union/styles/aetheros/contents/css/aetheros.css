@@ -4,23 +4,19 @@
  * (AETHER ou AETHER clair) : rien n'est fixé ici, le thème clair suit donc tout seul.
  */
 
+
 :root {
-    --corner-radius: 9px;
+    /* Les variables du style de base ne se redéfinissent pas : les formes sont donc
+       écrites en règles explicites plus bas, avec les mesures ci-dessous. */
+    --aether-radius: 9px;
     --aether-surface-radius: 14px;
     --aether-item-radius: 8px;
-
-    --large-element-size: 34px;
-    --menu-item-width: 190px;
 
     /* Voile et filet : l'encre du thème, très diluée */
     --aether-veil: modify-color(var(--window-text-color) set-alpha 0.08);
     --aether-veil-strong: modify-color(var(--window-text-color) set-alpha 0.14);
     --aether-hairline: modify-color(var(--window-text-color) set-alpha 0.12);
     --aether-accent: custom-color("kcolorscheme", "active", "window", "decoration", "focus");
-
-    --popup-shadow-size: 28px;
-    --focus-outline-alpha: 0.45;
-    --button-shadow: none;
 }
 
 /* ---------------------------------------------------------------- menus */
@@ -28,7 +24,7 @@ menu, popup
 {
     border-radius: var(--aether-surface-radius);
     border: 1px solid var(--aether-hairline);
-    box-shadow: 0px 10px var(--popup-shadow-size) 0px rgba(0, 0, 0, 0.32);
+    box-shadow: 0px 10px 28px 0px rgba(0, 0, 0, 0.32);
 }
 
 menu
@@ -91,7 +87,7 @@ menubaritem
 tooltip
 {
     padding: 7px 10px;
-    border-radius: var(--corner-radius);
+    border-radius: var(--aether-radius);
     border: 1px solid var(--aether-hairline);
 }
 
@@ -113,4 +109,72 @@ delaybutton
     {
         border-color: var(--aether-accent);
     }
+}
+
+/* ---------------------------------------------------------------- onglets */
+tabbutton
+{
+    height: 28px;
+    background-color: transparent;
+
+    &:checked,
+    &:highlighted
+    {
+        background-color: var(--aether-veil);
+
+        &[direction="top"] { border-top-width: 2px; }
+        &[direction="bottom"] { border-bottom-width: 2px; }
+        &[direction="left"] { border-left-width: 2px; }
+        &[direction="right"] { border-right-width: 2px; }
+    }
+
+    &:hovered,
+    &:pressed
+    {
+        background-color: var(--aether-veil);
+        color: var(--window-text-color);
+    }
+}
+
+tabwidget
+{
+    border: 1px solid var(--aether-hairline);
+}
+
+/* ---------------------------------------------------------------- listes et tableaux */
+headerviewdelegate
+{
+    background-color: var(--window-background-color);
+    color: mix(var(--window-background-color), var(--window-text-color), 0.7);
+    border-bottom: 1px solid var(--aether-hairline);
+    border-right: 1px solid var(--aether-hairline);
+}
+
+treeviewdelegate,
+tableviewdelegate
+{
+    &:hovered
+    {
+        border: 1px solid transparent;
+        background-color: var(--aether-veil);
+    }
+}
+
+/* ---------------------------------------------------------------- arrondis communs */
+button,
+combobox,
+delaybutton,
+textfield,
+textarea,
+spinbox,
+searchfield,
+tabwidget
+{
+    border-radius: var(--aether-radius);
+}
+
+textfield.inside-table,
+searchfield.inside-table
+{
+    border-radius: 0px;
 }

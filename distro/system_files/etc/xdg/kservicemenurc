@@ -1,0 +1,12 @@
+# AetherOS : entrées techniques retirées du menu du clic droit de l'explorateur.
+# Elles se réactivent dans la configuration de l'explorateur (Menu contextuel).
+[Show]
+filelight=false
+runInKonsole=false
+kactivitymanagerd_fileitem_linking_plugin=false
+tagsfileitemaction=false
+makefileactions=false
+forgetfileitemaction=false
+kio-admin=false
+plasmavaultfileitemaction=false
+setfoldericonitemaction=false

@@ -23,3 +23,14 @@ IconSize=22
 PreviewSize=22
 ExpandableFolders=false
 HighlightEntireRow=true
+
+# Menu du clic droit : l'essentiel seulement (tout se réactive dans la configuration de l'explorateur)
+[ContextMenu]
+ShowOpenInNewTab=false
+ShowOpenInNewWindow=false
+ShowOpenInSplitView=false
+ShowCopyLocation=false
+ShowDuplicateHere=false
+ShowOpenTerminal=false
+ShowCopyToOtherSplitView=false
+ShowMoveToOtherSplitView=false
