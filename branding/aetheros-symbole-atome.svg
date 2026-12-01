@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+  <!-- Logo AETHERos animé. Le cœur évoque un atome, traité comme un objet de lumière :
+       un noyau qui respire et vacille, trois orbites fines parcourues par des traînées lumineuses.
+       Animation SVG native, sans script. -->
+  <defs>
+    <linearGradient id="panG" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c4c8d2"/>
+    </linearGradient>
+    <linearGradient id="panD" x1="0" y1="0" x2="-0.2" y2="1">
+      <stop offset="0" stop-color="#e2e4ea"/><stop offset="1" stop-color="#7d828f"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3ee0e0" stop-opacity="0.50"/>
+      <stop offset="0.45" stop-color="#3ee0e0" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="noyau" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.22" stop-color="#d9ffff"/>
+      <stop offset="0.5" stop-color="#3ee0e0" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rayon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#9af4f4" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="flou" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <!-- une orbite ; pathLength=100 pour régler les traînées en pourcentage du tour -->
+    <path id="orbite" pathLength="100" d="M186,346 a70,23 0 1,0 140,0 a70,23 0 1,0 -140,0"/>
+  </defs>
+
+  <!-- halo large, qui respire lentement -->
+  <circle cx="256" cy="346" r="150" fill="url(#halo)">
+    <animate attributeName="r" dur="5.2s" repeatCount="indefinite" calcMode="spline"
+             values="146;162;146" keyTimes="0;0.5;1" keySplines="0.4 0 0.6 1;0.4 0 0.6 1"/>
+    <animate attributeName="opacity" dur="3.1s" repeatCount="indefinite"
+             values="0.85;1;0.74;0.95;0.8;1;0.85" keyTimes="0;0.14;0.31;0.47;0.62;0.83;1"/>
+  </circle>
+
+  <!-- orbites : trait fin presque invisible, traînée douce, puis tête brillante -->
+  <g fill="none" stroke-linecap="round">
+    <g transform="rotate(-22 256 346)">
+      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>
+      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
+        <animate attributeName="stroke-dashoffset" dur="3.4s" repeatCount="indefinite" from="26" to="-74"/></use>
+      <use xlink:href="#orbite" href="#orbite" stroke="#e6ffff" stroke-width="2.2" stroke-dasharray="9 91">
+        <animate attributeName="stroke-dashoffset" dur="3.4s" repeatCount="indefinite" from="9" to="-91"/></use>
+    </g>
+    <g transform="rotate(38 256 346)">
+      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>
+      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
+        <animate attributeName="stroke-dashoffset" dur="4.3s" begin="-1.3s" repeatCount="indefinite" from="26" to="-74"/></use>
+      <use xlink:href="#orbite" href="#orbite" stroke="#e6ffff" stroke-width="2.2" stroke-dasharray="9 91">
+        <animate attributeName="stroke-dashoffset" dur="4.3s" begin="-1.3s" repeatCount="indefinite" from="9" to="-91"/></use>
+    </g>
+    <g transform="rotate(98 256 346)">
+      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>
+      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
+        <animate attributeName="stroke-dashoffset" dur="5.5s" begin="-3.1s" repeatCount="indefinite" from="26" to="-74"/></use>
+      <use xlink:href="#orbite" href="#orbite" stroke="#e6ffff" stroke-width="2.2" stroke-dasharray="9 91">
+        <animate attributeName="stroke-dashoffset" dur="5.5s" begin="-3.1s" repeatCount="indefinite" from="9" to="-91"/></use>
+    </g>
+  </g>
+
+  <!-- noyau : deux rayons fins en croix, puis le cœur de lumière ; l'ensemble vacille -->
+  <g>
+    <animate attributeName="opacity" dur="2.1s" repeatCount="indefinite"
+             values="0.9;1;0.7;0.97;0.78;1;0.9" keyTimes="0;0.13;0.29;0.46;0.6;0.81;1"/>
+    <ellipse cx="256" cy="346" rx="62" ry="2.2" fill="url(#rayon)">
+      <animate attributeName="rx" dur="2.7s" repeatCount="indefinite" values="58;72;54;68;58" keyTimes="0;0.22;0.5;0.76;1"/>
+    </ellipse>
+    <ellipse cx="256" cy="346" rx="2.2" ry="46" fill="url(#rayon)">
+      <animate attributeName="ry" dur="3.3s" repeatCount="indefinite" values="44;54;40;50;44" keyTimes="0;0.25;0.5;0.78;1"/>
+    </ellipse>
+    <circle cx="256" cy="346" r="27" fill="url(#noyau)">
+      <animate attributeName="r" dur="2.4s" repeatCount="indefinite" calcMode="spline"
+               values="26;31;26" keyTimes="0;0.5;1" keySplines="0.4 0 0.6 1;0.4 0 0.6 1"/>
+    </circle>
+  </g>
+
+  <!-- le A, par-dessus : les orbites passent sous ses pans -->
+  <polygon fill="url(#panD)" points="256,92 452,420 388,420 256,199"/>
+  <polygon fill="url(#panG)" points="256,92 60,420 124,420 256,199"/>
+  <line x1="256" y1="93" x2="256" y2="198" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5"/>
+  <line x1="255" y1="94" x2="61" y2="419" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.5"/>
+</svg>

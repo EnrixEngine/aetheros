@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Compatibilité Windows
+Name[en]=Windows Compatibility
+GenericName=Lancer un programme Windows
+Comment=Analyse un programme Windows, choisit la bonne configuration et le lance
+Exec=exedoctor gui %f
+Icon=aetheros
+Terminal=false
+NoDisplay=true
+Categories=System;Utility;
+MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-dosexec;

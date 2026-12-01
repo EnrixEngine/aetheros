@@ -1,0 +1,861 @@
+#!/usr/bin/env python3
+"""
+exedoctor - diagnostique un .exe AVANT de le lancer sous Linux, et propose
+(ou applique) une configuration corrigée.
+
+Usage :
+  exedoctor.py check                 # vérifie seulement le système
+  exedoctor.py check  jeu.exe        # système + analyse du .exe
+  exedoctor.py run    jeu.exe        # analyse, prépare un préfixe corrigé, lance
+  exedoctor.py check  jeu.exe --json # sortie machine (pour une future interface)
+
+Aucune dépendance : Python 3.8+ standard uniquement.
+"""
+import argparse
+import glob
+import json
+import os
+import platform
+import re
+import shutil
+import struct
+import subprocess
+import sys
+
+# ---------------------------------------------------------------------------
+# Affichage
+# ---------------------------------------------------------------------------
+USE_COLOR = sys.stdout.isatty() and os.name != "nt"
+def c(code, txt):
+    return f"\033[{code}m{txt}\033[0m" if USE_COLOR else txt
+OK, WARN, BAD, INFO = c("32", "[OK]  "), c("33", "[!]   "), c("31", "[X]   "), c("36", "[i]   ")
+
+
+class Report:
+    """Accumule les constats et les corrections proposées."""
+    def __init__(self):
+        self.items = []          # (niveau, message)
+        self.fixes = []          # commandes système à lancer (paquets, sysctl...)
+        self.verbs = set()       # verbes winetricks à installer dans le préfixe
+        self.env = {}            # variables d'environnement au lancement
+        self.runner = None       # "proton" | "wine"
+        self.blocking = False    # True = ça ne marchera pas (anti-cheat bloquant)
+        self.sys = {"vendors": [], "nvidia": None, "kernel": (0, 0), "mesa": None, "wine": None}
+
+    def add(self, level, msg):
+        self.items.append((level, msg))
+
+    def to_dict(self):
+        return {"items": self.items, "fixes": self.fixes, "verbs": sorted(self.verbs),
+                "env": self.env, "runner": self.runner, "blocking": self.blocking}
+
+
+def run_cmd(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return ""
+
+
+# ---------------------------------------------------------------------------
+# Détection de la distribution (pour proposer les bonnes commandes)
+# ---------------------------------------------------------------------------
+def distro_family():
+    data = ""
+    try:
+        with open("/etc/os-release") as f:
+            data = f.read().lower()
+    except OSError:
+        return "unknown"
+    ids = " ".join(re.findall(r'^(?:id|id_like)=(.*)$', data, re.M)).replace('"', "")
+    if "ostree" in data or os.path.exists("/run/ostree-booted"):
+        return "atomic"                       # Fedora Atomic / Bazzite
+    for fam in ("arch", "fedora", "debian", "ubuntu", "suse"):
+        if fam in ids:
+            return "debian" if fam == "ubuntu" else fam
+    return "unknown"
+
+
+PKG = {  # nom logique -> commande par famille
+    "vulkan32": {"arch": "sudo pacman -S --needed lib32-vulkan-icd-loader",
+                 "fedora": "sudo dnf install vulkan-loader.i686",
+                 "debian": "sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libvulkan1:i386"},
+    "vulkan-amd": {"arch": "sudo pacman -S --needed vulkan-radeon lib32-vulkan-radeon",
+                   "fedora": "sudo dnf install mesa-vulkan-drivers mesa-vulkan-drivers.i686",
+                   "debian": "sudo apt install mesa-vulkan-drivers mesa-vulkan-drivers:i386"},
+    "vulkan-intel": {"arch": "sudo pacman -S --needed vulkan-intel lib32-vulkan-intel",
+                     "fedora": "sudo dnf install mesa-vulkan-drivers mesa-vulkan-drivers.i686",
+                     "debian": "sudo apt install mesa-vulkan-drivers mesa-vulkan-drivers:i386"},
+    "nvidia": {"arch": "sudo pacman -S --needed nvidia-open nvidia-utils lib32-nvidia-utils",
+               "fedora": "sudo dnf install akmod-nvidia xorg-x11-drv-nvidia-cuda  # (dépôt RPM Fusion requis)",
+               "debian": "sudo ubuntu-drivers install  # ou: sudo apt install nvidia-driver"},
+    "wine": {"arch": "sudo pacman -S --needed wine",
+             "fedora": "sudo dnf install wine",
+             "debian": "sudo apt install wine wine32 wine64"},
+    "winetricks": {"arch": "sudo pacman -S --needed winetricks",
+                   "fedora": "sudo dnf install winetricks",
+                   "debian": "sudo apt install winetricks"},
+    "umu": {"arch": "sudo pacman -S --needed umu-launcher",
+            "fedora": "sudo dnf install umu-launcher",
+            "debian": "pipx install umu-launcher  # ou paquet .deb depuis github.com/Open-Wine-Components/umu-launcher"},
+    "gamemode": {"arch": "sudo pacman -S --needed gamemode lib32-gamemode",
+                 "fedora": "sudo dnf install gamemode",
+                 "debian": "sudo apt install gamemode"},
+}
+
+def pkg_fix(rep, key, family):
+    if family == "atomic":
+        rep.fixes.append(f"# Système Atomic : utiliser 'rpm-ostree install' ou une image qui inclut déjà « {key} »")
+    elif key in PKG and family in PKG[key]:
+        rep.fixes.append(PKG[key][family])
+    else:
+        rep.fixes.append(f"# installer « {key} » avec le gestionnaire de paquets de ta distro")
+
+
+# ---------------------------------------------------------------------------
+# 1. Vérifications système
+# ---------------------------------------------------------------------------
+GPU_VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+VIRTUAL_GPUS = {"0x15ad": "VMware / VirtualBox", "0x80ee": "VirtualBox", "0x1af4": "QEMU / virtio",
+                "0x1234": "QEMU", "0x1414": "Hyper-V"}
+
+def detect_gpus():
+    gpus = []
+    for dev in glob.glob("/sys/class/drm/card[0-9]*/device"):
+        try:
+            vendor = open(os.path.join(dev, "vendor")).read().strip()
+        except OSError:
+            continue
+        driver = os.path.basename(os.path.realpath(os.path.join(dev, "driver"))) \
+            if os.path.exists(os.path.join(dev, "driver")) else "aucun"
+        name = GPU_VENDORS.get(vendor, vendor)
+        if (name, driver) not in gpus:
+            gpus.append((name, driver))
+    return gpus
+
+
+def check_system(rep):
+    if platform.system() != "Linux":
+        rep.add("info", f"Système {platform.system()} : vérifications Linux ignorées (analyse du .exe seulement).")
+        return
+    fam = distro_family()
+    rep.add("info", f"Distribution détectée : {fam}, noyau {platform.release()}")
+
+    # --- GPU et pilote
+    gpus = detect_gpus()
+    if not gpus:
+        rep.add("warn", "Impossible de détecter le GPU.")
+    rep.sys["vendors"] = [v for v, _ in gpus]
+    for vendor, driver in gpus:
+        if vendor == "NVIDIA":
+            if driver == "nouveau":
+                rep.add("bad", "NVIDIA avec le pilote libre 'nouveau' : performances et compatibilité DXVK très mauvaises.")
+                pkg_fix(rep, "nvidia", fam)
+            elif driver == "nvidia":
+                ver = run_cmd(["cat", "/proc/driver/nvidia/version"])
+                m = re.search(r"(\d+)\.\d+", ver)
+                if m:
+                    rep.sys["nvidia"] = int(m.group(1))
+                if m and int(m.group(1)) < 550:
+                    rep.add("warn", f"Pilote NVIDIA {m.group(0)} ancien : DX12 / VKD3D peut planter. Recommandé : 550+.")
+                    pkg_fix(rep, "nvidia", fam)
+                else:
+                    rep.add("ok", f"GPU NVIDIA, pilote propriétaire {m.group(0) if m else ''}")
+            else:
+                rep.add("bad", f"GPU NVIDIA sans pilote actif ({driver}).")
+                pkg_fix(rep, "nvidia", fam)
+        elif vendor == "AMD":
+            if driver == "amdgpu":
+                rep.add("ok", "GPU AMD, pilote amdgpu")
+            elif driver == "radeon":
+                rep.add("bad", "GPU AMD sur l'ancien pilote 'radeon' : pas de Vulkan, la plupart des jeux récents ne marcheront pas.")
+            else:
+                rep.add("warn", f"GPU AMD, pilote inattendu : {driver}")
+        elif vendor == "Intel":
+            rep.add("ok" if driver in ("i915", "xe") else "warn", f"GPU Intel, pilote {driver}")
+        elif vendor in VIRTUAL_GPUS:
+            rep.sys["virtual"] = True
+            rep.add("warn", f"Carte graphique virtuelle ({VIRTUAL_GPUS[vendor]}) : machine virtuelle détectée, "
+                            "les jeux 3D ne fonctionneront pas correctement.")
+        else:
+            rep.add("warn", f"Carte graphique inconnue (identifiant {vendor}, pilote {driver}).")
+
+    # --- Vulkan (indispensable pour DXVK / VKD3D)
+    icds = glob.glob("/usr/share/vulkan/icd.d/*.json") + glob.glob("/etc/vulkan/icd.d/*.json")
+    if not icds:
+        rep.add("bad", "Aucun pilote Vulkan installé : DirectX ne pourra pas être traduit.")
+        for v, _ in gpus:
+            if v == "AMD": pkg_fix(rep, "vulkan-amd", fam)
+            if v == "Intel": pkg_fix(rep, "vulkan-intel", fam)
+    else:
+        summary = run_cmd(["vulkaninfo", "--summary"])
+        devices = re.findall(r"deviceName\s*=\s*(.+)", summary)
+        if devices and all("llvmpipe" in d.lower() for d in devices):
+            rep.sys["software_vulkan"] = True
+            rep.add("warn", "Vulkan fonctionne uniquement en rendu logiciel (llvmpipe, sans carte graphique) : "
+                           "les jeux seront extrêmement lents.")
+        elif devices:
+            rep.add("ok", "Vulkan : " + ", ".join(dict.fromkeys(d.strip() for d in devices if "llvmpipe" not in d.lower())))
+        else:
+            rep.add("ok", f"Vulkan : {len(icds)} pilote(s) installé(s)")
+        txt = " ".join(open(p, errors="ignore").read() for p in icds)
+        has32 = any(x in txt for x in ("i686", "i386", "lib32", "/usr/lib/libvulkan", "x86\"")) \
+            or glob.glob("/usr/lib32/libvulkan*") or glob.glob("/usr/lib/i386-linux-gnu/libvulkan*") \
+            or glob.glob("/usr/lib/libvulkan.so*") and os.path.isdir("/usr/lib64")
+        if not has32:
+            rep.add("warn", "Vulkan 32 bits introuvable : les jeux 32 bits risquent d'échouer.")
+            pkg_fix(rep, "vulkan32", fam)
+
+    # --- Couche de compatibilité
+    wine = shutil.which("wine")
+    umu = shutil.which("umu-run")
+    protons = find_protons()
+    if umu and not umu_supports_rt4():
+        rep.add("warn", "umu-launcher présent mais ancien : limité à Proton 10. "
+                        "Une mise à jour du système apportera la prise en charge de Proton 11+.")
+    elif umu:
+        rep.add("ok", "umu-launcher présent (Proton hors Steam + correctifs automatiques par jeu)")
+    else:
+        rep.add("warn", "umu-launcher absent : recommandé pour lancer des jeux hors Steam avec Proton.")
+        pkg_fix(rep, "umu", fam)
+    if wine:
+        rep.add("ok", f"Wine : {run_cmd(['wine', '--version']).strip()}")
+    elif umu:
+        rep.add("info", "Wine système absent : Proton (via umu-launcher) sera utilisé pour tous les programmes.")
+    else:
+        rep.add("warn", "Wine absent (utile pour les logiciels qui ne sont pas des jeux).")
+        pkg_fix(rep, "wine", fam)
+    rep.sys["has_wine"], rep.sys["has_umu"] = bool(wine), bool(umu)
+    if protons:
+        rep.add("ok", "Proton trouvé : " + ", ".join(os.path.basename(p) for p in protons[:4]))
+    if not shutil.which("winetricks"):
+        rep.add("warn", "winetricks absent : impossible d'installer les dépendances Windows automatiquement.")
+        pkg_fix(rep, "winetricks", fam)
+    if not shutil.which("gamemoderun"):
+        rep.add("info", "GameMode absent (optionnel, petit gain de performances).")
+
+    check_versions(rep, fam)
+
+    # --- Limites noyau souvent responsables de crashs
+    try:
+        mmc = int(open("/proc/sys/vm/max_map_count").read())
+        if mmc < 1048576:
+            rep.add("warn", f"vm.max_map_count = {mmc} : trop bas, certains jeux (CS2, Hogwarts Legacy, DayZ...) plantent.")
+            rep.fixes.append("echo 'vm.max_map_count=2147483642' | sudo tee /etc/sysctl.d/80-gaming.conf && sudo sysctl --system")
+        else:
+            rep.add("ok", "vm.max_map_count suffisant")
+    except (OSError, ValueError):
+        pass
+    try:
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if hard < 524288:
+            rep.add("warn", f"Limite de fichiers ouverts = {hard} : esync désactivé (perte de perfs).")
+            rep.fixes.append("echo 'DefaultLimitNOFILE=1024:524288' | sudo tee -a /etc/systemd/system.conf  # puis redémarrer")
+    except Exception:
+        pass
+
+
+def vtuple(s):
+    """'25.1.3' -> (25, 1, 3)"""
+    return tuple(int(x) for x in re.findall(r"\d+", s)[:3]) if s else ()
+
+
+def mesa_version():
+    out = run_cmd(["vulkaninfo", "--summary"]) + run_cmd(["glxinfo", "-B"])
+    m = re.search(r"Mesa (\d+\.\d+(?:\.\d+)?)", out)
+    if m:
+        return m.group(1)
+    for cmd in (["rpm", "-q", "--qf", "%{VERSION}", "mesa-vulkan-drivers"],
+                ["pacman", "-Q", "mesa"],
+                ["dpkg-query", "-W", "-f=${Version}", "mesa-vulkan-drivers"]):
+        m = re.search(r"(\d+\.\d+(?:\.\d+)?)", run_cmd(cmd))
+        if m:
+            return m.group(1)
+    return None
+
+
+def check_versions(rep, fam):
+    """Ajuste les réglages selon les versions réellement installées."""
+    s = rep.sys
+    s["kernel"] = vtuple(platform.release())[:2]
+
+    # --- Synchronisation des threads : ntsync (noyau 6.14+) > fsync > esync
+    if s["kernel"] >= (6, 14):
+        if os.path.exists("/dev/ntsync"):
+            rep.add("ok", f"Noyau {s['kernel'][0]}.{s['kernel'][1]} avec ntsync : meilleure synchro possible, activée.")
+            rep.env["PROTON_USE_NTSYNC"] = "1"
+            rep.env["WINENTSYNC"] = "1"
+        else:
+            rep.add("warn", "Le noyau supporte ntsync mais le module n'est pas chargé (perte de perfs CPU).")
+            rep.fixes.append("echo ntsync | sudo tee /etc/modules-load.d/ntsync.conf && sudo modprobe ntsync")
+    else:
+        rep.add("info", f"Noyau {s['kernel'][0]}.{s['kernel'][1]} : fsync/esync utilisés (ntsync demande 6.14+).")
+
+    # --- Mesa (AMD / Intel)
+    if any(v in ("AMD", "Intel") for v in s["vendors"]):
+        s["mesa"] = mesa_version()
+        if s["mesa"]:
+            mv = vtuple(s["mesa"])
+            if mv < (24, 0):
+                rep.add("warn", f"Mesa {s['mesa']} ancien : jeux DX12 / ray tracing instables. Recommandé : 24.0+.")
+            else:
+                rep.add("ok", f"Mesa {s['mesa']}")
+
+    # --- NVIDIA + Wayland : explicit sync nécessaire (pilote 555+)
+    if s["nvidia"] and os.environ.get("XDG_SESSION_TYPE") == "wayland" and s["nvidia"] < 555:
+        rep.add("warn", f"NVIDIA {s['nvidia']} sous Wayland : scintillements probables. Mettre à jour en 555+ ou utiliser X11.")
+
+    # --- Version de Wine
+    w = run_cmd(["wine", "--version"]) if shutil.which("wine") else ""
+    if w:
+        s["wine"] = w.strip()
+        if vtuple(w) and vtuple(w)[0] < 9:
+            rep.add("warn", f"{s['wine']} est ancien : beaucoup de correctifs manquent. Proton ou Wine 9+ recommandé.")
+
+
+PROTON_DIR = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
+GE_API = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases?per_page=60"
+RT4_APPID = "4183110"     # environnement d'exécution exigé par Proton 11+ (les versions <= 10 utilisent « sniper »)
+
+
+def umu_supports_rt4():
+    """Le umu installé connaît-il l'environnement d'exécution de Proton 11+ ?"""
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("umu")
+        root = os.path.dirname(spec.origin) if spec and spec.origin else None
+    except Exception:
+        root = None
+    if not root:
+        return False
+    for fn in glob.glob(os.path.join(root, "*.py")):
+        try:
+            if RT4_APPID in open(fn, errors="ignore").read():
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def proton_usable(path, rt4):
+    """Ce Proton peut-il tourner avec le umu installé ?"""
+    try:
+        manifest = open(os.path.join(path, "toolmanifest.vdf"), errors="ignore").read()
+    except OSError:
+        return True
+    return rt4 or RT4_APPID not in manifest
+
+
+def ensure_proton(log=print):
+    """Renvoie le chemin d'un Proton utilisable ; télécharge le dernier GE-Proton si aucun n'est installé.
+    Le téléchargement est vérifié (SHA-512 publié avec la version) avant d'être extrait."""
+    import hashlib, tarfile, urllib.request
+    rt4 = umu_supports_rt4()
+    found = [p for p in find_protons() if proton_usable(p, rt4)]
+    if found:
+        return found[0]
+    try:
+        req = urllib.request.Request(GE_API, headers={"User-Agent": "exedoctor"})
+        releases = json.load(urllib.request.urlopen(req, timeout=30))
+        if not rt4:
+            log("Le lanceur umu installé est ancien : choix d'un Proton 10 (compatible).")
+            def major(tag):
+                m = re.search(r"Proton(\d+)", tag)
+                return int(m.group(1)) if m else 99
+            releases = [r for r in releases if major(r["tag_name"]) <= 10]
+        rel = next((r for r in releases if not r.get("prerelease")), None)
+        if not rel:
+            log("Aucune version de Proton compatible trouvée.")
+            return None
+        assets = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
+        tar = next((n for n in assets if n.endswith("x86_64.tar.gz")), None) or \
+              next((n for n in assets if n.endswith(".tar.gz") and "aarch64" not in n), None)
+        if not tar:
+            log("Aucune archive Proton trouvée dans la dernière version.")
+            return None
+        base = tar[:-len(".tar.gz")]
+        sums = urllib.request.urlopen(assets[base + ".sha512sum"], timeout=30).read().decode().split()[0]
+        os.makedirs(PROTON_DIR, exist_ok=True)
+        tmp = os.path.join(PROTON_DIR, tar + ".part")
+        log(f"Téléchargement de {rel['tag_name']}...")
+        h = hashlib.sha512()
+        with urllib.request.urlopen(assets[tar], timeout=60) as r, open(tmp, "wb") as f:
+            total, done, last = int(r.headers.get("Content-Length", 0)), 0, -1
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk); h.update(chunk); done += len(chunk)
+                pct = done * 100 // total if total else 0
+                if pct // 10 != last:
+                    last = pct // 10
+                    log(f"  {pct} %")
+        if h.hexdigest() != sums:
+            os.remove(tmp)
+            log("Empreinte incorrecte : téléchargement rejeté.")
+            return None
+        log("Extraction...")
+        with tarfile.open(tmp) as t:
+            top = t.getnames()[0].split("/")[0]
+            try:
+                t.extractall(PROTON_DIR, filter="tar")
+            except TypeError:          # Python < 3.12
+                t.extractall(PROTON_DIR)
+        os.remove(tmp)
+        path = os.path.join(PROTON_DIR, top)
+        return path if os.path.exists(os.path.join(path, "proton")) else None
+    except Exception as e:
+        log(f"Téléchargement de Proton impossible : {e}")
+        return None
+
+
+def find_protons():
+    home = os.path.expanduser("~")
+    pats = [f"{home}/.steam/steam/compatibilitytools.d/*",
+            f"{home}/.local/share/Steam/compatibilitytools.d/*",
+            f"{home}/.steam/steam/steamapps/common/Proton*",
+            f"{home}/.local/share/Steam/steamapps/common/Proton*"]
+    found = {os.path.realpath(p) for pat in pats for p in glob.glob(pat)
+             if os.path.exists(os.path.join(p, "proton"))}     # realpath : ~/.steam/steam est un lien
+    return sorted(found, reverse=True)
+
+
+# ---------------------------------------------------------------------------
+# 2. Analyse du .exe (lecture de l'en-tête PE, sans l'exécuter)
+# ---------------------------------------------------------------------------
+def parse_pe(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:2] != b"MZ":
+        raise ValueError("ce n'est pas un exécutable Windows (signature MZ absente)")
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError("en-tête PE invalide")
+    machine, nsec = struct.unpack_from("<HH", data, pe + 4)
+    opt_size = struct.unpack_from("<H", data, pe + 20)[0]
+    opt = pe + 24
+    magic = struct.unpack_from("<H", data, opt)[0]
+    is64 = magic == 0x20B
+    subsystem = struct.unpack_from("<H", data, opt + 68)[0]
+    dd = opt + (112 if is64 else 96)
+    ndd = struct.unpack_from("<I", data, dd - 4)[0]
+
+    sections = []
+    for i in range(nsec):
+        s = opt + opt_size + i * 40
+        name = data[s:s + 8].rstrip(b"\0").decode(errors="ignore")
+        vsize, vaddr, rsize, raddr = struct.unpack_from("<IIII", data, s + 8)
+        sections.append((name, vaddr, max(vsize, rsize), raddr))
+
+    def rva2off(rva):
+        for _, va, sz, ra in sections:
+            if va <= rva < va + sz:
+                return rva - va + ra
+        return None
+
+    def cstr(off):
+        end = data.find(b"\0", off)
+        return data[off:end].decode(errors="ignore")
+
+    imports = []
+    if ndd > 1:
+        irva = struct.unpack_from("<I", data, dd + 8)[0]
+        off = rva2off(irva) if irva else None
+        while off is not None and off + 20 <= len(data):
+            name_rva = struct.unpack_from("<I", data, off + 12)[0]
+            if name_rva == 0:
+                break
+            noff = rva2off(name_rva)
+            if noff:
+                imports.append(cstr(noff).lower())
+            off += 20
+    if ndd > 13:  # imports différés
+        drva = struct.unpack_from("<I", data, dd + 13 * 8)[0]
+        off = rva2off(drva) if drva else None
+        while off is not None and off + 32 <= len(data):
+            name_rva = struct.unpack_from("<I", data, off + 4)[0]
+            if name_rva == 0:
+                break
+            noff = rva2off(name_rva)
+            if noff:
+                imports.append(cstr(noff).lower())
+            off += 32
+
+    clr = ndd > 14 and struct.unpack_from("<I", data, dd + 14 * 8)[0] != 0
+    return {"machine": machine, "is64": is64, "subsystem": subsystem,
+            "imports": sorted(set(imports)), "dotnet": clr, "raw": data}
+
+
+# Signatures d'anti-cheat (fichiers dans le dossier du jeu) -> (nom, bloquant ?)
+ANTICHEATS = [
+    (r"vgk\.sys|vgc\.exe|riot vanguard", "Riot Vanguard", True),
+    (r"faceit", "FACEIT", True),
+    (r"mhyprot|hoyokprotect", "HoYoverse kernel AC", True),
+    (r"xigncode|x3\.xem", "XIGNCODE3", True),
+    (r"gameguard|npgg|nprotect", "nProtect GameGuard", True),
+    (r"ricochet|randgrid\.sys", "Ricochet (Call of Duty)", True),
+    (r"javelin", "EA Javelin", True),
+    (r"easyanticheat", "Easy Anti-Cheat", None),     # None = dépend de l'éditeur
+    (r"battleye|beservice|beclient", "BattlEye", None),
+]
+
+# DLL importée -> (verbe winetricks ou None, explication)
+DEPS = {
+    "msvcp140.dll": ("vcrun2022", "Visual C++ 2015-2022"),
+    "vcruntime140.dll": ("vcrun2022", "Visual C++ 2015-2022"),
+    "vcruntime140_1.dll": ("vcrun2022", "Visual C++ 2015-2022"),
+    "msvcp120.dll": ("vcrun2013", "Visual C++ 2013"),
+    "msvcr120.dll": ("vcrun2013", "Visual C++ 2013"),
+    "msvcp110.dll": ("vcrun2012", "Visual C++ 2012"),
+    "msvcr110.dll": ("vcrun2012", "Visual C++ 2012"),
+    "msvcp100.dll": ("vcrun2010", "Visual C++ 2010"),
+    "msvcr100.dll": ("vcrun2010", "Visual C++ 2010"),
+    "msvcp90.dll": ("vcrun2008", "Visual C++ 2008"),
+    "msvcr90.dll": ("vcrun2008", "Visual C++ 2008"),
+    "xinput1_3.dll": ("xinput", "XInput (manettes)"),
+    "xaudio2_7.dll": ("xact", "XAudio2 ancien"),
+    "x3daudio1_7.dll": ("xact", "X3DAudio"),
+    "d3dcompiler_43.dll": ("d3dcompiler_43", "compilateur de shaders DX ancien"),
+    "d3dcompiler_47.dll": ("d3dcompiler_47", "compilateur de shaders DX"),
+    "physxloader.dll": ("physx", "NVIDIA PhysX"),
+    "mfplat.dll": (None, "Media Foundation (vidéos) : Proton-GE recommandé"),
+    "mf.dll": (None, "Media Foundation (vidéos) : Proton-GE recommandé"),
+}
+
+
+def analyze_exe(path, rep):
+    try:
+        pe = parse_pe(path)
+    except (OSError, ValueError, struct.error) as e:
+        rep.add("bad", f"Analyse impossible : {e}")
+        rep.blocking = True
+        return
+    raw, imps = pe["raw"], pe["imports"]
+    folder = os.path.dirname(os.path.abspath(path))
+    rep.add("info", f"{os.path.basename(path)} : {'64' if pe['is64'] else '32'} bits, "
+                    f"{'application graphique' if pe['subsystem'] == 2 else 'console' if pe['subsystem'] == 3 else 'sous-système ' + str(pe['subsystem'])}")
+    if pe["machine"] == 0xAA64:
+        rep.add("bad", "Exécutable ARM64 Windows : non supporté par Wine sur PC x86.")
+        rep.blocking = True
+
+    # --- Type de programme : installateur ?
+    if b"Inno Setup" in raw[:2_000_000]:
+        rep.add("info", "Installateur Inno Setup : fonctionne en général très bien.")
+    elif b"Nullsoft" in raw[:2_000_000] or b"NSIS" in raw[:2_000_000]:
+        rep.add("info", "Installateur NSIS : fonctionne en général très bien.")
+    elif any(i.startswith("msi.dll") for i in imps):
+        rep.add("info", "Installateur MSI.")
+
+    # --- API graphique
+    gfx = []
+    if "d3d12.dll" in imps or "d3d12core.dll" in imps: gfx.append("DirectX 12 (VKD3D-Proton)")
+    if "d3d11.dll" in imps: gfx.append("DirectX 11 (DXVK)")
+    if "d3d10.dll" in imps or "d3d10_1.dll" in imps: gfx.append("DirectX 10 (DXVK)")
+    if "d3d9.dll" in imps: gfx.append("DirectX 9 (DXVK)")
+    if "d3d8.dll" in imps: gfx.append("DirectX 8 (DXVK d8vk)")
+    if "ddraw.dll" in imps: gfx.append("DirectDraw (très ancien)")
+    if "opengl32.dll" in imps: gfx.append("OpenGL (natif)")
+    if "vulkan-1.dll" in imps: gfx.append("Vulkan (natif)")
+    if gfx:
+        rep.add("info", "Graphismes : " + ", ".join(gfx))
+    is_game = bool(gfx) or any(re.search(r"unity|unreal|steam_api|xinput", i) for i in imps) \
+        or os.path.exists(os.path.join(folder, "UnityPlayer.dll")) \
+        or glob.glob(os.path.join(folder, "*", "Binaries", "Win64"))
+    if "ddraw.dll" in imps:
+        rep.add("warn", "DirectDraw : si l'écran est noir ou lent, essayer le wrapper cnc-ddraw.")
+    if is_game and rep.sys["nvidia"]:
+        rep.env["PROTON_ENABLE_NVAPI"] = "1"   # DLSS / Reflex sur cartes NVIDIA
+        rep.env["DXVK_ENABLE_NVAPI"] = "1"
+        rep.add("info", "Carte NVIDIA : DLSS et Reflex activés pour ce jeu.")
+    # --- Moteur
+    if os.path.exists(os.path.join(folder, "UnityPlayer.dll")):
+        rep.add("info", "Moteur Unity détecté.")
+    if glob.glob(os.path.join(folder, "**", "*-Win64-Shipping.exe"), recursive=True) or "Win64-Shipping" in path:
+        rep.add("info", "Moteur Unreal détecté.")
+
+    # --- .NET
+    if pe["dotnet"] or "mscoree.dll" in imps:
+        rep.add("warn", "Programme .NET : Wine Mono suffit souvent, sinon installer dotnet48.")
+        rep.verbs.add("dotnet48")
+        rep.verbs.add("corefonts")
+
+    # --- Dépendances connues
+    seen = {}
+    for dll in imps:
+        if dll in DEPS:
+            verb, why = DEPS[dll]
+            if verb:
+                rep.verbs.add(verb)
+            seen.setdefault((verb, why), []).append(dll)
+    for (verb, why), dlls in seen.items():
+        rep.add("info", f"Dépendance {why} ({', '.join(dlls)})" + (f" -> winetricks {verb}" if verb else ""))
+    for dll in sorted(glob.glob(os.path.join(folder, "*.dll"))):
+        low = os.path.basename(dll).lower()
+        if low.startswith("d3dx9_"):
+            rep.verbs.add("d3dx9")
+    if any(i.startswith("d3dx9_") for i in imps):
+        rep.verbs.add("d3dx9")
+
+    # --- Anti-cheat (dans tout le dossier du jeu, 3 niveaux max)
+    names = []
+    base_depth = folder.rstrip(os.sep).count(os.sep)
+    for root, dirs, files in os.walk(folder):
+        if root.count(os.sep) - base_depth >= 3:
+            dirs[:] = []
+        names.extend((root + "/" + n).lower() for n in dirs + files)
+        if len(names) > 20000:
+            break
+    blob = "\n".join(names) + "\n" + " ".join(imps)
+    for pat, ac, blocking in ANTICHEATS:
+        if re.search(pat, blob):
+            if blocking:
+                rep.add("bad", f"Anti-cheat {ac} détecté : bloque Linux au niveau noyau, le jeu en ligne ne fonctionnera pas.")
+                rep.blocking = True
+            else:
+                rep.add("warn", f"Anti-cheat {ac} détecté : marche seulement si l'éditeur a activé le support Linux. "
+                                "Vérifier sur areweanticheatyet.com.")
+                rep.runner = "proton"   # le runtime EAC/BattlEye n'existe que dans Proton
+
+    # --- Lanceurs connus
+    lname = os.path.basename(path).lower()
+    LAUNCHERS = {
+        "battle.net": ("Battle.net", "Proton-GE ; si écran blanc : désactiver l'accélération matérielle dans ses options."),
+        "eaapp": ("EA App", "Proton-GE récent obligatoire ; l'ancien Origin ne marche plus."),
+        "ubisoftconnect": ("Ubisoft Connect", "Proton-GE ; lancer en mode hors ligne si la connexion boucle."),
+        "uplay": ("Ubisoft Connect", "Proton-GE ; lancer en mode hors ligne si la connexion boucle."),
+        "rockstar": ("Rockstar Launcher", "Proton-GE ; GTA Online reste bloqué (BattlEye non activé pour Linux)."),
+        "epicgames": ("Epic Games Launcher", "Préférer Heroic Games Launcher, natif Linux."),
+        "riotclient": ("Riot Client", "League of Legends / Valorant : Vanguard bloque Linux."),
+    }
+    for key, (n, tip) in LAUNCHERS.items():
+        if key in lname.replace(" ", "").replace("-", ""):
+            rep.add("info", f"Lanceur {n} reconnu : {tip}")
+            rep.runner = "proton"
+
+    if rep.runner is None:
+        rep.runner = "proton" if is_game else "wine"
+    if rep.runner == "wine" and not rep.sys.get("has_wine", True) and rep.sys.get("has_umu"):
+        rep.runner = "proton"   # pas de Wine système (cas de Bazzite) : Proton sait aussi lancer les logiciels
+    if is_game and rep.sys.get("software_vulkan"):
+        rep.add("bad", "Ce programme utilise la 3D mais aucune carte graphique utilisable n'est disponible.")
+    rep.add("info", "Moteur recommandé : " + ("Proton (via umu-launcher)" if rep.runner == "proton" else "Wine"))
+
+
+# ---------------------------------------------------------------------------
+# 3. Préparation d'un préfixe corrigé et lancement
+# ---------------------------------------------------------------------------
+def slug(path):
+    return re.sub(r"[^a-z0-9]+", "-", os.path.splitext(os.path.basename(path))[0].lower()).strip("-") or "app"
+
+
+def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
+    if platform.system() != "Linux":
+        print(c("33", "Le mode 'run' ne fonctionne que sous Linux."))
+        return 1
+    if rep.blocking and not assume_yes:
+        if input("Un problème bloquant a été détecté. Lancer quand même ? [o/N] ").lower() not in ("o", "oui", "y"):
+            return 1
+    prefix = os.path.expanduser(f"~/.local/share/exedoctor/prefixes/{slug(path)}")
+    os.makedirs(prefix, exist_ok=True)
+    env = dict(os.environ, WINEPREFIX=prefix, **rep.env)
+    umu = shutil.which("umu-run")
+
+    if rep.runner == "proton" and umu:
+        env.setdefault("GAMEID", "umu-default")    # umu applique les correctifs connus si un ID est trouvé
+        if "PROTONPATH" not in env:
+            rt4 = umu_supports_rt4()
+            def both(m):
+                print(m)
+                if log:
+                    log(m)
+            proton = ([p for p in find_protons() if proton_usable(p, rt4)] or [None])[0] if dry else ensure_proton(both)
+            if proton:
+                env["PROTONPATH"] = proton
+            elif dry:
+                print("Proton : aucun installé, le dernier GE-Proton sera téléchargé au premier lancement.")
+                env["PROTONPATH"] = "GE-Proton"
+            else:
+                print(c("31", "Aucun Proton disponible : lancement impossible."))
+                return 2
+        print(f"Proton : {os.path.basename(env['PROTONPATH'])}")
+        base = [umu]
+    else:
+        if rep.runner == "proton":
+            print(c("33", "umu-launcher absent : repli sur Wine."))
+        base = [shutil.which("wine") or "wine"]
+
+    steps = []
+    if rep.verbs:
+        if umu and base[0] == umu:
+            steps.append(base + ["winetricks", "-q"] + sorted(rep.verbs))
+        elif shutil.which("winetricks"):
+            steps.append(["winetricks", "-q"] + sorted(rep.verbs))
+        else:
+            print(c("33", "winetricks absent : dépendances non installées : " + " ".join(sorted(rep.verbs))))
+    launcher = ["gamemoderun"] if shutil.which("gamemoderun") and rep.runner == "proton" else []
+    steps.append(launcher + base + [os.path.abspath(path)])
+
+    # sauvegarde de la recette pour relancer sans refaire l'analyse
+    recipe = os.path.join(prefix, "exedoctor.json")
+    with open(recipe, "w") as f:
+        json.dump({"exe": os.path.abspath(path), **rep.to_dict()}, f, indent=2, ensure_ascii=False)
+
+    print(f"\nPréfixe : {prefix}")
+    for s in steps:
+        print("  $ " + " ".join(s))
+    if dry:
+        return 0
+    code = 0
+    for s in steps:
+        r = subprocess.run(s, env=env, cwd=os.path.dirname(os.path.abspath(path)))
+        code = r.returncode
+        if code != 0 and s is not steps[-1]:
+            print(c("33", f"Étape échouée (code {code}), on continue."))
+    if code != 0:
+        print(c("31", f"Le programme s'est terminé avec une erreur (code {code})."))
+    return code
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+def verdict(rep):
+    if rep.blocking:
+        return "bad", "Ce programme ne fonctionnera probablement pas."
+    if any(l == "bad" for l, _ in rep.items):
+        return "warn", "Des corrections sont nécessaires avant de lancer."
+    return "ok", "Prêt à lancer."
+
+
+def format_report(rep, color=True):
+    tag = {"ok": OK, "warn": WARN, "bad": BAD, "info": INFO} if color else \
+          {"ok": "OK          ", "warn": "Attention   ", "bad": "Problème    ", "info": "            "}
+    out = [tag[level] + msg for level, msg in rep.items]
+    if rep.verbs:
+        out.append("\nDépendances Windows installées automatiquement : " + " ".join(sorted(rep.verbs)))
+    if rep.env:
+        out.append("Réglages de lancement : " + " ".join(f"{k}={v}" for k, v in rep.env.items()))
+    if rep.fixes:
+        out.append("\nCorrections système proposées :")
+        out += ["  " + fx for fx in dict.fromkeys(rep.fixes)]
+    lvl, txt = verdict(rep)
+    out.append("\nVerdict : " + txt)
+    return "\n".join(out)
+
+
+def print_report(rep):
+    lvl, _ = verdict(rep)
+    text = format_report(rep, color=True)
+    head, _, last = text.rpartition("\n")
+    print(head + "\n" + c({"ok": "32", "warn": "33", "bad": "31"}[lvl], last))
+
+
+# ---------------------------------------------------------------------------
+# Interface graphique minimale (kdialog sous KDE, zenity sous GNOME)
+# ---------------------------------------------------------------------------
+def ask(title, text, yes, no, icon="question"):
+    """Renvoie True si l'utilisateur clique sur `yes`. None si aucun outil graphique."""
+    if shutil.which("kdialog"):
+        fn = {"question": "--yesno", "warning": "--warningyesno", "error": "--warningyesno"}[icon]
+        r = subprocess.run(["kdialog", "--title", title, fn, text, "--yes-label", yes, "--no-label", no])
+        return r.returncode == 0
+    if shutil.which("zenity"):
+        r = subprocess.run(["zenity", "--question", "--title", title, "--width", "650",
+                            "--text", text.replace("&", "&amp;").replace("<", "&lt;"),
+                            "--ok-label", yes, "--cancel-label", no,
+                            "--icon-name", {"question": "dialog-question", "warning": "dialog-warning",
+                                            "error": "dialog-error"}[icon]])
+        return r.returncode == 0
+    return None
+
+
+def notify(title, text):
+    """Notification de bureau discrète (sans bloquer). Ne fait rien si aucun outil n'est disponible."""
+    for cmd in (["notify-send", "-a", "AETHERos", "-i", "aetheros", title, text],
+                ["kdialog", "--title", title, "--passivepopup", text, "6"]):
+        if shutil.which(cmd[0]):
+            try:
+                subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+            return
+
+
+def show_error(title, text):
+    if shutil.which("kdialog"):
+        subprocess.run(["kdialog", "--title", title, "--error", text])
+    elif shutil.which("zenity"):
+        subprocess.run(["zenity", "--error", "--title", title, "--width", "500", "--text", text])
+    else:
+        print(text)
+
+
+def apply_system_fixes(rep):
+    """Applique les corrections système avec la demande de mot de passe graphique (polkit)."""
+    cmds = [fx.split("  #")[0].replace("sudo ", "") for fx in dict.fromkeys(rep.fixes)
+            if not fx.lstrip().startswith("#")]
+    if not cmds:
+        return True
+    r = subprocess.run(["pkexec", "sh", "-c", " && ".join(cmds)])
+    return r.returncode == 0
+
+
+def gui(path, rep):
+    name = os.path.basename(path)
+    lvl, _ = verdict(rep)
+    text = format_report(rep, color=False)
+    if rep.fixes and not rep.blocking:
+        ok = ask(f"{name} - corrections", text + "\n\nAppliquer les corrections système maintenant ?\n"
+                 "(ton mot de passe sera demandé)", "Corriger", "Ignorer", "warning")
+        if ok is None:
+            print(text)
+            return prepare_and_run(path, rep, assume_yes=False)
+        if ok and not apply_system_fixes(rep):
+            ask(name, "Les corrections ont échoué. Lancer quand même ?", "Lancer", "Annuler", "error") or sys.exit(1)
+        text = format_report(rep, color=False)
+    icon = {"ok": "question", "warn": "warning", "bad": "error"}[lvl]
+    yes = "Lancer quand même" if lvl == "bad" else "Lancer"
+    ok = ask(name, text, yes, "Annuler", icon)
+    if ok is None:          # pas d'interface graphique : mode terminal
+        print(text)
+        return prepare_and_run(path, rep)
+    if ok:
+        notify(name, "Préparation en cours. Le premier lancement peut prendre quelques minutes.")
+        code = prepare_and_run(path, rep, assume_yes=True, log=lambda m: notify(name, m) if "Téléchargement" in m else None)
+        if code != 0:
+            show_error(name, f"Le programme s'est terminé avec une erreur (code {code}). "
+                             "Le diagnostic automatique des plantages n'est pas encore disponible.")
+        return code
+    return 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Diagnostique et lance des .exe sous Linux.")
+    ap.add_argument("action", choices=["check", "run", "gui"])
+    ap.add_argument("exe", nargs="?")
+    ap.add_argument("--json", action="store_true", help="sortie JSON")
+    ap.add_argument("--dry-run", action="store_true", help="run : affiche les commandes sans lancer")
+    ap.add_argument("-y", "--yes", action="store_true", help="ne pas demander de confirmation")
+    a = ap.parse_args()
+    if a.action in ("run", "gui") and not a.exe:
+        ap.error(f"'{a.action}' nécessite un fichier .exe")
+
+    rep = Report()
+    check_system(rep)
+    if a.exe:
+        analyze_exe(a.exe, rep)
+    if a.action == "gui":
+        return gui(a.exe, rep)
+
+    if a.json:
+        print(json.dumps(rep.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        print_report(rep)
+    if a.action == "run":
+        return prepare_and_run(a.exe, rep, dry=a.dry_run, assume_yes=a.yes)
+    return 1 if rep.blocking else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

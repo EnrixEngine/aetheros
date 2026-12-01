@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="fond" cx="0.5" cy="0.1" r="1">
+      <stop offset="0" stop-color="#20232b"/>
+      <stop offset="0.55" stop-color="#0b0c10"/>
+      <stop offset="1" stop-color="#040405"/>
+    </radialGradient>
+    <linearGradient id="bord" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="panG" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c4c8d2"/>
+    </linearGradient>
+    <linearGradient id="panD" x1="0" y1="0" x2="-0.2" y2="1">
+      <stop offset="0" stop-color="#e2e4ea"/><stop offset="1" stop-color="#7d828f"/>
+    </linearGradient>
+    <radialGradient id="coeur" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#d8ffff"/><stop offset="0.45" stop-color="#3ee0e0"/><stop offset="1" stop-color="#0fa3a8"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3ee0e0" stop-opacity="0.42"/>
+      <stop offset="0.55" stop-color="#3ee0e0" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orbite" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#9af4f4" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#fond)"/>
+  <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="url(#bord)" stroke-width="3"/>
+  <g transform="translate(56 60) scale(.78)">
+    <circle cx="256" cy="346" r="150" fill="url(#halo)"/>
+    <polygon fill="url(#panD)" points="256,92 452,420 388,420 256,199"/>
+    <polygon fill="url(#panG)" points="256,92 60,420 124,420 256,199"/>
+    <line x1="256" y1="93" x2="256" y2="198" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5"/>
+    <line x1="255" y1="94" x2="61" y2="419" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.5"/>
+    <ellipse cx="256" cy="346" rx="78" ry="22" fill="none" stroke="url(#orbite)" stroke-width="2.5" transform="rotate(-16 256 346)"/>
+    <circle cx="256" cy="346" r="24" fill="url(#coeur)"/>
+    <circle cx="249" cy="338" r="6" fill="#ffffff" fill-opacity="0.75"/>
+  </g>
+</svg>
