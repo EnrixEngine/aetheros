@@ -26,8 +26,8 @@ Version en cours : **0.1** (début de la feuille de route).
   Dépendances / Sécurité, volet Détails.
 - **Interface** (cible : `branding/direction-visuelle.png`) : barre flottante en pastille de verre
   avec icônes au trait et trait cyan sous l'application active ; zone de notification et horloge
-  en haut à droite ; explorateur de fichiers avec barre de commandes façon Windows et dossiers
-  AETHER ; fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
+  en haut à droite ; explorateur de fichiers avec barre de commandes façon Windows, dossiers en
+  couleur par type et colonne de gauche rangée comme sous Windows ; fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
   écran de chargement de session avec le logo à l'atome.
 - **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de
   fichiers avec une seule fenêtre de confirmation ; installation complète de Notepad++ (`.exe`) et
