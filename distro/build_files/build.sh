@@ -60,6 +60,15 @@ if [ -f /etc/xdg/kscreenlockerrc ]; then
 fi
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
+# --- Icônes : les petites tailles des dossiers restent au trait (copie depuis Breeze sombre)
+for t in 16 22 24; do
+    install -d "/usr/share/icons/AETHER/places/$t"
+    for f in /usr/share/icons/AETHER/places/scalable/*.svg; do
+        src="/usr/share/icons/breeze-dark/places/$t/$(basename "$f")"
+        if [ -e "$src" ]; then cp -L "$src" "/usr/share/icons/AETHER/places/$t/"; fi
+    done
+done
+
 # --- Session sobre : Steam ne s'ouvre plus tout seul à chaque ouverture de session
 rm -f /etc/skel/.config/autostart/steam.desktop
 

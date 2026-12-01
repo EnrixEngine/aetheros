@@ -1,4 +1,4 @@
-// Disposition du bureau AETHERos : une barre flottante centrée, rien d'autre.
+// Disposition du bureau AETHERos : une barre flottante centrée en bas, l'état du système en haut à droite.
 var panel = new Panel
 panel.location = "bottom"
 panel.height = 2 * Math.ceil(gridUnit * 2.7 / 2)
@@ -26,10 +26,18 @@ tasks.writeConfig("launchers", [
 ])
 tasks.reloadConfig()
 
-panel.addWidget("org.kde.plasma.marginsseparator")
-panel.addWidget("org.kde.plasma.systemtray")
+// Zone de notification et horloge : petite pastille en haut à droite, qui s'efface sous les fenêtres
+var status = new Panel
+status.location = "top"
+status.height = 2 * Math.ceil(gridUnit * 2.0 / 2)
+status.alignment = "right"
+status.lengthMode = "fit"
+status.hiding = "dodgewindows"
+status.floating = true
 
-var clock = panel.addWidget("org.kde.plasma.digitalclock")
+status.addWidget("org.kde.plasma.systemtray")
+
+var clock = status.addWidget("org.kde.plasma.digitalclock")
 clock.currentConfigGroup = ["Appearance"]
 clock.writeConfig("showDate", true)
 clock.writeConfig("autoFontAndSize", false)

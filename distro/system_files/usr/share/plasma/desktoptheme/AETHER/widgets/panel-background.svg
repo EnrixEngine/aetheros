@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-220 -60 304 144">
+<g id="topleft"><rect x="0" y="0" width="16" height="16" fill="#000" fill-opacity="0"/><path d="M0,16 A16,16 0 0 1 16,0 L16,1 A15,15 0 0 0 1,16 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M1,16 A15,15 0 0 1 16,1 L16,1 L16,16 L1,16 Z" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="topright"><rect x="48" y="0" width="16" height="16" fill="#000" fill-opacity="0"/><path d="M64,16 A16,16 0 0 0 48,0 L48,1 A15,15 0 0 1 63,16 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M63,16 A15,15 0 0 0 48,1 L48,1 L48,16 L63,16 Z" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="bottomleft"><rect x="0" y="48" width="16" height="16" fill="#000" fill-opacity="0"/><path d="M0,48 A16,16 0 0 0 16,64 L16,63 A15,15 0 0 1 1,48 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M1,48 A15,15 0 0 0 16,63 L16,63 L16,48 L1,48 Z" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="bottomright"><rect x="48" y="48" width="16" height="16" fill="#000" fill-opacity="0"/><path d="M64,48 A16,16 0 0 1 48,64 L48,63 A15,15 0 0 0 63,48 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M63,48 A15,15 0 0 1 48,63 L48,63 L48,48 L63,48 Z" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="top"><rect x="16" y="0" width="32" height="1" fill="#ffffff" fill-opacity="0.11"/><rect x="16" y="1" width="32" height="15" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="bottom"><rect x="16" y="63" width="32" height="1" fill="#ffffff" fill-opacity="0.11"/><rect x="16" y="48" width="32" height="15" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="left"><rect x="0" y="16" width="1" height="32" fill="#ffffff" fill-opacity="0.11"/><rect x="1" y="16" width="15" height="32" fill="#12141a" fill-opacity="0.8"/></g>
+<g id="right"><rect x="63" y="16" width="1" height="32" fill="#ffffff" fill-opacity="0.11"/><rect x="48" y="16" width="15" height="32" fill="#12141a" fill-opacity="0.8"/></g>
+<rect id="center" x="16" y="16" width="32" height="32" fill="#12141a" fill-opacity="0.8"/>
+<rect id="hint-top-margin" x="-200" y="-50" width="8" height="5" fill="#000" fill-opacity="0"/>
+<rect id="hint-bottom-margin" x="-180" y="-50" width="8" height="5" fill="#000" fill-opacity="0"/>
+<rect id="hint-left-margin" x="-160" y="-50" width="8" height="8" fill="#000" fill-opacity="0"/>
+<rect id="hint-right-margin" x="-140" y="-50" width="8" height="8" fill="#000" fill-opacity="0"/>
+<rect id="hint-stretch-borders" x="-100" y="-40" width="8" height="8" fill="#000" fill-opacity="0"/>
+</svg>

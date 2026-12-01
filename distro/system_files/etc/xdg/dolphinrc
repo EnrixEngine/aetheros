@@ -1,0 +1,17 @@
+# AETHERos : explorateur de fichiers lisible, dans l'esprit de celui de Windows.
+[General]
+ShowFullPath=false
+ShowStatusBar=FullWidth
+RememberOpenedTabs=false
+ShowSpaceInfo=false
+
+[MainWindow]
+MenuBar=Disabled
+ToolBarsMovable=Disabled
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
+
+[IconsMode]
+PreviewSize=80

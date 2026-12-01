@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "AETHER"
+            }
+        ],
+        "Description": "Panneaux de verre sombre d'AETHERos",
+        "Id": "AETHER",
+        "License": "GPL-3.0",
+        "Name": "AETHER",
+        "Version": "0.1",
+        "Website": "https://github.com/EnrixEngine/aetheros"
+    },
+    "X-Plasma-API": "5.0"
+}
