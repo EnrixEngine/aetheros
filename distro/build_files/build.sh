@@ -15,6 +15,12 @@ install -Dm755 /ctx/exedoctor.py /usr/bin/exedoctor
 install -d /usr/share/aetheros/exedoctor
 install -m644 /ctx/exedoctor-ui/* /usr/share/aetheros/exedoctor/
 python3 /usr/bin/exedoctor --help > /dev/null
+
+# Application Paramètres
+install -d /usr/share/aetheros/parametres
+install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
+chmod 755 /usr/bin/aetheros-parametres
+python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 
 # --- Fichiers système (associations de fichiers, Firefox, etc.)

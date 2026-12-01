@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Paramètres
+Name[en]=Settings
+GenericName=Réglages du système
+Comment=Écran, son, réseau, Bluetooth, fond d'écran, programmes Windows et mises à jour
+Exec=aetheros-parametres
+Icon=systemsettings
+Terminal=false
+StartupWMClass=aetheros-parametres
+Categories=Settings;System;
+Keywords=paramètres;réglages;configuration;écran;son;wifi;bluetooth;fond d'écran;mise à jour;

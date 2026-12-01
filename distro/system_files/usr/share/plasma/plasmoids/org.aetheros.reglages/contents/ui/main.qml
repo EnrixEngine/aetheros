@@ -8,6 +8,7 @@ import org.kde.plasma.plasmoid
 
 PlasmoidItem {
     id: root
+
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     toolTipMainText: "Paramètres"
@@ -18,6 +19,11 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: []
         onNewData: source => disconnectSource(source)
+    }
+
+    // Un second lancement réveille la fenêtre déjà ouverte (voir aetheros_parametres.py).
+    function ouvrir() {
+        lanceur.connectSource("aetheros-parametres")
     }
 
     fullRepresentation: MouseArea {
@@ -32,13 +38,11 @@ PlasmoidItem {
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: root.toolTipMainText
-        onClicked: lanceur.connectSource("systemsettings")
-        Keys.onReturnPressed: clicked(null)
+        onClicked: root.ouvrir()
+        Keys.onReturnPressed: root.ouvrir()
 
         Rectangle {
             anchors.fill: parent
-            anchors.topMargin: 1
-            anchors.bottomMargin: 3
             radius: 8
             color: "#ffffff"
             opacity: zone.pressed ? 0.11 : (zone.containsMouse ? 0.07 : 0)

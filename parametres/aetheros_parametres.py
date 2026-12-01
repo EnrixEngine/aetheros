@@ -1,0 +1,670 @@
+#!/usr/bin/python3
+"""Paramètres d'AETHERos (Qt Quick).
+
+Une seule fenêtre pour les réglages courants : écran, son, réseau, Bluetooth, fond d'écran,
+programmes Windows, mises à jour. Chaque page s'appuie sur les outils du système
+(kscreen-doctor, pactl, nmcli, bluetoothctl, rpm-ostree) ; les réglages rares restent
+accessibles par « Réglages avancés », qui ouvre le module KDE correspondant.
+
+    aetheros-parametres [page]
+"""
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
+from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOME = os.path.expanduser("~")
+PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
+WALLPAPERS = "/usr/share/wallpapers"
+SOCKET = "aetheros-parametres"
+PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "windows", "maj"]
+ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
+            "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
+            "apparence": "kcm_lookandfeel"}
+
+def sh(cmd, timeout=15):
+    """Lance une commande ; renvoie (code, sortie, erreur) sans jamais lever d'exception."""
+    try:
+        env = dict(os.environ, LC_ALL="C.UTF-8")
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env,
+                           stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def human(n):
+    for unit in ("o", "Ko", "Mo", "Go", "To"):
+        if n < 1024 or unit == "To":
+            return (f"{n:.0f} {unit}" if unit in ("o", "Ko") else f"{n:.1f} {unit}").replace(".", ",")
+        n /= 1024
+    return ""
+
+
+# --------------------------------------------------------------------------- Système
+def short_vendor(name):
+    for long, short in (("Advanced Micro Devices, Inc. [AMD/ATI]", "AMD"), ("Advanced Micro Devices, Inc. [AMD]", "AMD"),
+                        ("Intel Corporation", "Intel"), ("NVIDIA Corporation", "NVIDIA"),
+                        ("VMware", "VMware"), ("InnoTek Systemberatung GmbH", "VirtualBox")):
+        if name.startswith(long):
+            return short
+    return name
+
+
+def gpus():
+    out = []
+    for line in sh(["lspci", "-mm"])[1].splitlines():
+        try:
+            f = shlex.split(line)
+        except ValueError:
+            continue
+        if len(f) > 3 and any(k in f[1] for k in ("VGA", "3D", "Display")):
+            out.append(f"{short_vendor(f[2])} {f[3]}".strip())
+    return out
+
+
+def load_systeme():
+    osr = {}
+    for line in read("/etc/os-release").splitlines():
+        k, _, v = line.partition("=")
+        osr[k] = v.strip('"')
+    cpu = ""
+    for line in read("/proc/cpuinfo").splitlines():
+        if line.startswith("model name"):
+            cpu = line.split(":", 1)[1].strip()
+            break
+    mem = 0
+    for line in read("/proc/meminfo").splitlines():
+        if line.startswith("MemTotal"):
+            mem = int(line.split()[1]) * 1024
+            break
+    rows = [{"label": "Nom de l'appareil", "value": os.uname().nodename},
+            {"label": "Processeur", "value": f"{cpu} · {os.cpu_count()} cœurs" if cpu else "Inconnu"},
+            {"label": "Carte graphique", "value": " · ".join(gpus()) or "Inconnue"},
+            {"label": "Mémoire", "value": human(mem)},
+            {"label": "Noyau", "value": "Linux " + os.uname().release.split("-")[0]}]
+    try:
+        du = shutil.disk_usage(HOME)
+        disk = {"used": human(du.used), "total": human(du.total), "free": human(du.free),
+                "ratio": du.used / du.total if du.total else 0}
+    except OSError:
+        disk = {"used": "", "total": "", "free": "", "ratio": 0}
+    return {"name": osr.get("PRETTY_NAME", "AETHERos"), "version": osr.get("VERSION", ""),
+            "rows": rows, "disk": disk}
+
+
+# --------------------------------------------------------------------------- Affichage
+SCALES = [1.0, 1.25, 1.5, 1.75, 2.0]
+
+
+def kscreen():
+    code, out, _ = sh(["kscreen-doctor", "-j"])
+    try:
+        return json.loads(out) if code == 0 else {}
+    except ValueError:
+        return {}
+
+
+def load_affichage():
+    outputs = []
+    for o in kscreen().get("outputs", []):
+        if not (o.get("enabled") and o.get("connected")):
+            continue
+        modes = o.get("modes", [])
+        cur = next((m for m in modes if str(m["id"]) == str(o.get("currentModeId"))), None)
+        if not cur:
+            continue
+        size = (cur["size"]["width"], cur["size"]["height"])
+        sizes = sorted({(m["size"]["width"], m["size"]["height"]) for m in modes}, reverse=True)
+        rates = {}
+        for m in modes:
+            if (m["size"]["width"], m["size"]["height"]) == size:
+                rates.setdefault(round(m["refreshRate"]), str(m["id"]))
+        rate_list = [{"label": f"{r} Hz", "id": rates[r]} for r in sorted(rates, reverse=True)]
+        scale = float(o.get("scale", 1))
+        scales = sorted(set(SCALES + [scale]))
+        outputs.append({
+            "name": o["name"],
+            "resolutions": [{"label": f"{w} × {h}", "w": w, "h": h} for w, h in sizes],
+            "resolutionIndex": sizes.index(size),
+            "rates": rate_list,
+            "rateIndex": next((i for i, r in enumerate(rate_list) if r["label"] == f"{round(cur['refreshRate'])} Hz"), 0),
+            "scales": [{"label": f"{round(s * 100)} %", "value": s} for s in scales],
+            "scaleIndex": scales.index(scale),
+            "modeId": str(cur["id"]),
+        })
+    return {"outputs": outputs}
+
+
+def mode_for(output, w, h):
+    """Le mode de cette taille dont la fréquence est la plus proche de l'actuelle."""
+    for o in kscreen().get("outputs", []):
+        if o.get("name") != output:
+            continue
+        cur = next((m for m in o["modes"] if str(m["id"]) == str(o.get("currentModeId"))), None)
+        want = cur["refreshRate"] if cur else 60
+        cands = [m for m in o["modes"] if m["size"]["width"] == w and m["size"]["height"] == h]
+        if cands:
+            return str(min(cands, key=lambda m: abs(m["refreshRate"] - want))["id"])
+    return ""
+
+
+# --------------------------------------------------------------------------- Son
+def audio(kind):
+    code, out, _ = sh(["pactl", "-f", "json", "list", kind])
+    try:
+        items = json.loads(out) if code == 0 else []
+    except ValueError:
+        items = []
+    default = sh(["pactl", "get-default-" + kind[:-1]])[1]
+    res = []
+    for it in items:
+        name = it.get("name", "")
+        if kind == "sources" and name.endswith(".monitor"):
+            continue
+        props = it.get("properties", {})
+        label = it.get("description") or ""
+        if not label or label == "(null)":
+            label = props.get("device.description") or props.get("node.nick") or name
+        vols = []
+        for v in it.get("volume", {}).values():
+            try:
+                vols.append(int(str(v.get("value_percent", "0")).rstrip("%")))
+            except ValueError:
+                pass
+        res.append({"name": name, "label": label, "volume": max(vols) if vols else 0,
+                    "mute": bool(it.get("mute")), "isDefault": name == default})
+    res.sort(key=lambda d: not d["isDefault"])
+    return res
+
+
+def load_son():
+    return {"sinks": audio("sinks"), "sources": audio("sources")}
+
+
+# --------------------------------------------------------------------------- Réseau
+BS = chr(92)
+
+
+def load_reseau():
+    devices, has_wifi = [], False
+    for line in sh(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"])[1].splitlines():
+        f = line.split(":", 3)
+        if len(f) < 4 or f[1] not in ("ethernet", "wifi"):
+            continue
+        has_wifi = has_wifi or f[1] == "wifi"
+        connected = f[2].startswith("connected")
+        ip = ""
+        if connected:
+            ip = sh(["nmcli", "-g", "IP4.ADDRESS", "device", "show", f[0]])[1].split("|")[0].strip().split("/")[0]
+        devices.append({"device": f[0], "wifi": f[1] == "wifi", "connected": connected,
+                        "title": "Wi-Fi" if f[1] == "wifi" else "Câble (Ethernet)",
+                        "sub": (f"Connecté · {ip}" if ip else "Connecté") if connected
+                        else ("Câble débranché" if f[1] == "ethernet" else "Non connecté"),
+                        "connection": f[3]})
+    wifi_on = sh(["nmcli", "radio", "wifi"])[1] == "enabled"
+    networks = {}
+    if has_wifi and wifi_on:
+        for line in sh(["nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list"], 25)[1].splitlines():
+            f = line.split(":", 3)
+            if len(f) < 4 or not f[3]:
+                continue
+            ssid = f[3].replace(BS + ":", ":")
+            try:
+                signal = int(f[1])
+            except ValueError:
+                signal = 0
+            item = {"ssid": ssid, "signal": signal, "secure": bool(f[2]) and f[2] != "--", "active": f[0] == "*"}
+            old = networks.get(ssid)
+            if not old or item["active"] or (signal > old["signal"] and not old["active"]):
+                networks[ssid] = item
+    nets = sorted(networks.values(), key=lambda n: (not n["active"], -n["signal"]))
+    return {"devices": devices, "hasWifi": has_wifi, "wifiOn": wifi_on, "networks": nets[:24]}
+
+
+# --------------------------------------------------------------------------- Bluetooth
+def btctl(*args, timeout=6):
+    return sh(["timeout", str(timeout), "bluetoothctl", *args], timeout + 3)
+
+
+def load_bluetooth():
+    code, out, _ = btctl("show")
+    if code != 0 or "Controller" not in out:
+        return {"present": False, "on": False, "devices": []}
+    on = "Powered: yes" in out
+    devices = []
+    if on:
+        for line in btctl("devices")[1].splitlines():
+            f = line.split(" ", 2)
+            if len(f) < 3 or f[0] != "Device":
+                continue
+            info = btctl("info", f[1])[1]
+            if "Paired: yes" not in info and "Connected: yes" not in info:
+                continue
+            devices.append({"mac": f[1], "name": f[2], "connected": "Connected: yes" in info})
+    devices.sort(key=lambda d: (not d["connected"], d["name"].lower()))
+    return {"present": True, "on": on, "devices": devices}
+
+
+# --------------------------------------------------------------------------- Apparence
+def wallpapers():
+    out = []
+    try:
+        names = sorted(os.listdir(WALLPAPERS), key=lambda n: (n != "AETHERos", n.lower()))
+    except OSError:
+        names = []
+    for name in names:
+        base = os.path.join(WALLPAPERS, name)
+        images = os.path.join(base, "contents", "images")
+        if not os.path.isdir(images):
+            continue
+        preview = ""
+        for cand in ("screenshot.png", "screenshot.jpg", "screenshot.webp"):
+            p = os.path.join(base, "contents", cand)
+            if os.path.isfile(p):
+                preview = p
+                break
+        if not preview:
+            files = [os.path.join(images, f) for f in os.listdir(images)
+                     if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+            if files:
+                preview = min(files, key=os.path.getsize)
+        if not preview:
+            continue
+        title = name
+        try:
+            title = json.loads(read(os.path.join(base, "metadata.json")))["KPlugin"]["Name"]
+        except (ValueError, KeyError, TypeError):
+            pass
+        out.append({"title": title, "path": base, "preview": QUrl.fromLocalFile(preview).toString()})
+    return out[:36]
+
+
+def current_wallpaper():
+    for line in read(os.path.join(HOME, ".config/plasma-org.kde.plasma.desktop-appletsrc")).splitlines():
+        if line.startswith("Image="):
+            return line[6:].replace("file://", "").rstrip("/")
+    return ""
+
+
+def load_apparence():
+    return {"wallpapers": wallpapers(), "wallpaper": current_wallpaper()}
+
+
+# --------------------------------------------------------------------------- Programmes Windows
+def load_windows():
+    items = []
+    try:
+        names = sorted(os.listdir(PREFIXES), key=str.lower)
+    except OSError:
+        names = []
+    for name in names:
+        path = os.path.join(PREFIXES, name)
+        if not os.path.isdir(path):
+            continue
+        size = sh(["du", "-sb", path], 40)[1].split("\t")[0]
+        try:
+            used = time.strftime("%d/%m/%Y", time.localtime(os.path.getmtime(path)))
+        except OSError:
+            used = ""
+        items.append({"name": name, "path": path, "size": human(int(size)) if size.isdigit() else "",
+                      "used": used})
+    return {"items": items}
+
+
+# --------------------------------------------------------------------------- Mises à jour
+def load_maj():
+    code, out, _ = sh(["rpm-ostree", "status", "--json"], 30)
+    try:
+        deps = json.loads(out).get("deployments", []) if code == 0 else []
+    except ValueError:
+        deps = []
+    booted = next((d for d in deps if d.get("booted")), {})
+    staged = next((d for d in deps if d.get("staged")), None)
+
+    def day(d):
+        try:
+            return time.strftime("%d/%m/%Y à %H:%M", time.localtime(int(d.get("timestamp", 0))))
+        except (TypeError, ValueError):
+            return ""
+    return {"version": booted.get("version", ""), "date": day(booted), "restart": staged is not None,
+            "stagedDate": day(staged) if staged else ""}
+
+
+LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
+           "bluetooth": load_bluetooth, "apparence": load_apparence, "windows": load_windows, "maj": load_maj}
+
+
+class Backend(QObject):
+    dataChanged = Signal()
+    busyChanged = Signal()
+    noticeChanged = Signal()
+    pageChanged = Signal()
+    displayPendingChanged = Signal()
+    updateChanged = Signal()
+    raiseRequested = Signal()
+    _loaded = Signal(str, object)
+    _said = Signal(str, str)
+    _update = Signal(str, str)
+
+    def __init__(self, page):
+        super().__init__()
+        self._data = {p: {} for p in PAGES}
+        self._busy = set()
+        self._notice = {"text": "", "level": "info"}
+        self._page = page if page in PAGES else PAGES[0]
+        self._previous = None            # (écran, mode) à rétablir si l'image ne convient pas
+        self._upd = {"state": "idle", "text": ""}
+        self._loaded.connect(self._on_loaded)
+        self._said.connect(self._on_said)
+        self._update.connect(self._on_update)
+
+    # ---- état exposé à l'interface
+    @Property("QVariantMap", notify=dataChanged)
+    def data(self):
+        return self._data
+
+    @Property("QVariantList", notify=busyChanged)
+    def busy(self):
+        return sorted(self._busy)
+
+    @Property("QVariantMap", notify=noticeChanged)
+    def notice(self):
+        return self._notice
+
+    @Property(str, notify=pageChanged)
+    def page(self):
+        return self._page
+
+    @Property(bool, notify=displayPendingChanged)
+    def displayPending(self):
+        return self._previous is not None
+
+    @Property("QVariantMap", notify=updateChanged)
+    def update(self):
+        return self._upd
+
+    @Property("QVariantMap", constant=True)
+    def advanced(self):
+        return ADVANCED
+
+    # ---- mécanique
+    def _on_loaded(self, page, value):
+        self._data = dict(self._data, **{page: value})
+        self._busy.discard(page)
+        self.dataChanged.emit()
+        self.busyChanged.emit()
+
+    def _on_said(self, text, level):
+        self._notice = {"text": text, "level": level}
+        self.noticeChanged.emit()
+
+    def _on_update(self, state, text):
+        self._upd = {"state": state, "text": text}
+        self.updateChanged.emit()
+
+    def _thread(self, fn, *args):
+        threading.Thread(target=fn, args=args, daemon=True).start()
+
+    def _load(self, page):
+        try:
+            value = LOADERS[page]()
+        except Exception as err:      # une page en panne ne doit pas emporter la fenêtre
+            value = {"error": str(err)}
+        self._loaded.emit(page, value)
+
+    def _act(self, page, cmd, ok="", fail="", timeout=30):
+        """Exécute une commande en arrière-plan, signale un échec, puis relit la page."""
+        def job():
+            code, _, err = sh(cmd, timeout)
+            if code != 0 and fail:
+                self._said.emit(fail + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
+            elif code == 0 and ok:
+                self._said.emit(ok, "ok")
+            if page:
+                self._load(page)
+        self._thread(job)
+
+    @Slot(str)
+    def open(self, page):
+        if page in PAGES and page != self._page:
+            self._page = page
+            self.pageChanged.emit()
+        self.refresh(self._page)
+
+    @Slot(str)
+    def refresh(self, page):
+        if page in LOADERS and page not in self._busy:
+            self._busy.add(page)
+            self.busyChanged.emit()
+            self._thread(self._load, page)
+
+    @Slot()
+    def clearNotice(self):
+        self._on_said("", "info")
+
+    @Slot(str)
+    def openAdvanced(self, page):
+        module = ADVANCED.get(page)
+        cmd = ["kcmshell6", module] if module else ["systemsettings"]
+        try:
+            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            self._on_said("Ce réglage n'est pas disponible sur cet appareil.", "bad")
+
+    # ---- affichage
+    @Slot(str, int, int)
+    def setResolution(self, output, w, h):
+        cur = next((o for o in self._data["affichage"].get("outputs", []) if o["name"] == output), None)
+        mode = mode_for(output, w, h)
+        if not cur or not mode or mode == cur["modeId"]:
+            return
+        self._previous = (output, cur["modeId"])
+        self.displayPendingChanged.emit()
+        self._act("affichage", ["kscreen-doctor", f"output.{output}.mode.{mode}"],
+                  fail="Cette définition n'a pas pu être appliquée.")
+
+    @Slot(str, str)
+    def setRate(self, output, mode):
+        cur = next((o for o in self._data["affichage"].get("outputs", []) if o["name"] == output), None)
+        if not cur or mode == cur["modeId"]:
+            return
+        self._previous = (output, cur["modeId"])
+        self.displayPendingChanged.emit()
+        self._act("affichage", ["kscreen-doctor", f"output.{output}.mode.{mode}"],
+                  fail="Cette fréquence n'a pas pu être appliquée.")
+
+    @Slot()
+    def keepDisplay(self):
+        self._previous = None
+        self.displayPendingChanged.emit()
+
+    @Slot()
+    def revertDisplay(self):
+        if self._previous:
+            output, mode = self._previous
+            self._previous = None
+            self.displayPendingChanged.emit()
+            self._act("affichage", ["kscreen-doctor", f"output.{output}.mode.{mode}"])
+
+    @Slot(str, float)
+    def setScale(self, output, scale):
+        self._act("affichage", ["kscreen-doctor", f"output.{output}.scale.{scale:g}"],
+                  fail="Cette taille d'affichage n'a pas pu être appliquée.")
+
+    # ---- son
+    @Slot(str, str, int)
+    def setVolume(self, kind, name, percent):
+        percent = max(0, min(100, percent))
+        self._thread(sh, ["pactl", f"set-{kind}-volume", name, f"{percent}%"])
+
+    @Slot(str, str, bool)
+    def setMute(self, kind, name, mute):
+        self._act("son", ["pactl", f"set-{kind}-mute", name, "1" if mute else "0"])
+
+    @Slot(str, str)
+    def setDefaultAudio(self, kind, name):
+        self._act("son", ["pactl", f"set-default-{kind}", name],
+                  fail="Ce périphérique audio n'a pas pu être sélectionné.")
+
+    # ---- réseau
+    @Slot(bool)
+    def setWifi(self, on):
+        self._act("reseau", ["nmcli", "radio", "wifi", "on" if on else "off"],
+                  fail="Le Wi-Fi n'a pas pu être modifié.")
+
+    @Slot(str)
+    def connectWifi(self, ssid):
+        # Le mot de passe éventuel est demandé par la fenêtre du système, pas par cette application.
+        self._on_said(f"Connexion à {ssid}…", "info")
+        self._act("reseau", ["nmcli", "device", "wifi", "connect", ssid], ok=f"Connecté à {ssid}.",
+                  fail=f"La connexion à {ssid} a échoué.", timeout=75)
+
+    @Slot(str)
+    def disconnectDevice(self, device):
+        self._act("reseau", ["nmcli", "device", "disconnect", device], fail="La déconnexion a échoué.")
+
+    # ---- Bluetooth
+    @Slot(bool)
+    def setBluetooth(self, on):
+        self._act("bluetooth", ["timeout", "8", "bluetoothctl", "power", "on" if on else "off"],
+                  fail="Le Bluetooth n'a pas pu être modifié.")
+
+    @Slot(str, bool)
+    def setBluetoothDevice(self, mac, connect):
+        self._act("bluetooth", ["timeout", "25", "bluetoothctl", "connect" if connect else "disconnect", mac],
+                  fail="L'appareil n'a pas répondu.", timeout=30)
+
+    # ---- apparence
+    @Slot(str)
+    def setWallpaper(self, path):
+        self._act("apparence", ["plasma-apply-wallpaperimage", path],
+                  fail="Ce fond d'écran n'a pas pu être appliqué.")
+
+    @Slot()
+    def chooseWallpaper(self):
+        def job():
+            code, out, _ = sh(["kdialog", "--title", "Choisir une image", "--getopenfilename",
+                               sh(["xdg-user-dir", "PICTURES"])[1] or HOME,
+                               "Images (*.jpg *.jpeg *.png *.webp *.jxl *.avif)"], 600)
+            if code == 0 and out:
+                c, _, _ = sh(["plasma-apply-wallpaperimage", out])
+                if c != 0:
+                    self._said.emit("Cette image n'a pas pu être appliquée.", "bad")
+                self._load("apparence")
+        self._thread(job)
+
+    # ---- programmes Windows
+    @Slot(str)
+    def openFolder(self, path):
+        self._thread(sh, ["xdg-open", path])
+
+    @Slot(str)
+    def removePrefix(self, path):
+        real = os.path.realpath(path)
+        if os.path.dirname(real) != os.path.realpath(PREFIXES):
+            return
+        self._act("windows", ["gio", "trash", real], ok="Le programme a été placé dans la corbeille.",
+                  fail="Le programme n'a pas pu être retiré.", timeout=120)
+
+    # ---- mises à jour
+    @Slot()
+    def startUpdate(self):
+        if self._upd["state"] == "running":
+            return
+        self._on_update("running", "Recherche d'une nouvelle version…")
+
+        def job():
+            try:
+                p = subprocess.Popen(["rpm-ostree", "upgrade"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     stdin=subprocess.DEVNULL, text=True, env=dict(os.environ, LC_ALL="C.UTF-8"))
+            except OSError as err:
+                self._update.emit("error", str(err))
+                return
+            last, none = "", False
+            for line in p.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                last = line
+                none = none or "No upgrade available" in line
+                if line.startswith(("Pulling", "Importing", "Fetching", "Receiving")):
+                    self._update.emit("running", "Téléchargement de la nouvelle version…")
+                elif line.startswith(("Staging", "Writing", "Checking out")):
+                    self._update.emit("running", "Préparation de la nouvelle version…")
+            code = p.wait()
+            if code == 0 and none:
+                self._update.emit("uptodate", "Le système est à jour.")
+            elif code == 0:
+                self._update.emit("done", "La nouvelle version sera active au prochain redémarrage.")
+            else:
+                self._update.emit("error", last or "La mise à jour a échoué.")
+            self._load("maj")
+        self._thread(job)
+
+    @Slot()
+    def restart(self):
+        self._act("", ["systemctl", "reboot"], fail="Le redémarrage a été refusé.")
+
+
+def main():
+    page = sys.argv[1] if len(sys.argv) > 1 else ""
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("Paramètres")
+    app.setDesktopFileName("aetheros-parametres")
+    app.setWindowIcon(QIcon.fromTheme("systemsettings"))
+
+    # Une seule fenêtre : un second lancement réveille la première et lui passe la page demandée.
+    probe = QLocalSocket()
+    probe.connectToServer(SOCKET)
+    if probe.waitForConnected(300):
+        probe.write((page or "-").encode())
+        probe.waitForBytesWritten(500)
+        return 0
+    QLocalServer.removeServer(SOCKET)
+    server = QLocalServer()
+    server.listen(SOCKET)
+
+    backend = Backend(page)
+
+    def incoming():
+        conn = server.nextPendingConnection()
+        if conn and conn.waitForReadyRead(500):
+            asked = bytes(conn.readAll()).decode("utf-8", "replace")
+            if asked in PAGES:
+                backend.open(asked)
+        backend.raiseRequested.emit()
+    server.newConnection.connect(incoming)
+
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("backend", backend)
+    engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
+    if not engine.rootObjects():
+        return 1
+    backend.refresh(backend.page)
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

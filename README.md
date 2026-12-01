@@ -26,7 +26,8 @@ Version en cours : **0.1** (début de la feuille de route).
   Dépendances / Sécurité, volet Détails.
 - **Interface** (cible : `branding/direction-visuelle.png`) : barre flottante en pastille de verre
   avec icônes au trait, menu en pastille, filets de séparation et court trait cyan sous
-  l'application active ; heure et date en texte seul en haut à droite ; explorateur de fichiers façon Windows (barre de commandes, Accueil en
+  l'application active ; heure et date en texte seul en haut à droite ; application Paramètres maison (`parametres/` : écran,
+  son, réseau, Bluetooth, fond d'écran, programmes Windows, mises à jour) ; explorateur de fichiers façon Windows (barre de commandes, Accueil en
   tuiles, liste détaillée ailleurs, dossiers en couleur par type, réseau et disques séparés) ; fond d'écran AETHERos (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
   écran de chargement de session avec le logo à l'atome.
 - **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de

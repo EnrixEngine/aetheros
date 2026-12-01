@@ -21,6 +21,7 @@ arrière possible.
 | Fond d'écran | `/usr/share/wallpapers/AETHERos`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
 | Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications, paramètres) ; heure et date en haut à droite, zone de notification repliée derrière sa flèche |
+| Paramètres | `/usr/bin/aetheros-parametres`, `/usr/share/aetheros/parametres/` | fenêtre unique pour les réglages courants ; « Réglages avancés » ouvre le module KDE correspondant |
 | Widgets de la barre | `/usr/share/plasma/plasmoids/org.aetheros.separateur`, `org.aetheros.reglages` | filet de séparation et bouton des paramètres |
 | Panneaux | `/usr/share/plasma/desktoptheme/AETHER/` | pastilles de verre sombre, trait cyan sous l'application active |
 | Icônes | `/usr/share/icons/AETHER/` | applications principales au trait ; dossiers en couleur, une teinte par type (hérite de Breeze sombre) |

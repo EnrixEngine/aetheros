@@ -9,6 +9,7 @@ COPY distro/build_files /build
 COPY distro/system_files /system_files
 COPY exedoctor/exedoctor.py /exedoctor.py
 COPY exedoctor/ui /exedoctor-ui
+COPY parametres /parametres
 COPY branding /branding
 
 FROM ${BASE_IMAGE}
