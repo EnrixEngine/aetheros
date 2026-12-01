@@ -22,11 +22,16 @@ Version en cours : **0.1** (début de la feuille de route).
   comme « AETHERos 0.1 », et contient l'outil de compatibilité, l'association des `.exe`,
   la configuration de Firefox et le logo. Détails dans `distro/README.md`.
 - **exedoctor** (outil de compatibilité Windows) : analyse du système et du programme, choix et
-  téléchargement vérifié de Proton, lancement dans un environnement isolé, fenêtre de confirmation.
-  Vérifié en machine virtuelle : programmes en ligne de commande, et ouverture de l'installateur
-  de Notepad++.
+  téléchargement vérifié de Proton, lancement dans un environnement isolé, fenêtre de confirmation,
+  ajout au menu des applications des programmes installés.
+- **Vérifié en machine virtuelle** : programmes en ligne de commande ; ouverture d'un `.exe` depuis
+  l'explorateur de fichiers ; installation complète de Notepad++ puis lancement du programme
+  installé ; les six extensions Firefox installées et actives au premier démarrage du navigateur.
 - **Pas encore testé** : jeux (la machine virtuelle n'a pas de carte graphique), installation des
-  dépendances Windows, installation complète d'un logiciel, extensions Firefox en fonctionnement.
+  dépendances Windows, fichiers `.msi`.
+- **Limites connues** : à l'ouverture d'un `.exe`, l'explorateur de fichiers affiche sa propre
+  confirmation avant celle d'exedoctor (deux fenêtres) ; la fenêtre d'exedoctor est encore une
+  boîte de dialogue en texte brut, pas l'interface définitive.
 - **Pas encore fait** : habillage du système (démarrage, thème, fond d'écran), magasin, module
   sécurité, installateur et ISO, et le reste de `docs/OBJECTIFS.md`.
 

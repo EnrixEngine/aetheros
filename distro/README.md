@@ -14,7 +14,7 @@ arrière possible.
 
 | Élément | Fichier | Effet |
 |---|---|---|
-| Outil de compatibilité Windows | `/usr/bin/exedoctor` | analyse et lance les programmes Windows |
+| Outil de compatibilité Windows | `/usr/bin/exedoctor` | analyse et lance les programmes Windows, ajoute au menu ceux qui sont installés |
 | Double-clic sur un `.exe` | `aetheros-compat.desktop`, `kde-mimeapps.list` | ouvre le programme avec l'outil de compatibilité |
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
 | Identité | icône `aetheros`, `/usr/share/aetheros/branding/` | logo disponible pour le système |
