@@ -29,7 +29,7 @@ install -m644 /ctx/branding/*.svg /usr/share/aetheros/branding/
 # --- Double-clic sur un .exe : ouvrir avec l'outil de compatibilité
 # (l'image de base l'associait à un gestionnaire d'archives)
 if [ -f /usr/share/applications/mimeapps.list ]; then
-    sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
+    sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
 chmod 755 /usr/libexec/aetheros-run-exe

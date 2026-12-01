@@ -9,4 +9,4 @@ Icon=aetheros
 Terminal=false
 NoDisplay=true
 Categories=System;Utility;
-MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-dosexec;application/x-msi;
+MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-dosexec;application/x-msi;application/vnd.ms-msi;
