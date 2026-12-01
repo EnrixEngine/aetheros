@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AETHERos - emplacements de l'explorateur
+Exec=/usr/libexec/aetheros-places
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=1

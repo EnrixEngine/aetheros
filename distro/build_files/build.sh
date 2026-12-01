@@ -32,7 +32,7 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
     sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
-chmod 755 /usr/libexec/aetheros-run-exe
+chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places
 update-desktop-database /usr/share/applications || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
@@ -59,15 +59,6 @@ if [ -f /etc/xdg/kscreenlockerrc ]; then
     sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
 fi
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
-
-# --- Icônes : les petites tailles des dossiers restent au trait (copie depuis Breeze sombre)
-for t in 16 22 24; do
-    install -d "/usr/share/icons/AETHER/places/$t"
-    for f in /usr/share/icons/AETHER/places/scalable/*.svg; do
-        src="/usr/share/icons/breeze-dark/places/$t/$(basename "$f")"
-        if [ -e "$src" ]; then cp -L "$src" "/usr/share/icons/AETHER/places/$t/"; fi
-    done
-done
 
 # --- Session sobre : Steam ne s'ouvre plus tout seul à chaque ouverture de session
 rm -f /etc/skel/.config/autostart/steam.desktop

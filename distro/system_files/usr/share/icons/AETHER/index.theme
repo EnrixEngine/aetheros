@@ -1,6 +1,6 @@
 [Icon Theme]
 Name=AETHER
-Comment=Icônes d'AETHERos : applications principales au trait, dossiers
+Comment=Icônes d'AETHERos : applications principales au trait, dossiers en couleur
 Inherits=breeze-dark
 Directories=apps/scalable,places/scalable,places/16,places/22,places/24
 FollowsColorScheme=true
@@ -19,7 +19,6 @@ MaxSize=512
 Context=Places
 Type=Scalable
 
-# Petites tailles : copies des icônes au trait de Breeze, faites à la construction de l'image
 [places/16]
 Size=16
 Context=Places

@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""Range la colonne de gauche de l'explorateur de fichiers à la manière de Windows.
+
+Ordre : Dossier personnel, Bureau, Téléchargements, Documents, Images, Musique, Vidéos, puis le
+reste. Les sections Réseau, Récent et Recherche sont masquées (réaffichables par clic droit).
+Ne s'exécute qu'une fois par compte ; les emplacements ajoutés par l'utilisateur sont conservés.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+from urllib.parse import quote
+
+HOME = os.path.expanduser("~")
+XBEL = os.path.join(HOME, ".local/share/user-places.xbel")
+MARK = os.path.join(HOME, ".local/state/aetheros/emplacements-v1")
+ORDER = ["user-home", "user-desktop", "folder-downloads", "folder-documents", "folder-pictures",
+         "folder-music", "folder-videos"]
+XDG = {"user-desktop": "DESKTOP", "folder-downloads": "DOWNLOAD", "folder-documents": "DOCUMENTS",
+       "folder-pictures": "PICTURES", "folder-music": "MUSIC", "folder-videos": "VIDEOS"}
+TITLES = {"user-home": "Home", "user-desktop": "Desktop", "folder-downloads": "Downloads",
+          "folder-documents": "Documents", "folder-pictures": "Pictures", "folder-music": "Music",
+          "folder-videos": "Videos"}
+HIDDEN = ["Remote", "RecentlySaved", "SearchFor", "Tags"]
+
+
+def xdg_dir(key):
+    try:
+        out = subprocess.run(["xdg-user-dir", key], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    return out if out and out != HOME else ""
+
+
+def bookmark(href, title, icon, ident):
+    return (f' <bookmark href="{href}">\n  <title>{title}</title>\n  <info>\n'
+            f'   <metadata owner="http://freedesktop.org">\n    <bookmark:icon name="{icon}"/>\n   </metadata>\n'
+            f'   <metadata owner="http://www.kde.org">\n    <ID>{ident}</ID>\n    <isSystemItem>true</isSystemItem>\n'
+            f'   </metadata>\n  </info>\n </bookmark>\n')
+
+
+def fresh():
+    try:        # les dossiers Documents, Images... doivent exister avant d'être listés
+        subprocess.run(["xdg-user-dirs-update"], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    stamp = int(time.time())
+    states = "".join(f"   <GroupState-{g}-IsHidden>{'true' if g in HIDDEN else 'false'}</GroupState-{g}-IsHidden>\n"
+                     for g in ["Places", "Remote", "Devices", "RemovableDevices", "Tags", "RecentlySaved", "SearchFor"])
+    out = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xbel>\n'
+           '<xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks" '
+           'xmlns:kdepriv="http://www.kde.org/kdepriv" xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">\n'
+           ' <info>\n  <metadata owner="http://www.kde.org">\n   <kde_places_version>4</kde_places_version>\n'
+           + states + '   <withRecentlyUsed>true</withRecentlyUsed>\n   <withBaloo>true</withBaloo>\n'
+           '  </metadata>\n </info>\n')
+    n = 0
+    for icon in ORDER:
+        path = HOME if icon == "user-home" else xdg_dir(XDG[icon])
+        if not path:
+            continue
+        out += bookmark("file://" + quote(path), TITLES[icon], icon, f"{stamp}/{n}")
+        n += 1
+    out += bookmark("trash:/", "Trash", "user-trash", f"{stamp}/{n}")
+    out += bookmark("remote:/", "Network", "folder-network", f"{stamp}/{n + 1}")
+    return out + "</xbel>\n"
+
+
+def reorder(text):
+    blocks = re.findall(r" <bookmark href=.*?</bookmark>\n", text, flags=re.S)
+    if not blocks:
+        return None
+    first = text.index(blocks[0])
+    last = text.rindex(blocks[-1]) + len(blocks[-1])
+
+    def rank(block):
+        m = re.search(r'<bookmark:icon name="([^"]+)"', block)
+        icon = m.group(1) if m else ""
+        return ORDER.index(icon) if icon in ORDER and block.startswith(' <bookmark href="file://') else len(ORDER)
+
+    ordered = sorted(blocks, key=rank)            # tri stable : le reste garde son ordre
+    text = text[:first] + "".join(ordered) + text[last:]
+    for g in HIDDEN:
+        tag = f"GroupState-{g}-IsHidden"
+        if f"<{tag}>" in text:
+            text = re.sub(f"<{tag}>.*?</{tag}>", f"<{tag}>true</{tag}>", text)
+        else:
+            text = text.replace("  </metadata>\n </info>\n", f"   <{tag}>true</{tag}>\n  </metadata>\n </info>\n", 1)
+    return text
+
+
+def main():
+    if os.path.exists(MARK) and "--force" not in sys.argv:
+        return 0
+    new = None
+    if os.path.exists(XBEL):
+        with open(XBEL, encoding="utf-8") as f:
+            new = reorder(f.read())
+    if new is None:
+        new = fresh()
+    os.makedirs(os.path.dirname(XBEL), exist_ok=True)
+    tmp = XBEL + ".aetheros"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(new)
+    os.replace(tmp, XBEL)
+    os.makedirs(os.path.dirname(MARK), exist_ok=True)
+    with open(MARK, "w") as f:
+        f.write("fait\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
