@@ -1,19 +1,21 @@
-// Disposition du bureau AETHERos : une barre flottante centrée en bas, l'état du système en haut à droite.
+// Disposition du bureau AETHERos : une barre flottante centrée en bas, l'heure en haut à droite.
 var panel = new Panel
 panel.location = "bottom"
-panel.height = 2 * Math.ceil(gridUnit * 2.7 / 2)
+panel.height = 2 * Math.ceil(gridUnit * 2.9 / 2)
 panel.alignment = "center"
 panel.lengthMode = "fit"
 panel.hiding = "none"
 panel.floating = true
 
+// Menu : le symbole AETHER dans sa pastille
 var menu = panel.addWidget("org.kde.plasma.kickoff")
 menu.currentConfigGroup = ["General"]
-menu.writeConfig("icon", "aetheros-symbol")
+menu.writeConfig("icon", "aetheros-menu")
 menu.reloadConfig()
 
-panel.addWidget("org.kde.plasma.marginsseparator")
+panel.addWidget("org.aetheros.separateur")
 
+// Applications : fichiers, navigateur, magasin, jeux, terminal
 var tasks = panel.addWidget("org.kde.plasma.icontasks")
 tasks.currentConfigGroup = ["General"]
 tasks.writeConfig("launchers", [
@@ -21,21 +23,51 @@ tasks.writeConfig("launchers", [
     "preferred://browser",
     "applications:io.github.kolunmi.Bazaar.desktop",
     "applications:steam.desktop",
-    "applications:org.kde.konsole.desktop",
-    "applications:systemsettings.desktop"
+    "applications:org.kde.konsole.desktop"
 ])
 tasks.reloadConfig()
 
-// Zone de notification et horloge : petite pastille en haut à droite, qui s'efface sous les fenêtres
+panel.addWidget("org.aetheros.separateur")
+panel.addWidget("org.aetheros.reglages")
+
+// Heure et date : texte seul en haut à droite, sans fond, qui s'efface sous les fenêtres.
+// La zone de notification se réduit à sa flèche : son, réseau et le reste s'ouvrent d'un clic.
 var status = new Panel
 status.location = "top"
-status.height = 2 * Math.ceil(gridUnit * 2.0 / 2)
+status.height = 2 * Math.ceil(gridUnit * 3.0 / 2)
 status.alignment = "right"
 status.lengthMode = "fit"
 status.hiding = "dodgewindows"
 status.floating = true
 
-status.addWidget("org.kde.plasma.systemtray")
+var tray = status.addWidget("org.kde.plasma.systemtray")
+// Selon la version de Plasma, les réglages sont portés par le widget ou par son conteneur interne.
+var trayId = tray.readConfig("SystrayContainmentId")
+if (trayId && desktopById(trayId)) {
+    tray = desktopById(trayId)
+}
+tray.currentConfigGroup = ["General"]
+tray.writeConfig("hiddenItems", [
+    "org.kde.plasma.volume",
+    "org.kde.plasma.networkmanagement",
+    "org.kde.plasma.bluetooth",
+    "org.kde.plasma.brightness",
+    "org.kde.plasma.clipboard",
+    "org.kde.plasma.notifications",
+    "org.kde.plasma.devicenotifier",
+    "org.kde.plasma.mediacontroller",
+    "org.kde.plasma.keyboardlayout",
+    "org.kde.plasma.keyboardindicator",
+    "org.kde.plasma.manage-inputmethod",
+    "org.kde.plasma.printmanager",
+    "org.kde.plasma.vault",
+    "org.kde.plasma.cameraindicator",
+    "org.kde.plasma.weather",
+    "org.kde.kscreen",
+    "org.kde.kdeconnect",
+    "steam"
+])
+tray.reloadConfig()
 
 var clock = status.addWidget("org.kde.plasma.digitalclock")
 clock.currentConfigGroup = ["Appearance"]
@@ -43,10 +75,10 @@ clock.writeConfig("showDate", true)
 clock.writeConfig("autoFontAndSize", false)
 clock.writeConfig("fontFamily", "Inter")
 clock.writeConfig("fontWeight", 500)
-clock.writeConfig("fontSize", 10)
-clock.writeConfig("dateDisplayFormat", "BesideTime")
+clock.writeConfig("fontSize", 14)
+clock.writeConfig("dateDisplayFormat", "BelowTime")
 clock.writeConfig("dateFormat", "custom")
-clock.writeConfig("customDateFormat", "ddd d MMM")
+clock.writeConfig("customDateFormat", "dddd d MMMM")
 clock.reloadConfig()
 
 var desktopsArray = desktopsForActivity(currentActivity());

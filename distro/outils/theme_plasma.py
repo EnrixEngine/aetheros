@@ -94,9 +94,12 @@ PANEL = "#12141a"
 CYAN = "#3ee0e0"
 AMBER = "#f5c56b"
 
-# --- Barre : pastille de verre sombre, filet de lumière d'un pixel
+# --- Barre du bas : pastille de verre sombre, filet de lumière d'un pixel.
+# --- Panneau du haut (heure) : aucun fond, le texte repose directement sur le fond d'écran.
 body, w, h = frame("", 0, 0, 16, 32, (PANEL, 0.80), (INK, 0.11))
-write("widgets/panel-background.svg", svg(body + "\n" + hints("", 5, 5, 8, 8, -50), w, h))
+clear, _, h2 = frame("north", 0, h + 20, 16, 32, (INK, 0.0), (INK, 0.0))
+write("widgets/panel-background.svg",
+      svg("\n".join([body, hints("", 5, 5, 10, 10, -50), clear, hints("north", 4, 4, 6, 6, -30)]), w, h + 20 + h2))
 
 # --- Fenêtres surgissantes (menu, zone de notification, infobulles)
 body, w, h = frame("", 0, 0, 14, 32, ("#111318", 0.94), (INK, 0.10))
@@ -104,21 +107,22 @@ write("dialogs/background.svg", svg(body + "\n" + hints("", 8, 8, 8, 8, -50), w,
 body, w, h = frame("", 0, 0, 8, 24, ("#16181e", 0.96), (INK, 0.10))
 write("widgets/tooltip.svg", svg(body + "\n" + hints("", 6, 6, 8, 8, -50), w, h))
 
-# --- Tâches : fond discret au survol, petit trait sous l'application ouverte ou active
+# --- Tâches : icône fine, fond discret au survol, court trait sous l'application ouverte ou active.
+# Le trait occupe la seule partie étirable du bas du cadre : les coins larges le gardent court.
 states = [
-    ("normal", (INK, 0.0), (INK, 0.38)),
+    ("normal", (INK, 0.0), (INK, 0.34)),
     ("hover", (INK, 0.07), (INK, 0.55)),
-    ("focus", (INK, 0.055), (CYAN, 1.0)),
-    ("attention", (AMBER, 0.14), (AMBER, 1.0)),
+    ("focus", (INK, 0.0), (CYAN, 1.0)),
+    ("attention", (AMBER, 0.12), (AMBER, 1.0)),
     ("minimized", (INK, 0.0), (INK, 0.18)),
 ]
 parts, y = [], 0
 for name, fill, line in states:
-    body, w, h = frame(name, 0, y, 8, 12, fill, (INK, 0.0), radius=8, cw=14, underline=line)
+    body, w, h = frame(name, 0, y, 8, 8, fill, (INK, 0.0), radius=8, cw=18, underline=line)
     parts.append(body)
-    parts.append(hints(name, 3, 5, 5, 5, -50 + 12 * len(parts)))
+    parts.append(hints(name, 10, 10, 2, 2, -50 + 12 * len(parts)))
     y += h + 20
-write("widgets/tasks.svg", svg("\n".join(parts), 40, y))
+write("widgets/tasks.svg", svg("\n".join(parts), 44, y))
 
 write("metadata.json", json.dumps({
     "KPlugin": {"Authors": [{"Name": "AETHER"}], "Description": "Panneaux de verre sombre d'AETHERos",

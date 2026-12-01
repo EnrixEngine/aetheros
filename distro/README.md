@@ -20,7 +20,8 @@ arrière possible.
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
 | Fond d'écran | `/usr/share/wallpapers/AETHERos`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
-| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications) ; zone de notification et horloge en haut à droite |
+| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications, paramètres) ; heure et date en haut à droite, zone de notification repliée derrière sa flèche |
+| Widgets de la barre | `/usr/share/plasma/plasmoids/org.aetheros.separateur`, `org.aetheros.reglages` | filet de séparation et bouton des paramètres |
 | Panneaux | `/usr/share/plasma/desktoptheme/AETHER/` | pastilles de verre sombre, trait cyan sous l'application active |
 | Icônes | `/usr/share/icons/AETHER/` | applications principales au trait ; dossiers en couleur, une teinte par type (hérite de Breeze sombre) |
 | Explorateur de fichiers | `/etc/xdg/dolphinrc`, `/etc/skel/.local/share/kxmlgui5/dolphin/dolphinui.rc` | barre de commandes façon Windows, barre d'état, liste détaillée par défaut |

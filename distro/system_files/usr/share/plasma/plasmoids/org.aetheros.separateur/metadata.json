@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "AETHER"}],
+        "Category": "Miscellaneous",
+        "Description": "Filet vertical entre deux groupes d'icônes de la barre",
+        "Id": "org.aetheros.separateur",
+        "License": "GPL-3.0",
+        "Name": "Séparateur AETHER",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
