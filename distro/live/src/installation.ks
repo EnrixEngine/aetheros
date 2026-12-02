@@ -29,5 +29,15 @@ run0 --user=liveuser yad --center --text-info --width=700 --height=420 --title="
     --text="L'installation a rencontré une erreur. Voici le journal :" --button="Fermer":0 < /tmp/anaconda.log
 %end
 
+# Secure Boot : le noyau d'AetherOS est signé par la clé de sa base (Universal Blue). Quand Secure Boot
+# est actif, on demande à la carte mère d'accepter cette clé ; elle le confirmera au redémarrage
+# par un écran bleu « MOK » où l'on saisit une seule fois le mot de passe ci-dessous.
+%post --nochroot --log=/tmp/aetheros_installation/secureboot.log
+key=/etc/pki/akmods/certs/akmods-ublue.der
+if [ -d /sys/firmware/efi ] && [ -f "$key" ] && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
+    printf '%s\n%s\n' aetheros aetheros | mokutil --import "$key" || :
+fi
+%end
+
 # Le système installé : l'image AetherOS publiée, téléchargée pendant l'installation
 ostreecontainer --url=@PAYLOAD_IMAGE@ --transport=registry --no-signature-verification
