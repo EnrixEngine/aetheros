@@ -32,23 +32,25 @@ run0 --user=liveuser yad --center --text-info --width=700 --height=420 --title="
 # Langue et clavier : ceux de la session d'installation sont reportés sur le système installé
 # (sans cela il démarre en anglais avec un clavier américain).
 %post --nochroot --log=/tmp/aetheros_installation/langue.log
-racine="${ANA_INSTALL_PATH:-/mnt/sysroot}"
 langue="${LANG:-}"
 case "$langue" in
     [a-z][a-z]_[A-Z][A-Z]*) ;;
     *) langue="$(sed -n 's/^LANG=//p' /etc/locale.conf | tr -d '"')" ;;
 esac
-[ -n "$langue" ] || langue="fr_FR.UTF-8"
+case "$langue" in [a-z][a-z]_[A-Z][A-Z]*) ;; *) langue="fr_FR.UTF-8" ;; esac
 case "$langue" in *.*) ;; *) langue="$langue.UTF-8" ;; esac
-grep -qs '^LANG=' "$racine/etc/locale.conf" || echo "LANG=$langue" > "$racine/etc/locale.conf"
 
 disposition="$(localectl status | sed -n 's/^ *X11 Layout: *//p')"
 variante="$(localectl status | sed -n 's/^ *X11 Variant: *//p')"
 console="$(localectl status | sed -n 's/^ *VC Keymap: *//p')"
 case "$disposition" in ""|"(unset)"|"n/a") disposition="fr" ;; esac
 case "$console" in ""|"(unset)"|"n/a") console="$disposition" ;; esac
-grep -qs '^KEYMAP=' "$racine/etc/vconsole.conf" || echo "KEYMAP=$console" > "$racine/etc/vconsole.conf"
-if [ ! -s "$racine/etc/X11/xorg.conf.d/00-keyboard.conf" ]; then
+
+# Le système déposé : sa racine telle qu'Anaconda la monte, et son dossier dans le dépôt du disque
+for racine in /mnt/sysroot /mnt/sysimage /mnt/sysimage/ostree/deploy/*/deploy/*.[0-9]*; do
+    [ -d "$racine/etc" ] && [ -e "$racine/usr/lib/os-release" ] || continue
+    echo "LANG=$langue" > "$racine/etc/locale.conf"
+    echo "KEYMAP=$console" > "$racine/etc/vconsole.conf"
     mkdir -p "$racine/etc/X11/xorg.conf.d"
     {
         echo 'Section "InputClass"'
@@ -58,8 +60,8 @@ if [ ! -s "$racine/etc/X11/xorg.conf.d/00-keyboard.conf" ]; then
         [ -z "$variante" ] || [ "$variante" = "(unset)" ] || echo "        Option \"XkbVariant\" \"$variante\""
         echo 'EndSection'
     } > "$racine/etc/X11/xorg.conf.d/00-keyboard.conf"
-fi
-echo "langue=$langue disposition=$disposition console=$console racine=$racine"
+    echo "écrit dans $racine : langue=$langue disposition=$disposition console=$console"
+done
 %end
 
 # Secure Boot : le noyau d'AetherOS est signé par la clé de sa base (Universal Blue). Quand Secure Boot

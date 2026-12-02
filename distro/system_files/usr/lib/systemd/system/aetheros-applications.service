@@ -5,7 +5,8 @@ After=network-online.target bazzite-flatpak-manager.service
 ConditionPathExists=!/var/lib/aetheros/applications-installees
 
 [Service]
-Type=oneshot
+# « simple » : le démarrage n'attend pas la fin des téléchargements pour afficher l'écran de connexion
+Type=simple
 ExecStart=/usr/libexec/aetheros-applications
 Restart=on-failure
 RestartSec=120
