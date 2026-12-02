@@ -100,9 +100,9 @@ class Guard:
                              lambda *a: self.notes.pop(a[5].unpack()[0], None))
 
     # ---- notifications
-    def notify(self, title, body, actions=(), icon="security-medium", urgent=False, key=None):
+    def notify(self, title, body, actions=(), icon="aetheros-bouclier", urgent=False, key=None):
         hints = {"desktop-entry": GLib.Variant("s", "aetheros-parametres"),
-                 "urgency": GLib.Variant("y", 2 if urgent else 1)}
+                 "urgency": GLib.Variant("y", 1)}
         if actions:
             hints["resident"] = GLib.Variant("b", True)
         args = GLib.Variant("(susssasa{sv}i)", ("Sécurité", 0, icon, title, body, list(actions), hints,
@@ -158,7 +158,7 @@ class Guard:
                             "Est-ce un réseau de confiance, comme celui de la maison ? "
                             "Sur un réseau public, cet appareil reste invisible des autres.",
                             ["confiance", "Réseau de confiance", "public", "Réseau public"],
-                            icon="network-wired", key=("reseau", uuid, name))
+                            icon="aetheros-reseau", key=("reseau", uuid, name))
         self.trusted, self.mine = trusted, mine
         return True
 
@@ -233,7 +233,7 @@ class Guard:
                     f"L'appareil {src} a essayé {count} fois de se connecter à ce PC{where}. "
                     "Si vous ne le reconnaissez pas, vous pouvez le bloquer.",
                     ["bloquer", "Bloquer cet appareil", "ignorer", "Ignorer"],
-                    icon="security-low", urgent=True, key=("alerte", src))
+                    icon="aetheros-alerte", urgent=True, key=("alerte", src))
 
     def answer_alert(self, src, choice):
         if choice == "ignorer":
@@ -253,7 +253,7 @@ class Guard:
             else:
                 self.alerted[src] = time.time() - QUIET + 300      # on en reparlera dans cinq minutes, pas avant
                 self.notify("Le blocage n'a pas pu être appliqué", "L'appareil " + src + " n'est pas bloqué.",
-                            icon="dialog-warning")
+                            icon="aetheros-alerte")
         spawn(["pkexec", PROTEGER, "bloquer", src], done)
 
 
