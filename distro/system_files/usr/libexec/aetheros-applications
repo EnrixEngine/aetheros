@@ -1,0 +1,24 @@
+#!/usr/bin/bash
+# Installe les applications de base (navigateur, visionneuses, outils de jeu) au premier démarrage.
+# L'installation d'AetherOS dépose le système seul : ces applications viennent de Flathub, une fois
+# la connexion disponible. Le service se relance tant que tout n'est pas installé.
+set -u
+LISTE=/usr/share/ublue-os/bazzite/flatpak/install
+TEMOIN=/var/lib/aetheros/applications-installees
+
+[ -f "$TEMOIN" ] && exit 0
+[ -s "$LISTE" ] || exit 0
+mkdir -p "$(dirname "$TEMOIN")"
+
+flatpak remote-add --if-not-exists --system flathub /etc/flatpak/remotes.d/flathub.flatpakrepo || :
+flatpak remote-modify --system --enable flathub || :
+
+manque=0
+while read -r app; do
+    [ -n "$app" ] || continue
+    flatpak info --system "${app%%//*}" >/dev/null 2>&1 && continue
+    flatpak install --system --noninteractive --assumeyes flathub "$app" || manque=1
+done < "$LISTE"
+
+[ "$manque" -eq 0 ] || exit 1
+touch "$TEMOIN"

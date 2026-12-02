@@ -29,6 +29,39 @@ run0 --user=liveuser yad --center --text-info --width=700 --height=420 --title="
     --text="L'installation a rencontré une erreur. Voici le journal :" --button="Fermer":0 < /tmp/anaconda.log
 %end
 
+# Langue et clavier : ceux de la session d'installation sont reportés sur le système installé
+# (sans cela il démarre en anglais avec un clavier américain).
+%post --nochroot --log=/tmp/aetheros_installation/langue.log
+racine="${ANA_INSTALL_PATH:-/mnt/sysroot}"
+langue="${LANG:-}"
+case "$langue" in
+    [a-z][a-z]_[A-Z][A-Z]*) ;;
+    *) langue="$(sed -n 's/^LANG=//p' /etc/locale.conf | tr -d '"')" ;;
+esac
+[ -n "$langue" ] || langue="fr_FR.UTF-8"
+case "$langue" in *.*) ;; *) langue="$langue.UTF-8" ;; esac
+grep -qs '^LANG=' "$racine/etc/locale.conf" || echo "LANG=$langue" > "$racine/etc/locale.conf"
+
+disposition="$(localectl status | sed -n 's/^ *X11 Layout: *//p')"
+variante="$(localectl status | sed -n 's/^ *X11 Variant: *//p')"
+console="$(localectl status | sed -n 's/^ *VC Keymap: *//p')"
+case "$disposition" in ""|"(unset)"|"n/a") disposition="fr" ;; esac
+case "$console" in ""|"(unset)"|"n/a") console="$disposition" ;; esac
+grep -qs '^KEYMAP=' "$racine/etc/vconsole.conf" || echo "KEYMAP=$console" > "$racine/etc/vconsole.conf"
+if [ ! -s "$racine/etc/X11/xorg.conf.d/00-keyboard.conf" ]; then
+    mkdir -p "$racine/etc/X11/xorg.conf.d"
+    {
+        echo 'Section "InputClass"'
+        echo '        Identifier "system-keyboard"'
+        echo '        MatchIsKeyboard "on"'
+        echo "        Option \"XkbLayout\" \"$disposition\""
+        [ -z "$variante" ] || [ "$variante" = "(unset)" ] || echo "        Option \"XkbVariant\" \"$variante\""
+        echo 'EndSection'
+    } > "$racine/etc/X11/xorg.conf.d/00-keyboard.conf"
+fi
+echo "langue=$langue disposition=$disposition console=$console racine=$racine"
+%end
+
 # Secure Boot : le noyau d'AetherOS est signé par la clé de sa base (Universal Blue). Quand Secure Boot
 # est actif, on demande à la carte mère d'accepter cette clé ; elle le confirmera au redémarrage
 # par un écran bleu « MOK » où l'on saisit une seule fois le mot de passe ci-dessous.
