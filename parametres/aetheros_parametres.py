@@ -433,9 +433,7 @@ def load_parefeu():
         wifi = parts[1] == "802-11-wireless"
         networks.append({"uuid": parts[0], "name": parts[3] if wifi else "Réseau filaire", "wifi": wifi,
                          "trusted": zone == ZONE_MAISON})
-    code, out, _ = sh(["firewall-cmd", "--permanent", "--zone=drop", "--list-sources"])
-    if code != 0:
-        code, out, _ = sh(["firewall-cmd", "--zone=drop", "--list-sources"])
+    _, out, _ = sh(["firewall-cmd", "--zone=drop", "--list-sources"])
     return networks, sorted(out.split())
 
 

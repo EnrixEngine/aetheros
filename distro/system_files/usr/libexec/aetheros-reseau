@@ -251,7 +251,7 @@ class Guard:
                 self.notify(src + " est bloqué",
                             "Plus rien n'est accepté de cet appareil. Paramètres > Sécurité permet de lever le blocage.")
             else:
-                self.alerted.pop(src, None)
+                self.alerted[src] = time.time() - QUIET + 300      # on en reparlera dans cinq minutes, pas avant
                 self.notify("Le blocage n'a pas pu être appliqué", "L'appareil " + src + " n'est pas bloqué.",
                             icon="dialog-warning")
         spawn(["pkexec", PROTEGER, "bloquer", src], done)
