@@ -418,8 +418,30 @@ def core():
     return _core
 
 
+ZONE_MAISON = "AetherMaison"
+
+
+def load_parefeu():
+    """Réseaux connectés (de confiance ou publics) et adresses bloquées."""
+    networks = []
+    _, out, _ = sh(["nmcli", "-t", "-e", "no", "-f", "UUID,TYPE,DEVICE,NAME", "connection", "show", "--active"])
+    for line in out.splitlines():
+        parts = line.split(":", 3)
+        if len(parts) < 4 or parts[1] not in ("802-11-wireless", "802-3-ethernet"):
+            continue
+        zone = sh(["nmcli", "-g", "connection.zone", "connection", "show", "uuid", parts[0]])[1]
+        wifi = parts[1] == "802-11-wireless"
+        networks.append({"uuid": parts[0], "name": parts[3] if wifi else "Réseau filaire", "wifi": wifi,
+                         "trusted": zone == ZONE_MAISON})
+    code, out, _ = sh(["firewall-cmd", "--permanent", "--zone=drop", "--list-sources"])
+    if code != 0:
+        code, out, _ = sh(["firewall-cmd", "--zone=drop", "--list-sources"])
+    return networks, sorted(out.split())
+
+
 def load_securite():
     c = core()
+    networks, banned = load_parefeu()
     db = c.antivirus_db()
     history = []
     for h in reversed(c.sec_load(c.SEC_STATE, {}).get("history", [])):
@@ -432,6 +454,7 @@ def load_securite():
             "definitions": time.strftime("%d/%m/%Y", time.localtime(db)) if db else "",
             "firewall": sh(["systemctl", "is-active", "firewalld"])[1] == "active",
             "selinux": sh(["getenforce"])[1] == "Enforcing",
+            "networks": networks, "banned": banned,
             "history": history[:20]}
 
 
@@ -770,6 +793,20 @@ class Backend(QObject):
         conf["reputation"] = bool(on)
         c.sec_save(c.SEC_CONF, conf)
         self.refresh("securite")
+
+    @Slot(str, bool)
+    def setNetworkTrust(self, uuid, trusted):
+        """Réseau de confiance (mot de passe demandé) ou public (immédiat)."""
+        if trusted:
+            cmd = ["pkexec", "/usr/libexec/aetheros-parefeu-ouvrir", "confiance", uuid]
+        else:
+            cmd = ["pkexec", "/usr/libexec/aetheros-parefeu-proteger", "public", uuid]
+        self._act("securite", cmd, fail="Le réglage du réseau n'a pas été modifié.", timeout=120)
+
+    @Slot(str)
+    def unban(self, address):
+        self._act("securite", ["pkexec", "/usr/libexec/aetheros-parefeu-ouvrir", "debloquer", address],
+                  ok=f"{address} n'est plus bloqué.", fail="Le blocage n'a pas été levé.", timeout=120)
 
     @Slot()
     def scanFile(self):

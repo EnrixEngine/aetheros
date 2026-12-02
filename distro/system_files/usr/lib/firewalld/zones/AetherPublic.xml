@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Réseau non reconnu (zone par défaut d'AetherOS) : l'appareil ne répond à rien, ni au ping ni aux
+     sondages de ports. Les connexions qu'il ouvre lui-même (navigation, jeux, mises à jour) passent. -->
+<zone target="DROP">
+  <short>AetherOS : réseau public</short>
+  <description>Réseau non reconnu : cet appareil y est invisible et n'accepte aucune connexion entrante.</description>
+  <service name="dhcpv6-client"/>
+</zone>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Réseau marqué « de confiance » par l'utilisateur (Paramètres > Sécurité). Mêmes ouvertures que la
+     zone d'origine de la base, pour que le jeu en réseau local et le partage fonctionnent, plus la
+     découverte des appareils (mdns). Les connexions refusées y sont journalisées : aetheros-reseau
+     s'en sert pour signaler un appareil qui insiste. -->
+<zone>
+  <short>AetherOS : réseau de confiance</short>
+  <description>Réseau de la maison : cet appareil y est visible et joignable par les autres appareils.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+  <service name="samba-client"/>
+  <port protocol="udp" port="1025-65535"/>
+  <port protocol="tcp" port="1025-65535"/>
+  <forward/>
+</zone>

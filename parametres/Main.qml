@@ -970,6 +970,8 @@ ApplicationWindow {
             spacing: 18
             readonly property var s: win.d.securite
             readonly property var history: s.history || []
+            readonly property var networks: s.networks || []
+            readonly property var banned: s.banned || []
             function tint(state) { return state === "bad" ? win.red : state === "ok" ? win.good : win.inkSoft }
             function mark(state) {
                 return state === "bad" ? "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 6.300v4.600M10 13.500v.4"
@@ -1003,6 +1005,42 @@ ApplicationWindow {
                     sub: "Un programme modifié après sa signature est signalé avant le lancement"
                     Label { text: "Vérifiée"; color: win.inkSoft; font.pixelSize: 13 }
                 }
+            }
+            Caption { text: "Réseau"; Layout.leftMargin: 4 }
+            Card {
+                Repeater {
+                    model: networks
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.name
+                        sub: modelData.trusted ? "Réseau de confiance : cet appareil y est visible et joignable"
+                                               : "Réseau public : cet appareil y est invisible"
+                        glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
+                        glyphTint: modelData.trusted ? win.inkSoft : win.accentInk
+                        last: index === networks.length - 1
+                        Label { text: "Réseau de confiance"; color: win.inkSoft; font.pixelSize: 13 }
+                        Toggle { on: modelData.trusted === true; onToggled: value => backend.setNetworkTrust(modelData.uuid, value) }
+                    }
+                }
+                Empty { visible: networks.length === 0; text: win.loading ? "Lecture…" : "Aucun réseau connecté." }
+            }
+            Caption { text: "Appareils bloqués"; Layout.leftMargin: 4 }
+            Card {
+                Repeater {
+                    model: banned
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData
+                        sub: "Plus rien n'est accepté de cette adresse"
+                        glyph: mark("bad")
+                        glyphTint: win.red
+                        last: index === banned.length - 1
+                        Pill { text: "Débloquer"; onClicked: backend.unban(modelData) }
+                    }
+                }
+                Empty { visible: banned.length === 0; text: win.loading ? "Lecture…" : "Aucun appareil bloqué." }
             }
             Caption { text: "Système"; Layout.leftMargin: 4 }
             Card {

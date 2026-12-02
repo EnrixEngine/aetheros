@@ -41,6 +41,19 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
         /usr/share/applications/mimeapps.list
 fi
 chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/bin/aetheros-parametres
+# --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
+# La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
+# marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont
+# journalisés pour qu'aetheros-reseau puisse signaler un appareil qui insiste.
+install -m755 /usr/libexec/aetheros-parefeu-ouvrir /usr/libexec/aetheros-parefeu-proteger
+chmod 755 /usr/libexec/aetheros-parefeu-ouvrir /usr/libexec/aetheros-reseau
+for conf in /etc/firewalld/firewalld.conf /usr/etc/firewalld/firewalld.conf; do
+    [ -e "$conf" ] || continue
+    sed -i --follow-symlinks -e 's/^DefaultZone=.*/DefaultZone=AetherPublic/' -e 's/^LogDenied=.*/LogDenied=unicast/' "$conf"
+    grep -q '^DefaultZone=AetherPublic$' "$conf"
+    grep -q '^LogDenied=unicast$' "$conf"
+done
+[ -e /etc/firewalld/firewalld.conf ] || [ -e /usr/etc/firewalld/firewalld.conf ]
 # Navigateur et applications de base : installés au premier démarrage (voir aetheros-applications)
 systemctl enable aetheros-applications.service
 

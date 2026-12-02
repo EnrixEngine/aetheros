@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Protection réseau
+Comment=Demande si un nouveau réseau est de confiance et signale un appareil qui tente de se connecter
+Exec=/usr/libexec/aetheros-reseau
+NoDisplay=true
+X-KDE-autostart-phase=2

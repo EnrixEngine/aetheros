@@ -1,0 +1,97 @@
+#!/usr/bin/python3
+"""Réglages du pare-feu d'AetherOS qui demandent les droits administrateur.
+
+Ce fichier est installé sous deux noms, chacun avec sa propre règle d'autorisation :
+
+    aetheros-parefeu-proteger   ce qui resserre la protection, accordé sans mot de passe
+        bloquer <adresse>           ne plus rien accepter de cette adresse
+        public <identifiant>        le réseau redevient un réseau public (appareil invisible)
+
+    aetheros-parefeu-ouvrir     ce qui relâche la protection, mot de passe demandé
+        confiance <identifiant>     le réseau devient un réseau de confiance
+        debloquer <adresse>         lever le blocage d'une adresse
+
+<identifiant> est l'UUID de la connexion dans NetworkManager.
+"""
+import ipaddress
+import os
+import re
+import subprocess
+import sys
+
+MAISON = "AetherMaison"
+PUBLIC = "AetherPublic"
+BANNIS = "drop"
+DURCIR = ("bloquer", "public")
+OUVRIR = ("confiance", "debloquer")
+UUID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+
+
+def run(cmd):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, LC_ALL="C.UTF-8"))
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+def adresse(text):
+    """Une adresse isolée, jamais une plage : on ne bloque pas un réseau entier par mégarde."""
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return ""
+    if ip.is_loopback or ip.is_unspecified or ip.is_multicast:
+        return ""
+    return str(ip)
+
+
+def bloquer(ip, on):
+    verb = "--add-source=" if on else "--remove-source="
+    code, _, err = run(["firewall-cmd", "--permanent", "--zone=" + BANNIS, verb + ip])
+    if code != 0 and "ALREADY_ENABLED" not in err and "NOT_ENABLED" not in err:
+        print(err, file=sys.stderr)
+        return 1
+    run(["firewall-cmd", "--zone=" + BANNIS, verb + ip])          # effet immédiat
+    return 0
+
+
+def reseau(uuid, confiance):
+    code, _, err = run(["nmcli", "connection", "modify", "uuid", uuid, "connection.zone", MAISON if confiance else ""])
+    if code != 0:
+        print(err, file=sys.stderr)
+        return 1
+    # la connexion en cours change de zone tout de suite, sans coupure
+    _, out, _ = run(["nmcli", "-t", "-f", "UUID,DEVICE", "connection", "show", "--active"])
+    for line in out.splitlines():
+        ident, _, device = line.partition(":")
+        if ident == uuid and device:
+            run(["firewall-cmd", "--zone=" + (MAISON if confiance else PUBLIC), "--change-interface=" + device])
+    return 0
+
+
+def main():
+    name = os.path.basename(sys.argv[0])
+    allowed = DURCIR if name.endswith("proteger") else OUVRIR
+    if len(sys.argv) != 3 or sys.argv[1] not in allowed:
+        print(__doc__, file=sys.stderr)
+        return 2
+    cmd, arg = sys.argv[1], sys.argv[2]
+    if os.geteuid() != 0:
+        print("droits administrateur requis", file=sys.stderr)
+        return 1
+    if cmd in ("bloquer", "debloquer"):
+        ip = adresse(arg)
+        if not ip:
+            print("adresse refusée :", arg, file=sys.stderr)
+            return 2
+        return bloquer(ip, cmd == "bloquer")
+    if not UUID.match(arg):
+        print("identifiant de réseau refusé :", arg, file=sys.stderr)
+        return 2
+    return reseau(arg, cmd == "confiance")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

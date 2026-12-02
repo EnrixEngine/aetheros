@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<policyconfig>
+  <vendor>AETHER</vendor>
+  <!-- Resserrer la protection : accordé à la personne devant l'écran, sans mot de passe -->
+  <action id="org.aetheros.parefeu.proteger">
+    <description>Bloquer un appareil ou rendre un réseau public</description>
+    <message>Renforcer la protection réseau de cet appareil</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aetheros-parefeu-proteger</annotate>
+  </action>
+  <!-- Relâcher la protection : toujours confirmé par le mot de passe, pour qu'aucun programme
+       ne puisse le faire à l'insu de l'utilisateur -->
+  <action id="org.aetheros.parefeu.ouvrir">
+    <description>Faire confiance à un réseau ou débloquer un appareil</description>
+    <message>Confirmez pour rendre cet appareil joignable sur ce réseau ou lever un blocage</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/aetheros-parefeu-ouvrir</annotate>
+  </action>
+</policyconfig>
