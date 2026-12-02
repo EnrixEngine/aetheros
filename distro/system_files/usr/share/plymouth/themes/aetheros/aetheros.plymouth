@@ -1,0 +1,59 @@
+[Plymouth Theme]
+Name=AetherOS
+Description=Le logo AetherOS à l'atome, animé au centre de l'écran, le nom du système en dessous.
+ModuleName=two-step
+
+# Les images throbber-NNNN.png (l'animation) sont fabriquées à la construction de l'image
+# par build_files/ecran_demarrage.py.
+[two-step]
+ImageDir=/usr/share/plymouth/themes/aetheros
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.84
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.12
+HorizontalAlignment=.5
+VerticalAlignment=.5
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor=0x000000
+BackgroundEndColor=0x000000
+ProgressBarBackgroundColor=0x2a2d34
+ProgressBarForegroundColor=0x3ee0e0
+MessageBelowAnimation=true
+
+[boot-up]
+UseEndAnimation=false
+
+[shutdown]
+UseEndAnimation=false
+
+[reboot]
+UseEndAnimation=false
+
+[updates]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Installation des mises à jour…
+SubTitle=N'éteignez pas l'ordinateur
+
+[system-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Mise à niveau du système…
+SubTitle=N'éteignez pas l'ordinateur
+
+[firmware-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Mise à jour du micrologiciel…
+SubTitle=N'éteignez pas l'ordinateur
+
+[system-reset]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Réinitialisation du système…
+SubTitle=N'éteignez pas l'ordinateur

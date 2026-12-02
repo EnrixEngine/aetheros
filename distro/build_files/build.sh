@@ -126,13 +126,22 @@ if [ -f /usr/libexec/bazzite-hardware-setup ]; then
     sed -i 's|--text="Preparing System - Please wait, this may take a while"|--text="Préparation du système, merci de patienter"|' \
         /usr/libexec/bazzite-hardware-setup
 fi
+# Thème de chargement AetherOS : le logo à l'atome animé au centre, le nom en dessous. Les images de
+# saisie (mot de passe d'un disque chiffré) sont reprises du thème d'origine.
+theme=/usr/share/plymouth/themes/aetheros
+python3 /ctx/build/ecran_demarrage.py "${theme}"
+cp /usr/share/plymouth/themes/spinner/{bullet,capslock,entry,keyboard,keymap-render,lock}.png "${theme}/"
+[ -f "${theme}/throbber-0180.png" ]
+plymouth-set-default-theme aetheros
+[ "$(plymouth-set-default-theme)" = "aetheros" ]
 noyau="$(basename "$(dirname "$(ls /usr/lib/modules/*/vmlinuz | head -n 1)")")"
 [ -n "${noyau}" ] && [ -f "/usr/lib/modules/${noyau}/initramfs.img" ]
 DRACUT_NO_XATTR=1 dracut --force --reproducible --no-hostonly --kver "${noyau}" "/usr/lib/modules/${noyau}/initramfs.img"
 chmod 0600 "/usr/lib/modules/${noyau}/initramfs.img"
 # (liste écrite dans un fichier : avec pipefail, un grep -q qui s'arrête tôt ferait échouer la commande)
 lsinitrd "/usr/lib/modules/${noyau}/initramfs.img" > /tmp/contenu-demarrage.txt
-grep -q 'themes/spinner/watermark.png' /tmp/contenu-demarrage.txt
+grep -q 'themes/aetheros/throbber-0001.png' /tmp/contenu-demarrage.txt
+grep -q 'themes/aetheros/aetheros.plymouth' /tmp/contenu-demarrage.txt
 grep -q 'ostree-prepare-root' /tmp/contenu-demarrage.txt
 rm -f /tmp/contenu-demarrage.txt
 echo "${VERSION}" > /usr/share/aetheros/version
