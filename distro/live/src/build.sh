@@ -39,7 +39,18 @@ dnf install -qy --enable-repo=fedora-cisco-openh264 --allowerasing firefox anaco
 dnf install -qy --setopt=install_weak_deps=0 yad
 mkdir -p /var/lib/rpm-state
 
+# systemd 262 renvoie le code 73 quand il saute des lignes qui dépendent de l'identifiant de la
+# machine (pas encore créé sur un système tout juste déposé). Les dossiers demandés sont bien créés,
+# mais Anaconda n'accepte que 0 et 65 et arrête l'installation : on lui fait accepter 73 aussi.
+tmpfiles_py=$(find /usr/lib64/python3*/site-packages/pyanaconda/modules/payloads/payload/rpm_ostree -name installation.py)
+grep -q 'successful_return_codes=(0, 65)' "$tmpfiles_py"
+sed -i 's/successful_return_codes=(0, 65)/successful_return_codes=(0, 65, 73)/' "$tmpfiles_py"
+python3 -m py_compile "$tmpfiles_py"
+
 install -Dm644 "$SRC/aetheros.conf" /etc/anaconda/profile.d/aetheros.conf
+# L'installateur reprend le nom du système du support : il doit dire « AetherOS »
+# (l'identifiant technique de la base, ID=bazzite, ne change pas).
+sed -i -e 's/^NAME=.*/NAME="AetherOS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="AetherOS 0.1"/' /usr/lib/os-release
 echo "AetherOS 0.1" > /etc/system-release
 sed "s|@PAYLOAD_IMAGE@|${PAYLOAD_IMAGE}|g" "$SRC/installation.ks" >> /usr/share/anaconda/interactive-defaults.ks
 

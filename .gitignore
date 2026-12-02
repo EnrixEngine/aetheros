@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 # Notes locales (chemins et machine de développement)
 docs/ENVIRONNEMENT.md
+/iso/
