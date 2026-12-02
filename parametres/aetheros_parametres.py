@@ -420,10 +420,12 @@ def load_securite():
     db = c.antivirus_db()
     history = []
     for h in reversed(c.sec_load(c.SEC_STATE, {}).get("history", [])):
-        row = c.security_row({"sig": h.get("sig", {"state": "unknown"}), "av": h.get("av", {"state": "unavailable"})})
+        row = c.security_row({"sig": h.get("sig", {"state": "unknown"}), "av": h.get("av", {"state": "unavailable"}),
+                              "rep": h.get("rep", {})})
         history.append({"name": h.get("name", ""), "title": row["title"], "state": row["state"],
                         "date": time.strftime("%d/%m/%Y à %H:%M", time.localtime(h.get("date", 0)))})
     return {"installed": bool(shutil.which("clamscan")), "enabled": c.antivirus_enabled(),
+            "reputation": c.reputation_enabled(),
             "definitions": time.strftime("%d/%m/%Y", time.localtime(db)) if db else "",
             "firewall": sh(["systemctl", "is-active", "firewalld"])[1] == "active",
             "selinux": sh(["getenforce"])[1] == "Enforcing",
@@ -755,6 +757,14 @@ class Backend(QObject):
         c = core()
         conf = c.sec_load(c.SEC_CONF, {})
         conf["antivirus"] = bool(on)
+        c.sec_save(c.SEC_CONF, conf)
+        self.refresh("securite")
+
+    @Slot(bool)
+    def setReputation(self, on):
+        c = core()
+        conf = c.sec_load(c.SEC_CONF, {})
+        conf["reputation"] = bool(on)
         c.sec_save(c.SEC_CONF, conf)
         self.refresh("securite")
 

@@ -986,6 +986,13 @@ ApplicationWindow {
                     Toggle { visible: s.installed === true; on: s.enabled === true; onToggled: value => backend.setAntivirus(value) }
                 }
                 SettingRow {
+                    title: "Vérification en ligne"
+                    sub: "Seule l'empreinte du fichier est envoyée à une base publique, jamais le fichier"
+                    glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM2.600 10h14.800M10 2.600c2 2.100 3 4.600 3 7.400s-1 5.300-3 7.400c-2-2.100-3-4.600-3-7.400s1-5.300 3-7.400z"
+                    glyphTint: s.reputation ? win.accentInk : win.inkSoft
+                    Toggle { on: s.reputation === true; onToggled: value => backend.setReputation(value) }
+                }
+                SettingRow {
                     title: "Définitions antivirus"
                     sub: "Mises à jour automatiquement en arrière-plan"
                     Label { text: s.definitions ? "du " + s.definitions : "Pas encore téléchargées"; color: s.definitions ? win.inkSoft : win.amber; font.pixelSize: 13 }

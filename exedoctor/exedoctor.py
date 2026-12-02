@@ -992,6 +992,10 @@ SEC_STATE = os.path.expanduser("~/.local/state/aetheros/securite.json")
 SEC_CONF = os.path.expanduser("~/.config/aetheros/securite.json")
 CODE_CA = "/etc/pki/ca-trust/extracted/pem/objsign-ca-bundle.pem"
 CLAM_DB = "/var/lib/clamav"
+# Réputation : base publique d'empreintes de fichiers (CIRCL hashlookup, sans compte).
+# Seule l'empreinte SHA-256 est envoyée : ni le fichier, ni son nom, ni rien sur l'appareil.
+REP_URL = "https://hashlookup.circl.lu/lookup/sha256/"
+REP_RETRY = 7 * 86400          # un fichier inconnu est redemandé au bout d'une semaine
 
 
 def sec_load(path, default):
@@ -1016,6 +1020,47 @@ def sec_save(path, data):
 
 def antivirus_enabled():
     return sec_load(SEC_CONF, {}).get("antivirus", True) is not False
+
+
+def reputation_enabled():
+    """Vérification en ligne : activée par défaut, désactivable dans Paramètres > Sécurité."""
+    return sec_load(SEC_CONF, {}).get("reputation", True) is not False
+
+
+def reputation_lookup(sha):
+    """Demande à la base publique si cette empreinte est répertoriée. Renvoie {state} ; state :
+    known (fichier répertorié parmi les logiciels publiés), malicious (répertorié comme dangereux),
+    unknown (absent de la base, cas courant), unavailable (hors ligne ou service muet)."""
+    import urllib.error
+    import urllib.request
+    if not re.fullmatch(r"[0-9a-f]{64}", sha or ""):
+        return {"state": "unavailable"}
+    req = urllib.request.Request(REP_URL + sha, headers={"Accept": "application/json", "User-Agent": "AetherOS"})
+    try:
+        with urllib.request.urlopen(req, timeout=6) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as err:
+        return {"state": "unknown" if err.code == 404 else "unavailable"}
+    except (OSError, ValueError):
+        return {"state": "unavailable"}
+    if not isinstance(data, dict):
+        return {"state": "unavailable"}
+    return {"state": "malicious" if data.get("KnownMalicious") else "known"}
+
+
+def reputation_check(sha, hit):
+    """Réputation avec mémoire : une réponse nette est gardée, un « inconnu » est redemandé plus tard."""
+    import time
+    if not reputation_enabled():
+        return {"state": "off"}
+    old = (hit or {}).get("rep", {})
+    if old.get("state") in ("known", "malicious"):
+        return old
+    if old.get("state") == "unknown" and time.time() - old.get("date", 0) < REP_RETRY:
+        return old
+    rep = reputation_lookup(sha)
+    rep["date"] = int(time.time())
+    return rep
 
 
 def antivirus_db():
@@ -1092,38 +1137,48 @@ def antivirus_scan(path):
 
 
 def security_check(path, scan=True):
-    """Signature puis antivirus, avec mémoire : un fichier déjà analysé avec les mêmes définitions
-    n'est pas relu. Chaque analyse est consignée pour la page Sécurité des paramètres."""
+    """Signature, antivirus et réputation, avec mémoire : un fichier déjà analysé avec les mêmes
+    définitions n'est pas relu. Chaque analyse est consignée pour la page Sécurité des paramètres."""
     sha = file_sha256(path)
     state = sec_load(SEC_STATE, {})
     cache = state.setdefault("cache", {})
     db = antivirus_db()
     hit = cache.get(sha) if sha else None
     sig = hit["sig"] if hit and "sig" in hit else verify_signature(path)
-    if not scan or not antivirus_enabled():
-        av = {"state": "off" if not antivirus_enabled() else "pending", "threat": ""}
-        return {"sig": sig, "av": av, "sha": sha}
-    if hit and hit.get("db") == db and hit.get("av", {}).get("state") in ("clean", "infected"):
+    if not scan:        # premier affichage : rien de lent, rien en ligne
+        av = {"state": "pending" if antivirus_enabled() else "off", "threat": ""}
+        rep = (hit or {}).get("rep") or {"state": "pending"}
+        return {"sig": sig, "av": av, "rep": rep if reputation_enabled() else {"state": "off"}, "sha": sha}
+    if not antivirus_enabled():
+        av = {"state": "off", "threat": ""}
+    elif hit and hit.get("db") == db and hit.get("av", {}).get("state") in ("clean", "infected"):
         av = hit["av"]
     else:
         av = antivirus_scan(path)
+    rep = reputation_check(sha, hit)
     if sha:
         state = sec_load(SEC_STATE, {})          # relu : l'analyse a pu durer
         cache = state.setdefault("cache", {})
-        cache[sha] = {"sig": sig, "av": av, "db": db}
+        entry = {"sig": sig, "av": av, "db": db}
+        if rep["state"] in ("known", "malicious", "unknown"):
+            entry["rep"] = rep
+        elif hit and "rep" in hit:
+            entry["rep"] = hit["rep"]
+        cache[sha] = entry
         for old in list(cache)[:-300]:
             del cache[old]
         history = [h for h in state.get("history", []) if h.get("sha") != sha]
         history.append({"sha": sha, "name": os.path.basename(path), "path": path,
-                        "date": int(__import__("time").time()), "sig": sig, "av": av})
+                        "date": int(__import__("time").time()), "sig": sig, "av": av, "rep": rep})
         state["history"] = history[-60:]
         sec_save(SEC_STATE, state)
-    return {"sig": sig, "av": av, "sha": sha}
+    return {"sig": sig, "av": av, "rep": rep, "sha": sha}
 
 
 def security_level(sec):
     """bad : menace ou fichier altéré ; ok : analysé et sain ; info : rien de certain."""
-    if sec["av"]["state"] == "infected" or sec["sig"]["state"] == "invalid":
+    if sec["av"]["state"] == "infected" or sec["sig"]["state"] == "invalid" \
+            or sec.get("rep", {}).get("state") == "malicious":
         return "bad"
     return "ok" if sec["av"]["state"] == "clean" else "info"
 
@@ -1140,6 +1195,13 @@ def security_row(sec):
     if av["state"] == "infected":
         return {"label": "Sécurité", "title": f"Menace détectée : {av['threat']}", "state": "bad",
                 "sub": "L'antivirus reconnaît ce fichier comme dangereux. Ne le lancez que si vous êtes sûr de sa provenance."}
+    rep = sec.get("rep", {}).get("state", "")
+    if rep == "malicious":
+        return {"label": "Sécurité", "title": "Fichier répertorié comme dangereux", "state": "bad",
+                "sub": "Son empreinte figure dans une base publique de fichiers malveillants. "
+                       "Ne le lancez que si vous êtes sûr de sa provenance."}
+    if rep == "known":
+        about += ", fichier répertorié parmi les logiciels publiés"
     if sig["state"] == "invalid":
         return {"label": "Sécurité", "title": "Fichier modifié après sa signature", "state": "bad",
                 "sub": f"Il ne correspond plus à ce que {signer} a publié. Téléchargez-le à nouveau depuis le site officiel."}
