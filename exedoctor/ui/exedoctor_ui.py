@@ -11,6 +11,9 @@ import threading
 import time
 
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+# Le cache QML se fie aux dates des fichiers, toutes identiques sur un système en image :
+# sans cela, une mise à jour laisserait affichée l'ancienne interface.
+os.environ.setdefault("QML_DISABLE_DISK_CACHE", "1")
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot  # noqa: E402
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon  # noqa: E402

@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "distro/**"
+      - "!distro/iso/**"
       - "exedoctor/**"
+      - "parametres/**"
       - "branding/*.svg"
       - ".github/workflows/build.yml"
   schedule:
