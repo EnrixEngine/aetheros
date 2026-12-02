@@ -49,6 +49,10 @@ Si Secure Boot est actif, un écran bleu « MOK management » apparaît une seul
 « Enroll MOK », « Continue », « Yes », saisir le mot de passe `aetheros`, puis « Reboot ».
 Cette étape autorise le noyau d'AetherOS sur cette carte mère.
 
+Le navigateur et les applications de base (visionneuses, calculatrice, outils de jeu) se
+téléchargent tout seuls dans les minutes qui suivent le premier démarrage ; l'icône du navigateur
+est déjà dans la barre et devient utilisable dès la fin de son installation.
+
 Les mises à jour arrivent ensuite toutes seules ; Paramètres > Mises à jour indique quand un
 redémarrage les applique.
 
@@ -56,5 +60,12 @@ redémarrage les applique.
 
 - L'installateur est celui de Fedora (Anaconda), en français mais pas encore à l'apparence d'AetherOS.
 - L'installation hors connexion n'est pas possible.
-- Le parcours a été validé dans une machine virtuelle ; l'installation à côté d'un vrai Windows et
-  l'étape Secure Boot n'ont pas encore été essayées sur un PC réel.
+- Le parcours complet (démarrage sur l'ISO, installation sur disque vierge, premier démarrage, compte,
+  langue, clavier, applications) a été validé dans une machine virtuelle VirtualBox. L'installation à
+  côté d'un vrai Windows et l'étape Secure Boot n'ont pas encore été essayées sur un PC réel.
+- Dans VirtualBox, le démarrage du système installé s'est figé deux fois tout au début (écran de
+  chargement immobile) ; une relance de la machine virtuelle a suffi. Cause non identifiée, à
+  surveiller sur du vrai matériel.
+- L'écran de chargement du système installé affiche encore le logo de la base (Bazzite) ; celui de
+  la clé d'installation est déjà au logo AetherOS.
+- Le tout premier démarrage dure deux à quatre minutes (préparation du système).
