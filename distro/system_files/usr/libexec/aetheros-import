@@ -1,0 +1,169 @@
+#!/usr/bin/python3
+"""Import des dossiers personnels de Windows au premier démarrage d'AetherOS.
+
+L'outil de préparation lancé sous Windows a noté quels dossiers reprendre et sur quelle partition
+ils se trouvent (/var/lib/aetheros/migration.json, déposé par l'installateur). Ce service les
+recopie dans le dossier personnel du compte créé à l'installation.
+
+Règles : la partition de Windows est montée en lecture seule, rien n'y est jamais écrit ; un fichier
+déjà présent à l'arrivée n'est pas remplacé ; l'avancement est publié dans import-etat.json pour
+que la session puisse l'afficher.
+
+    aetheros-import                      service (aetheros-import.service)
+    aetheros-import --essai <racine>     lit <racine>/migration.json, pour les essais
+"""
+import json
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+import time
+
+BASE = "/var/lib/aetheros"
+MONTAGE = "/run/aetheros/import"
+# nom du dossier sous Windows (tel que l'écrit analyse.ps1) -> dossier standard du bureau
+CLES = {"Bureau": "DESKTOP", "Documents": "DOCUMENTS", "Images": "PICTURES", "Vidéos": "VIDEOS",
+        "Musique": "MUSIC", "Téléchargements": "DOWNLOAD"}
+EXCLUS = ["desktop.ini", "Thumbs.db", "$RECYCLE.BIN", "System Volume Information", "*.lnk"]
+MARGE = 5 * 1024 ** 3
+
+
+def sh(cmd, timeout=None):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+class Import:
+    def __init__(self, base):
+        self.base = base
+        self.source = os.path.join(base, "migration.json")
+        self.etat_fichier = os.path.join(base, "import-etat.json")
+        self.etat = {"etat": "attente", "dossier": "", "faits": [], "message": ""}
+        self.montes = {}
+
+    def publier(self, **changes):
+        self.etat.update(changes)
+        tmp = self.etat_fichier + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.etat, f, ensure_ascii=False)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, self.etat_fichier)
+
+    # ---- le compte qui reçoit les fichiers : le premier compte ordinaire
+    def compte(self):
+        comptes = [u for u in pwd.getpwall() if 1000 <= u.pw_uid < 60000 and os.path.isdir(u.pw_dir)]
+        return min(comptes, key=lambda u: u.pw_uid) if comptes else None
+
+    def dossiers_bureau(self, user):
+        """Les dossiers standards du compte, tels que la session les a nommés (Documents, Images…)."""
+        fichier = os.path.join(user.pw_dir, ".config", "user-dirs.dirs")
+        found = {}
+        try:
+            with open(fichier, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("XDG_") and "=" in line:
+                        key, value = line.split("=", 1)
+                        value = value.strip('"').replace("$HOME", user.pw_dir)
+                        found[key[4:].replace("_DIR", "")] = value
+        except OSError:
+            return {}
+        return found
+
+    # ---- la partition de Windows, en lecture seule
+    def monter(self, partuuid):
+        if partuuid in self.montes:
+            return self.montes[partuuid]
+        device = "/dev/disk/by-partuuid/" + partuuid
+        if not os.path.exists(device):
+            return ""
+        point = os.path.join(MONTAGE, partuuid)
+        os.makedirs(point, exist_ok=True)
+        for options in ("ro", "ro,force"):       # « force » : volume laissé en veille par Windows
+            code, _, _ = sh(["mount", "-o", options, device, point], 60)
+            if code == 0:
+                self.montes[partuuid] = point
+                return point
+        return ""
+
+    def demonter(self):
+        for point in self.montes.values():
+            sh(["umount", point], 60)
+        self.montes = {}
+
+    def run(self):
+        try:
+            with open(self.source, encoding="utf-8-sig") as f:
+                plan = json.load(f)
+        except (OSError, ValueError) as err:
+            self.publier(etat="erreur", message=f"choix de migration illisibles : {err}")
+            return 0                                   # rien à retenter
+        user = self.compte()
+        cibles = self.dossiers_bureau(user) if user else {}
+        if not user or not cibles:
+            return 75                                  # pas encore de session ouverte : on réessaiera
+        dossiers = [d for d in plan.get("dossiers", []) if d.get("partition") and d.get("octets", 0) > 0
+                    and d.get("nom") in CLES and not d.get("ignorer")]
+        total = sum(d.get("octets", 0) for d in dossiers)
+        libre = shutil.disk_usage(user.pw_dir).free
+        if total + MARGE > libre:
+            self.publier(etat="erreur", message="Pas assez de place sur ce disque pour importer vos dossiers de Windows. "
+                                               "Ils restent intacts sur la partition de Windows.")
+            self.finir()
+            return 0
+        self.publier(etat="en cours", total=total, message="")
+        echecs = []
+        for d in dossiers:
+            racine = self.monter(d["partition"])
+            source = os.path.join(racine, d.get("relatif", "")) if racine else ""
+            cible = cibles.get(CLES[d["nom"]], "")
+            if not source or not os.path.isdir(source) or not cible:
+                echecs.append(d["nom"])
+                continue
+            self.publier(dossier=d["nom"])
+            os.makedirs(cible, exist_ok=True)
+            cmd = ["rsync", "-rt", "--ignore-existing", "--no-links", f"--chown={user.pw_uid}:{user.pw_gid}",
+                   "--chmod=D755,F644"] + [f"--exclude={e}" for e in EXCLUS] + [source + "/", cible + "/"]
+            code, _, err = sh(cmd)
+            # 23 et 24 : quelques fichiers illisibles (fichiers gardés seulement en ligne, verrouillés) ; le reste est copié
+            if code not in (0, 23, 24):
+                echecs.append(d["nom"])
+                print(f"{d['nom']} : rsync a rendu {code} : {err[-300:]}", file=sys.stderr)
+            os.chown(cible, user.pw_uid, user.pw_gid)
+            self.etat["faits"].append({"nom": d["nom"], "octets": d.get("octets", 0), "partiel": code in (23, 24)})
+            self.publier()
+        self.demonter()
+        if echecs:
+            self.publier(etat="termine", dossier="", message="Dossiers non retrouvés ou non copiés : " + ", ".join(echecs))
+        else:
+            self.publier(etat="termine", dossier="", message="")
+        self.finir()
+        return 0
+
+    def finir(self):
+        """Les choix sont archivés : le service ne se relancera plus."""
+        try:
+            os.replace(self.source, os.path.join(self.base, "migration-faite.json"))
+        except OSError:
+            pass
+
+
+def main():
+    base = BASE
+    if len(sys.argv) > 2 and sys.argv[1] == "--essai":
+        base = sys.argv[2]
+    if not os.path.isfile(os.path.join(base, "migration.json")):
+        return 0
+    job = Import(base)
+    try:
+        return job.run()
+    finally:
+        job.demonter()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

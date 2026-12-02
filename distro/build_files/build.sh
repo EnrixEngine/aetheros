@@ -56,6 +56,9 @@ done
 [ -e /etc/firewalld/firewalld.conf ] || [ -e /usr/etc/firewalld/firewalld.conf ]
 # Navigateur et applications de base : installés au premier démarrage (voir aetheros-applications)
 systemctl enable aetheros-applications.service
+# Venue de Windows : import des dossiers personnels au premier démarrage (voir migration/)
+chmod 755 /usr/libexec/aetheros-import /usr/libexec/aetheros-import-avis
+systemctl enable aetheros-import.service
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
 # l'image est copiee et enregistree sans ouvrir de fenetre (aetheros-capture.desktop).

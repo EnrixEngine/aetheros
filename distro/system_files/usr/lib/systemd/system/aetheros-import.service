@@ -1,0 +1,17 @@
+[Unit]
+Description=Import des dossiers personnels de Windows
+# Seulement si l'installation venait d'un PC préparé sous Windows (choix déposés par l'installateur)
+ConditionPathExists=/var/lib/aetheros/migration.json
+After=local-fs.target systemd-user-sessions.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/aetheros-import
+# 75 : pas encore de session ouverte, donc pas encore de dossiers Documents, Images… : on réessaie
+Restart=on-failure
+RestartSec=20
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

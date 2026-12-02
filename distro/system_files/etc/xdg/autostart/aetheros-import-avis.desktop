@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Import des dossiers de Windows
+Comment=Annonce l'avancement de l'import des dossiers personnels repris de Windows
+Exec=/usr/libexec/aetheros-import-avis
+NoDisplay=true
+X-KDE-autostart-phase=2

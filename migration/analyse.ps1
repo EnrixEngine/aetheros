@@ -73,8 +73,13 @@ $emplacements = [ordered]@{
 $dossiers = foreach ($nom in $emplacements.Keys) {
     $chemin = $emplacements[$nom]
     $m = if ($SansDossiers) { @{ octets = 0; fichiers = 0 } } else { Mesure $chemin }
+    # Pour qu'AetherOS retrouve le dossier après le redémarrage : l'identifiant de la partition qui le
+    # porte et son chemin à l'intérieur de celle-ci (les lettres de lecteur n'existent que sous Windows).
+    $partition = if ($chemin -match '^([A-Za-z]):\\') { (Get-Partition -DriveLetter $Matches[1]).Guid } else { '' }
     [pscustomobject]@{ nom = $nom; chemin = $chemin; octets = [long]$m.octets; fichiers = [int]$m.fichiers
-                       dansLeNuage = ($chemin -match '\\OneDrive') }
+                       dansLeNuage = ($chemin -match '\\OneDrive')
+                       partition = ([string]$partition).Trim('{}').ToLower()
+                       relatif = ($chemin -replace '^[A-Za-z]:\\', '' -replace '\\', '/') }
 }
 
 # ---------------------------------------------------------------- machine et disques
@@ -122,7 +127,9 @@ if ($machine.demarrageRapide) { $obstacles += "Le démarrage rapide de Windows e
 if ($dossiers | Where-Object dansLeNuage) { $obstacles += "Certains dossiers personnels sont dans OneDrive : les fichiers présents seulement en ligne ne seront pas copiés." }
 
 $rapport = [pscustomobject]@{
+    version     = 1
     date        = (Get-Date).ToString('s')
+    utilisateur = [string]$env:USERNAME
     machine     = $machine
     disques     = @($disques)
     volumes     = @($volumes)

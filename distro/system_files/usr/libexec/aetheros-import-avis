@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# Tient l'utilisateur au courant de l'import de ses dossiers de Windows (lancé à l'ouverture de session).
+# Le travail est fait par aetheros-import.service ; ici on ne fait que lire son état et l'annoncer.
+ETAT=/var/lib/aetheros/import-etat.json
+TEMOIN="${XDG_STATE_HOME:-$HOME/.local/state}/aetheros/import-annonce"
+
+[ -f /var/lib/aetheros/migration.json ] || [ -f "$ETAT" ] || exit 0
+[ -f "$TEMOIN" ] && exit 0
+mkdir -p "$(dirname "$TEMOIN")"
+
+lire() { python3 -c 'import json,sys
+try: d=json.load(open(sys.argv[1],encoding="utf-8"))
+except Exception: d={}
+print(d.get(sys.argv[2],""))' "$ETAT" "$1" 2>/dev/null; }
+dire() { notify-send -a "Import de Windows" -i folder-download "$1" "$2"; }
+
+annonce=0
+for _ in $(seq 1 2160); do                      # six heures au plus
+    etat="$(lire etat)"
+    case "$etat" in
+        "en cours")
+            [ "$annonce" -eq 0 ] && { dire "Import de vos dossiers de Windows" "La copie se fait en arrière-plan. Vous pouvez utiliser l'ordinateur pendant ce temps."; annonce=1; } ;;
+        termine)
+            message="$(lire message)"
+            dire "Vos dossiers de Windows sont importés" "${message:-Vous les retrouvez dans Documents, Images, Vidéos, Musique et Téléchargements.}"
+            touch "$TEMOIN"; exit 0 ;;
+        erreur)
+            dire "L'import de vos dossiers n'a pas pu se faire" "$(lire message)"
+            touch "$TEMOIN"; exit 0 ;;
+    esac
+    sleep 10
+done

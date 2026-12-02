@@ -21,7 +21,8 @@ param(
     [switch]$Appliquer,
     [switch]$Annuler,
     [switch]$Redemarrer,
-    [string]$Choix            # fichier des choix de migration (dossiers, logiciels), remis à l'installateur
+    [string]$Choix,           # rapport d'analyse.ps1 (dossiers, logiciels), remis à l'installateur
+    [int]$EspaceGo = -1       # place libérée d'avance pour AetherOS à côté de Windows ; -1 = calculée, 0 = aucune
 )
 $ErrorActionPreference = 'Stop'
 $ETAT = Join-Path $env:ProgramData 'AetherOS\preparation.json'
@@ -139,11 +140,26 @@ Etape $(if ($attendue) { 'empreinte vérifiée' } else { 'empreinte non vérifi�
 
 $besoin = [long]([Math]::Ceiling(($tailleIso + $MARGE) / 1MB) * 1MB)
 $volume = Get-Volume -DriveLetter $lettre
+
+# Place d'AetherOS à côté de Windows : libérée ici, par Windows lui-même, pour que l'installateur
+# n'ait pas à toucher à la partition de Windows. 64 Go pour le système, plus les dossiers à importer.
+# Windows garde au moins 20 Go libres ; si la place manque, rien n'est réservé et on le dit.
+$aImporter = 0
+if ($Choix) {
+    if (-not (Test-Path -LiteralPath $Choix)) { Arret "fichier des choix introuvable : $Choix" }
+    $aImporter = [long](Get-Content -Raw -Encoding UTF8 -LiteralPath $Choix | ConvertFrom-Json).aTransferer
+}
+$voulu = if ($EspaceGo -ge 0) { [long]$EspaceGo * 1GB } else { [long](64GB + $aImporter * 1.1) }
+$possible = $volume.SizeRemaining - $besoin - 20GB
+$espace = if ($voulu -le $possible) { $voulu } else { 0 }
+$espace = [long]([Math]::Floor($espace / 1MB) * 1MB)
+$reduction = $besoin + $espace
 if ($volume.SizeRemaining -lt $besoin + 20GB) { Arret "pas assez de place libre sur ${lettre}: (il faut $(Taille ($besoin + 20GB)), il reste $(Taille $volume.SizeRemaining))." }
 $reductible = $null
 if (EstAdmin) {
     $reductible = $windows.Size - (Get-PartitionSupportedSize -DriveLetter $lettre).SizeMin
     if ($reductible -lt $besoin) { Arret "Windows ne peut réduire sa partition que de $(Taille $reductible) (fichiers inamovibles en fin de disque). Il en faut $(Taille $besoin)." }
+    if ($reductible -lt $reduction) { $espace = 0; $reduction = $besoin }
 }
 $libreEsp = (Get-Volume -Partition $esp).SizeRemaining
 $rapide = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -ErrorAction SilentlyContinue).HiberbootEnabled -eq 1
@@ -157,9 +173,11 @@ Etape "partition système EFI : $(Taille $esp.Size)$(if ($libreEsp) { ", $(Taill
 Etape "Secure Boot : $(if ($secure) { 'actif' } else { 'inactif' })"
 Dire ''
 Dire 'Ce qui sera fait'
-Etape "réduire ${lettre}: de $(Taille $besoin) (il restera $(Taille ($volume.SizeRemaining - $besoin)) libres)"
+Etape "réduire ${lettre}: de $(Taille $reduction) (il restera $(Taille ($volume.SizeRemaining - $reduction)) libres pour Windows)"
 if ($null -eq $reductible) { Etape '  (possibilité de réduction non vérifiée : relancez en administrateur pour la vérifier)' }
 Etape "créer une partition de $(Taille $besoin) et y écrire l'installateur"
+if ($espace -gt 0) { Etape "laisser $(Taille $espace) libres pour AetherOS à côté de Windows$(if ($aImporter) { " (dont $(Taille $aImporter) de dossiers à importer)" })" }
+else { Etape "aucune place réservée pour AetherOS : pas assez d'espace libre pour l'installer à côté de Windows$(if ($voulu) { " (il faudrait $(Taille $voulu))" })" }
 Etape 'copier le chargeur de démarrage d''AetherOS sur la partition système EFI (environ 7 Mo)'
 if ($libreEsp -and $libreEsp -lt 12MB) { Arret 'la partition système EFI n''a pas 12 Mo libres pour le chargeur de démarrage.' }
 if ($rapide) { Etape 'désactiver le démarrage rapide de Windows (sinon AetherOS ne peut pas lire le disque de Windows)' }
@@ -189,7 +207,7 @@ try {
     }
 
     NoterEtat      # noté avant toute modification du disque : -Annuler sait alors toujours quoi défaire
-    Resize-Partition -DriveLetter $lettre -Size ($windows.Size - $besoin)
+    Resize-Partition -DriveLetter $lettre -Size ($windows.Size - $reduction)
     Etape "partition ${lettre}: réduite"
     $nouvelle = New-Partition -DiskNumber $disque.Number -Size $besoin -GptType $TYPE_LINUX
     $nouvelle = Get-Partition -DiskNumber $disque.Number -PartitionNumber $nouvelle.PartitionNumber
