@@ -130,6 +130,9 @@ noyau="$(basename "$(dirname "$(ls /usr/lib/modules/*/vmlinuz | head -n 1)")")"
 [ -n "${noyau}" ] && [ -f "/usr/lib/modules/${noyau}/initramfs.img" ]
 DRACUT_NO_XATTR=1 dracut --force --reproducible --no-hostonly --kver "${noyau}" "/usr/lib/modules/${noyau}/initramfs.img"
 chmod 0600 "/usr/lib/modules/${noyau}/initramfs.img"
-lsinitrd "/usr/lib/modules/${noyau}/initramfs.img" | grep -q 'themes/spinner/watermark.png'
-lsinitrd "/usr/lib/modules/${noyau}/initramfs.img" | grep -q 'ostree'
+# (liste écrite dans un fichier : avec pipefail, un grep -q qui s'arrête tôt ferait échouer la commande)
+lsinitrd "/usr/lib/modules/${noyau}/initramfs.img" > /tmp/contenu-demarrage.txt
+grep -q 'themes/spinner/watermark.png' /tmp/contenu-demarrage.txt
+grep -q 'ostree-prepare-root' /tmp/contenu-demarrage.txt
+rm -f /tmp/contenu-demarrage.txt
 echo "${VERSION}" > /usr/share/aetheros/version
