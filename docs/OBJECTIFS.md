@@ -22,7 +22,8 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - Configuration adaptée au matériel et aux versions (Proton/Wine, version, ntsync, DLSS…).
 - Un environnement isolé (préfixe) par programme ; raccourcis menu / bureau / Steam.
 - **Module sécurité** (désactivable) : ClamAV, règles YARA, signature numérique, heuristiques,
-  VirusTotal par empreinte (optionnel, désactivé par défaut). **Prévient, ne bloque jamais.**
+  réputation en ligne par empreinte seule (base publique sans compte, activée par défaut, désactivable).
+  **Prévient, ne bloque jamais.**
 - **Bac à sable** pour les fichiers inconnus/suspects (sans accès au dossier perso, réseau optionnel).
 - **Diagnostic après plantage** : lecture des logs, explication en français clair, nouvel essai
   automatique avec une autre configuration, mémorisation de celle qui marche.
