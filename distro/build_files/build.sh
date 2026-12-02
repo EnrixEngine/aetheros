@@ -113,5 +113,23 @@ rm -f /etc/skel/.config/autostart/bazzite-portal.desktop /etc/xdg/autostart/bazz
 rm -f /etc/profile.d/user-motd.sh
 
 # --- Nom affiché (on garde ID=bazzite : les outils de la base s'y fient)
-sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION} (base Bazzite)\"|" /usr/lib/os-release
+# PRETTY_NAME est aussi le titre de l'entrée du menu de démarrage ; DEFAULT_HOSTNAME le nom de la machine.
+sed -i -e "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION}\"|" \
+       -e "s|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME=\"aetheros\"|" \
+       -e "s|^BOOTLOADER_NAME=.*|BOOTLOADER_NAME=\"AetherOS ${VERSION}\"|" /usr/lib/os-release
+grep -q '^DEFAULT_HOSTNAME="aetheros"$' /usr/lib/os-release
+
+# --- Écran de chargement du système installé : le message de préparation du premier démarrage est
+# en français, et le logo AetherOS (themes/spinner/watermark.png) remplace celui de la base. Le logo
+# est lu depuis l'image de démarrage, qu'il faut donc refabriquer avec les réglages de la base.
+if [ -f /usr/libexec/bazzite-hardware-setup ]; then
+    sed -i 's|--text="Preparing System - Please wait, this may take a while"|--text="Préparation du système, merci de patienter"|' \
+        /usr/libexec/bazzite-hardware-setup
+fi
+noyau="$(basename "$(dirname "$(ls /usr/lib/modules/*/vmlinuz | head -n 1)")")"
+[ -n "${noyau}" ] && [ -f "/usr/lib/modules/${noyau}/initramfs.img" ]
+DRACUT_NO_XATTR=1 dracut --force --reproducible --no-hostonly --kver "${noyau}" "/usr/lib/modules/${noyau}/initramfs.img"
+chmod 0600 "/usr/lib/modules/${noyau}/initramfs.img"
+lsinitrd "/usr/lib/modules/${noyau}/initramfs.img" | grep -q 'themes/spinner/watermark.png'
+lsinitrd "/usr/lib/modules/${noyau}/initramfs.img" | grep -q 'ostree'
 echo "${VERSION}" > /usr/share/aetheros/version
