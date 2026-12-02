@@ -47,6 +47,19 @@ grep -q 'successful_return_codes=(0, 65)' "$tmpfiles_py"
 sed -i 's/successful_return_codes=(0, 65)/successful_return_codes=(0, 65, 73)/' "$tmpfiles_py"
 python3 -m py_compile "$tmpfiles_py"
 
+# En français, certains libellés des formulaires (« Confirmez la phrase secrète ») sont plus larges
+# que leur colonne et passent sous le champ voisin : on élargit la colonne des libellés.
+css=/usr/share/cockpit/anaconda-webui/index.css
+[ -f "${css}.gz" ]
+gunzip "${css}.gz"
+cat >> "${css}" <<'CSS'
+
+/* AetherOS : colonne des libellés assez large pour les textes français */
+.pf-v6-c-form{--pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth:15rem}
+CSS
+grep -q -- '--pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 9.375rem' "${css}"
+gzip -9 "${css}"
+
 install -Dm644 "$SRC/aetheros.conf" /etc/anaconda/profile.d/aetheros.conf
 # L'installateur reprend le nom du système du support : il doit dire « AetherOS »
 # (l'identifiant technique de la base, ID=bazzite, ne change pas).
