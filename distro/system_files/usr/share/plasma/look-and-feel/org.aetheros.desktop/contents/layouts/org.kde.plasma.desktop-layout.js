@@ -20,7 +20,7 @@ var tasks = panel.addWidget("org.kde.plasma.icontasks")
 tasks.currentConfigGroup = ["General"]
 tasks.writeConfig("launchers", [
     "preferred://filemanager",
-    "preferred://browser",
+    "applications:org.mozilla.firefox.desktop",   // nom exact : reste épinglé même tant que le navigateur s'installe
     "applications:io.github.kolunmi.Bazaar.desktop",
     "applications:steam.desktop",
     "applications:org.kde.konsole.desktop"
