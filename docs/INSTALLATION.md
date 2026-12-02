@@ -53,6 +53,10 @@ Le navigateur et les applications de base (visionneuses, calculatrice, outils de
 téléchargent tout seuls dans les minutes qui suivent le premier démarrage ; l'icône du navigateur
 est déjà dans la barre et devient utilisable dès la fin de son installation.
 
+À la première connexion, une notification demande si le réseau est un réseau de confiance (celui de
+la maison) ou un réseau public. Sur un réseau public, ou sans réponse, l'ordinateur reste invisible des
+autres appareils ; le choix se modifie dans Paramètres > Sécurité.
+
 Les mises à jour arrivent ensuite toutes seules ; Paramètres > Mises à jour indique quand un
 redémarrage les applique.
 
@@ -66,6 +70,4 @@ redémarrage les applique.
 - Dans VirtualBox, le démarrage du système installé s'est figé deux fois tout au début (écran de
   chargement immobile) ; une relance de la machine virtuelle a suffi. Cause non identifiée, à
   surveiller sur du vrai matériel.
-- L'écran de chargement du système installé affiche encore le logo de la base (Bazzite) ; celui de
-  la clé d'installation est déjà au logo AetherOS.
 - Le tout premier démarrage dure deux à quatre minutes (préparation du système).
