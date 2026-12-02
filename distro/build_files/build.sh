@@ -92,6 +92,11 @@ gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 # --- Session sobre : Steam ne s'ouvre plus tout seul à chaque ouverture de session
 rm -f /etc/skel/.config/autostart/steam.desktop
 
+# --- Accueils de la base : la fenêtre « Bazzite Portal » (en anglais) ne s'ouvre plus à la première
+# session, ni les annonces Bazzite, ni la bannière Bazzite du terminal. Les outils restent installés.
+rm -f /etc/skel/.config/autostart/bazzite-portal.desktop /etc/xdg/autostart/bazzite-announcement.desktop
+rm -f /etc/profile.d/user-motd.sh
+
 # --- Nom affiché (on garde ID=bazzite : les outils de la base s'y fient)
 sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION} (base Bazzite)\"|" /usr/lib/os-release
 echo "${VERSION}" > /usr/share/aetheros/version
