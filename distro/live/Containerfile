@@ -1,0 +1,12 @@
+# Image « live » d'AetherOS : le système qui démarre depuis la clé USB d'installation.
+# Elle part de l'image publiée et y ajoute de quoi démarrer depuis un support amovible
+# ainsi que l'installateur. Elle n'est jamais installée telle quelle sur un PC :
+# l'installateur dépose l'image AetherOS normale, téléchargée depuis le registre.
+#
+# Construction : podman build --cap-add sys_admin --security-opt label=disable --squash
+ARG BASE_IMAGE=ghcr.io/enrixengine/aetheros:latest
+
+FROM ${BASE_IMAGE}
+ARG PAYLOAD_IMAGE=ghcr.io/enrixengine/aetheros:latest
+COPY ./src /src
+RUN PAYLOAD_IMAGE=${PAYLOAD_IMAGE} bash /src/build.sh && rm -rf /src

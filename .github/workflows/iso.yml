@@ -1,0 +1,62 @@
+name: Construire l'ISO d'installation
+
+# Lancement manuel : l'ISO pèse plusieurs gigaoctets. Elle contient un système « live » (essai
+# sans installation) et l'installateur, qui télécharge l'image AetherOS publiée.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: iso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Libérer de l'espace disque
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          remove-codeql: true
+
+      - uses: actions/checkout@v4
+
+      - name: Préparer les noms
+        run: |
+          echo "OWNER_LC=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "DATE_TAG=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+          df -h /
+
+      - name: Construire l'image live
+        run: |
+          sudo podman build --cap-add sys_admin --security-opt label=disable --squash \
+            --build-arg BASE_IMAGE=ghcr.io/${OWNER_LC}/aetheros:latest \
+            --build-arg PAYLOAD_IMAGE=ghcr.io/${OWNER_LC}/aetheros:latest \
+            -t localhost/aetheros-live:latest -f distro/live/Containerfile distro/live
+          df -h /
+
+      - name: Fabriquer l'ISO
+        id: iso
+        uses: ublue-os/titanoboa@cb43b4bd9a015fa70dd12a92668fb8d928128416
+        with:
+          image-ref: localhost/aetheros-live:latest
+
+      - name: Nommer l'ISO et calculer son empreinte
+        run: |
+          mkdir -p sortie
+          mv "${{ steps.iso.outputs.iso-dest }}" "sortie/aetheros-${DATE_TAG}.iso"
+          (cd sortie && sha256sum "aetheros-${DATE_TAG}.iso" | tee "aetheros-${DATE_TAG}.iso.sha256")
+          ls -lh sortie
+
+      - name: Conserver l'ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: aetheros-iso
+          path: sortie/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          overwrite: true

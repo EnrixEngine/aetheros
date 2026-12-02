@@ -1,0 +1,11 @@
+label: "AetherOS-Live"
+grub2:
+  default: 0
+  timeout: 8
+  entries:
+    - name: "AetherOS : essayer ou installer"
+      linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=AetherOS-Live enforcing=0 rd.live.image locale.LANG=fr_FR.UTF-8 vconsole.keymap=fr"
+      initrd: "/images/pxeboot/initrd.img"
+    - name: "AetherOS : affichage de secours"
+      linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=AetherOS-Live enforcing=0 rd.live.image locale.LANG=fr_FR.UTF-8 vconsole.keymap=fr nomodeset"
+      initrd: "/images/pxeboot/initrd.img"

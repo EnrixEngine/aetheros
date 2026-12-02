@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Installer AetherOS
+Comment=Installer AetherOS sur cet ordinateur
+Exec=liveinst
+Icon=aetheros
+Terminal=false
+X-KDE-autostart-phase=2

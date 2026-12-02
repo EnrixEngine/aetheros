@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "distro/**"
+      - "!distro/live/**"
       - "exedoctor/**"
       - "parametres/**"
       - "branding/*.svg"
