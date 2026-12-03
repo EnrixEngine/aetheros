@@ -484,6 +484,7 @@ def load_maj():
         deps = []
     booted = next((d for d in deps if d.get("booted")), {})
     staged = next((d for d in deps if d.get("staged")), None)
+    previous = next((d for d in deps if not d.get("booted") and not d.get("staged")), None)
 
     def day(d):
         try:
@@ -491,7 +492,15 @@ def load_maj():
         except (TypeError, ValueError):
             return ""
     return {"version": booted.get("version", ""), "date": day(booted), "restart": staged is not None,
-            "stagedDate": day(staged) if staged else ""}
+            "stagedDate": day(staged) if staged else "",
+            "previous": ({"version": previous.get("version", ""), "date": day(previous)} if previous else {})}
+
+
+# Réglages du bureau remis à zéro par « Remettre le bureau comme au premier jour » (ceux d'AetherOS
+# s'appliquent de nouveau à la prochaine ouverture de session). Le clavier et l'écran sont gardés.
+BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc", "kwinrc", "kdeglobals",
+          "kglobalshortcutsrc", "kwinrulesrc", "breezerc", "kcminputrc", "ksplashrc", "kscreenlockerrc",
+          "dolphinrc", "konsolerc", "krunnerrc", "plasmanotifyrc", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini"]
 
 
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
@@ -913,6 +922,30 @@ class Backend(QObject):
                 self._update.emit("error", last or "La mise à jour a échoué.")
             self._load("maj")
         self._thread(job)
+
+    @Slot()
+    def rollback(self):
+        self._act("maj", ["rpm-ostree", "rollback"], ok="La version précédente sera utilisée au prochain redémarrage.",
+                  fail="Le retour à la version précédente a échoué.", timeout=300)
+
+    @Slot()
+    def resetDesktop(self):
+        """Range les réglages du bureau dans une sauvegarde, puis ferme la session."""
+        cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+        dest = os.path.join(HOME, ".local/share/aetheros/sauvegardes", "bureau-" + time.strftime("%Y%m%d-%H%M%S"))
+        moved = 0
+        for name in BUREAU:
+            src = os.path.join(cfg, name)
+            if os.path.exists(src):
+                os.makedirs(os.path.dirname(os.path.join(dest, name)), exist_ok=True)
+                try:
+                    shutil.move(src, os.path.join(dest, name))
+                    moved += 1
+                except OSError:
+                    pass
+        self._on_said(f"Réglages rangés dans {dest}. Fermeture de la session…", "ok")
+        self._thread(sh, ["dbus-send", "--session", "--type=method_call", "--dest=org.kde.Shutdown",
+                          "/Shutdown", "org.kde.Shutdown.logout"])
 
     @Slot()
     def restart(self):

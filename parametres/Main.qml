@@ -1208,6 +1208,7 @@ ApplicationWindow {
             readonly property var m: win.d.maj
             readonly property var u: backend.update
             readonly property bool running: u.state === "running"
+            property string asking: ""
             Card {
                 SettingRow {
                     implicitHeight: 92
@@ -1251,6 +1252,34 @@ ApplicationWindow {
                     title: "Vos fichiers et programmes sont conservés"
                     sub: "Une mise à jour remplace le système, jamais vos documents, vos jeux ni vos réglages"
                     glyph: "M3.400 6.500a2 2 0 0 1 2-2h2.400a1.600 1.600 0 0 1 1.300.6l.6.800a1.600 1.600 0 0 0 1.300.6h3.600a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5.400a2 2 0 0 1-2-2z"
+                }
+            }
+            Caption { text: "Récupération"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Revenir à la version précédente"
+                    sub: m.previous && m.previous.version ? (asking === "rollback" ? "Le système redémarrera sur la version " + m.previous.version + ". Vos fichiers ne changent pas."
+                                                                                     : "Version " + m.previous.version + (m.previous.date ? " · du " + m.previous.date : ""))
+                                                          : "Aucune version précédente pour le moment"
+                    glyph: "M4.500 8.500h8a3.500 3.500 0 0 1 0 7H9M7.500 5.500l-3 3 3 3"
+                    Pill { visible: !!(m.previous && m.previous.version) && asking !== "rollback"; text: "Revenir"; onClicked: asking = "rollback" }
+                    Pill { visible: asking === "rollback"; text: "Annuler"; onClicked: asking = "" }
+                    Pill { visible: asking === "rollback"; text: "Confirmer"; primary: true; onClicked: { asking = ""; backend.rollback() } }
+                }
+                SettingRow {
+                    title: "Remettre le bureau comme au premier jour"
+                    sub: asking === "bureau" ? "Barre des tâches, raccourcis, thème et fenêtres reprennent leurs réglages d'origine. La session se ferme ; vos fichiers et programmes ne changent pas."
+                                             : "Si le bureau est dérangé. Les anciens réglages sont gardés dans une sauvegarde."
+                    glyph: "M3 4.500h14v9H3zM7 16.500h6"
+                    Pill { visible: asking !== "bureau"; text: "Remettre"; onClicked: asking = "bureau" }
+                    Pill { visible: asking === "bureau"; text: "Annuler"; onClicked: asking = "" }
+                    Pill { visible: asking === "bureau"; text: "Remettre et fermer la session"; danger: true; onClicked: { asking = ""; backend.resetDesktop() } }
+                }
+                SettingRow {
+                    last: true
+                    title: "Tout effacer et réinstaller"
+                    sub: "Depuis la clé USB d'AetherOS, option « Effacer le disque » (sauvegardez avant)"
+                    glyph: "M10 3v9M6.500 8.500l3.500 3.500 3.500-3.500M4 15.500h12"
                 }
             }
         }
