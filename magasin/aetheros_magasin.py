@@ -220,7 +220,14 @@ def lire_appstream(chemin, base):
             if el.tag != "component":
                 continue
             if el.get("type") in ("desktop-application", "desktop", "console-application"):
-                app_id = (el.findtext("id") or "").removesuffix(".desktop")
+                # L'identifiant qui sert à installer est celui du paquet Flatpak ; celui de la fiche
+                # peut différer (org.mozilla.thunderbird pour le paquet org.mozilla.Thunderbird).
+                paquet = next((b.text.strip().split("/") for b in el.findall("bundle")
+                               if b.get("type") == "flatpak" and b.text), [])
+                if len(paquet) >= 2 and paquet[0] == "app":
+                    app_id = paquet[1]
+                else:
+                    app_id = (el.findtext("id") or "").removesuffix(".desktop")
 
                 def texte(tag):
                     fr = [e.text for e in el.findall(tag) if e.get(langue) in ("fr", "fr_FR") and e.text]
