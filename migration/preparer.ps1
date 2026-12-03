@@ -178,21 +178,29 @@ if ($Choix) {
     $aImporter = [long](Get-Content -Raw -Encoding UTF8 -LiteralPath $Choix | ConvertFrom-Json).aTransferer
 }
 if ($EspaceGo -gt 0 -and $EspaceGo -lt 32) { Arret '-EspaceGo : 32 au minimum pour AetherOS (ou 0 pour ne rien réserver).' }
-$voulu = if ($EspaceGo -ge 0) { [long]$EspaceGo * 1GB } else { [long](64GB + $aImporter * 1.1) }
+# Sans -EspaceGo, la place s'adapte : 64 Go (plus les dossiers à importer) si le disque les a, sinon ce
+# qui reste, jusqu'au minimum d'AetherOS (32 Go, plus les dossiers).
+$ideal = [long](64GB + $aImporter * 1.1)
+$plancher = [long](32GB + $aImporter * 1.1)
+$voulu = if ($EspaceGo -ge 0) { [long]$EspaceGo * 1GB } else { $ideal }
 $possible = $volume.SizeRemaining - $besoin - 20GB
-$espace = if ($voulu -le $possible) { $voulu } else { 0 }
+$espace = if ($voulu -le $possible) { $voulu } elseif ($EspaceGo -lt 0 -and $possible -ge $plancher) { $possible } else { 0 }
 $espace = [long]([Math]::Floor($espace / 1MB) * 1MB)
 $reduction = $besoin + $espace
 if ($espace -eq 0 -and $EspaceGo -ne 0) {
-    Arret "pas assez de place libre sur ${lettre}: pour installer AetherOS à côté de Windows (il faudrait $(Taille ($besoin + $voulu + 20GB)) libres, il reste $(Taille $volume.SizeRemaining)). Libérez de la place, demandez moins avec -EspaceGo (32 au minimum), ou utilisez une clé USB."
+    $faute = if ($EspaceGo -gt 0) { $voulu } else { $plancher }
+    Arret "pas assez de place libre sur ${lettre}: pour installer AetherOS à côté de Windows (il faudrait $(Taille ($besoin + $faute + 20GB)) libres, il reste $(Taille $volume.SizeRemaining)). Libérez de la place ou utilisez une clé USB."
 }
 if ($volume.SizeRemaining -lt $besoin + 20GB) { Arret "pas assez de place libre sur ${lettre}: (il faut $(Taille ($besoin + 20GB)), il reste $(Taille $volume.SizeRemaining))." }
 $reductible = $null
 if (EstAdmin) {
     $reductible = $windows.Size - (Get-PartitionSupportedSize -DriveLetter $lettre).SizeMin
     if ($reductible -lt $besoin) { Arret "Windows ne peut réduire sa partition que de $(Taille $reductible) (fichiers inamovibles en fin de disque). Il en faut $(Taille $besoin)." }
-    if ($reductible -lt $reduction -and $EspaceGo -ne 0) {
-        Arret "Windows ne peut réduire sa partition que de $(Taille $reductible) (fichiers inamovibles en fin de disque) : il en faut $(Taille $reduction) pour l'installateur et AetherOS. Demandez moins avec -EspaceGo (32 au minimum), ou utilisez une clé USB."
+    if ($reductible -lt $reduction -and $EspaceGo -lt 0 -and ($reductible - $besoin) -ge $plancher) {
+        # Windows ne peut pas céder autant (fichiers inamovibles en fin de disque) : on prend ce qu'il peut céder
+        $espace = [long]([Math]::Floor(($reductible - $besoin) / 1MB) * 1MB); $reduction = $besoin + $espace
+    } elseif ($reductible -lt $reduction -and $EspaceGo -ne 0) {
+        Arret "Windows ne peut réduire sa partition que de $(Taille $reductible) (fichiers inamovibles en fin de disque) : il en faut au moins $(Taille ($besoin + $(if ($EspaceGo -gt 0) { $voulu } else { $plancher }))) pour l'installateur et AetherOS. Utilisez une clé USB."
     }
 }
 $libreEsp = (Get-Volume -Partition $esp).SizeRemaining
@@ -210,7 +218,10 @@ Dire 'Ce qui sera fait'
 Etape "réduire ${lettre}: de $(Taille $reduction) (il restera $(Taille ($volume.SizeRemaining - $reduction)) libres pour Windows)"
 if ($null -eq $reductible) { Etape '  (possibilité de réduction non vérifiée : relancez en administrateur pour la vérifier)' }
 Etape "créer une partition de $(Taille $besoin) et y écrire l'installateur"
-if ($espace -gt 0) { Etape "laisser $(Taille $espace) libres pour AetherOS à côté de Windows$(if ($aImporter) { " (dont $(Taille $aImporter) de dossiers à importer)" })" }
+if ($espace -gt 0) {
+    Etape "laisser $(Taille $espace) libres pour AetherOS à côté de Windows$(if ($aImporter) { " (dont $(Taille $aImporter) de dossiers à importer)" })"
+    if ($EspaceGo -lt 0 -and $espace -lt $ideal) { Etape "  (moins que les $(Taille $ideal) conseillés : le disque n'a pas plus de place à donner)" }
+}
 else { Etape 'aucune place réservée pour AetherOS (-EspaceGo 0) : il faudra l''installer sur un autre disque' }
 Etape 'copier le chargeur de démarrage d''AetherOS sur la partition système EFI (environ 7 Mo)'
 if ($libreEsp -and $libreEsp -lt 12MB) { Arret 'la partition système EFI n''a pas 12 Mo libres pour le chargeur de démarrage.' }
