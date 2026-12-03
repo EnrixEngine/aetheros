@@ -1,0 +1,99 @@
+#!/usr/bin/python3
+"""Ce que l'installateur AetherOS fait avec les droits d'administrateur (session live seulement).
+
+Autorisé sans mot de passe pour liveuser (/etc/sudoers.d/aetheros-installateur) :
+
+    aetheros-installateur-racine rapport              copie le rapport laissé par Windows, rend son chemin
+    aetheros-installateur-racine installer <dossier>  lance Anaconda avec <dossier>/ks.cfg
+    aetheros-installateur-racine redemarrer
+"""
+import importlib.machinery
+import importlib.util
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+
+ETAT = "/tmp/aetheros_installation"       # lu par les sections communes (commun.ks)
+PRIVE = "/run/aetheros-installateur"      # le fichier d'installation, avec ses secrets
+
+
+def rappel():
+    chargeur = importlib.machinery.SourceFileLoader("aetheros_rappel", "/usr/libexec/aetheros-rappel")
+    spec = importlib.util.spec_from_loader("aetheros_rappel", chargeur)
+    module = importlib.util.module_from_spec(spec)
+    chargeur.exec_module(module)
+    return module
+
+
+def rapport():
+    chemin = rappel().trouver_rapport()
+    if not chemin:
+        return 0
+    os.chmod(chemin, 0o644)
+    print(chemin)
+    return 0
+
+
+def installer(dossier):
+    utilisateur = os.environ.get("SUDO_USER") or "liveuser"
+    try:
+        u = pwd.getpwnam(utilisateur)
+    except KeyError:
+        u = None
+    st = os.stat(dossier)
+    if u and st.st_uid != u.pw_uid:
+        print(f"{dossier} n'appartient pas à {utilisateur}", file=sys.stderr)
+        return 2
+    os.makedirs(ETAT, exist_ok=True)
+    os.makedirs(PRIVE, mode=0o700, exist_ok=True)
+    ks = os.path.join(PRIVE, "ks.cfg")
+    shutil.move(os.path.join(dossier, "ks.cfg"), ks)
+    os.chown(ks, 0, 0)
+    os.chmod(ks, 0o600)
+    for nom in ("langue.env", "choix.txt"):
+        if os.path.exists(os.path.join(dossier, nom)):
+            shutil.copyfile(os.path.join(dossier, nom), os.path.join(ETAT, nom))
+    if os.path.exists(os.path.join(dossier, "migration.json")):
+        shutil.copyfile(os.path.join(dossier, "migration.json"), os.path.join(ETAT, "migration.json"))
+        os.chmod(os.path.join(ETAT, "migration.json"), 0o600)
+    env = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8")
+    try:
+        code = subprocess.call(["anaconda", "--liveinst", "--cmdline", f"--kickstart={ks}"], env=env)
+    finally:
+        try:
+            os.remove(ks)
+        except OSError:
+            pass
+    # Journaux d'Anaconda lisibles par la session live (rapport d'essai en cas d'échec)
+    for nom in ("anaconda.log", "storage.log", "program.log", "packaging.log"):
+        try:
+            shutil.copyfile(os.path.join("/tmp", nom), os.path.join(dossier, nom))
+            if u:
+                os.chown(os.path.join(dossier, nom), u.pw_uid, u.pw_gid)
+        except OSError:
+            pass
+    return code
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        print("à lancer en administrateur", file=sys.stderr)
+        return 1
+    action = sys.argv[1]
+    if action == "rapport":
+        return rapport()
+    if action == "installer" and len(sys.argv) == 3:
+        return installer(os.path.realpath(sys.argv[2]))
+    if action == "redemarrer":
+        return subprocess.call(["systemctl", "reboot"])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
