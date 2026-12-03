@@ -45,7 +45,7 @@ ApplicationWindow {
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
         { key: "bluetooth", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
           glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7" },
-        { key: "apparence", title: "Apparence", sub: "Thème sombre ou clair, fond d'écran",
+        { key: "apparence", title: "Apparence", sub: "Thème, couleur d'accent, fond d'écran et styles",
           glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
         { key: "comptes", title: "Comptes", sub: "Les personnes qui utilisent ce PC",
           glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
@@ -902,6 +902,38 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
             }
+            Caption { text: "Couleur d'accent"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    last: true
+                    title: a.accentFond ? "Du fond d'écran" : "Accent"
+                    sub: ""
+                    Repeater {
+                        model: ["#3ee0e0", "#4c8dff", "#9a7bff", "#ff6ba6", "#ff5c5c", "#ff9f43", "#f5c56b", "#4ade9c", "#9aa0a6"]
+                        delegate: Item {
+                            id: sw
+                            required property string modelData
+                            readonly property bool chosen: !a.accentFond && (a.accent || "").toLowerCase() === modelData
+                            implicitWidth: 26; implicitHeight: 26
+                            activeFocusOnTab: true
+                            Keys.onSpacePressed: backend.setAccent(modelData)
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 22; height: 22; radius: 11
+                                color: sw.modelData
+                                border.width: sw.chosen || sw.activeFocus ? 2 : 0
+                                border.color: win.ink
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setAccent(sw.modelData) }
+                            ToolTip.visible: swHover.hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: sw.modelData === "#3ee0e0" ? "Cyan AetherOS (par défaut)" : sw.modelData
+                            HoverHandler { id: swHover }
+                        }
+                    }
+                    Pill { text: "Du fond d'écran"; primary: a.accentFond === true; onClicked: backend.setAccent("fond") }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Caption { text: "Fond d'écran"; Layout.leftMargin: 4; Layout.fillWidth: true }
@@ -947,6 +979,45 @@ ApplicationWindow {
                         }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setWallpaper(tile.modelData.path) }
                     }
+                }
+            }
+            Caption { text: "Mes styles"; Layout.leftMargin: 4; Layout.topMargin: 10 }
+            Card {
+                id: stylesCard
+                property string naming: "no"
+                Repeater {
+                    model: a.styles || []
+                    delegate: SettingRow {
+                        required property var modelData
+                        title: modelData.nom
+                        sub: (modelData.accentFond ? "Accent du fond d'écran" : "Accent " + modelData.accent) + (modelData.date ? " · enregistré le " + modelData.date : "")
+                        glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z"
+                        glyphTint: modelData.accentFond ? win.inkSoft : modelData.accent
+                        IconButton { glyph: "M10 3v9M6.500 8.500l3.500 3.500 3.500-3.500M4 15.500h12"; hint: "Exporter pour le partager"; onClicked: backend.exportStyle(modelData.id) }
+                        IconButton { glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer ce style"; onClicked: backend.deleteStyle(modelData.id) }
+                        Pill { text: "Appliquer"; onClicked: backend.applyStyle(modelData.id) }
+                    }
+                }
+                SettingRow {
+                    last: a.precedent !== true
+                    title: stylesCard.naming === "yes" ? "Nom du style" : "Enregistrer le style actuel"
+                    sub: stylesCard.naming === "yes" ? "" : "Thème, couleurs, accent et fond d'écran, à réappliquer ou partager"
+                    glyph: "M10 4.500v11M4.500 10h11"
+                    glyphTint: win.accentInk
+                    Field { id: styleName; visible: stylesCard.naming === "yes"; placeholderText: "Mon style"; onAccepted: saveBtn.clicked() }
+                    Pill { visible: stylesCard.naming === "yes"; text: "Annuler"; onClicked: { stylesCard.naming = "no"; styleName.text = "" } }
+                    Pill { id: saveBtn; visible: stylesCard.naming === "yes"; primary: true; text: "Enregistrer"; enabled: styleName.text.trim() !== ""
+                           onClicked: { backend.saveStyle(styleName.text); stylesCard.naming = "no"; styleName.text = "" } }
+                    Pill { visible: stylesCard.naming !== "yes"; text: "Importer…"; onClicked: backend.importStyle() }
+                    Pill { visible: stylesCard.naming !== "yes"; text: "Enregistrer"; onClicked: stylesCard.naming = "yes" }
+                }
+                SettingRow {
+                    last: true
+                    visible: a.precedent === true
+                    title: "Revenir au style précédent"
+                    sub: "Annule le dernier changement d'apparence"
+                    glyph: "M4.500 8.500h8a3.500 3.500 0 0 1 0 7H9M7.500 5.500l-3 3 3 3"
+                    Pill { text: "Revenir"; onClicked: backend.applyStyle(".precedent") }
                 }
             }
         }

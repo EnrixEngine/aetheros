@@ -9,6 +9,7 @@ accessibles par « Réglages avancés », qui ouvre le module KDE correspondant.
     aetheros-parametres [page]
 """
 import json
+import re
 import os
 import shlex
 import shutil
@@ -373,9 +374,54 @@ def current_wallpaper():
     return ""
 
 
+STYLES = os.path.join(HOME, ".local/share/aetheros/styles")
+PRECEDENT = os.path.join(STYLES, ".precedent.json")
+ACCENT_DEFAUT = "#3ee0e0"
+
+
+def kread(group, key, file="kdeglobals"):
+    return sh(["kreadconfig6", "--file", file, "--group", group, "--key", key])[1]
+
+
+def current_style():
+    """Ce qui fait l'apparence du bureau : thème global, couleurs, accent, fond d'écran."""
+    accent = ""
+    raw = kread("General", "AccentColor")
+    try:
+        r, g, b = (int(x) for x in raw.split(",")[:3])
+        accent = f"#{r:02x}{g:02x}{b:02x}"
+    except ValueError:
+        if raw.startswith("#"):
+            accent = raw[:7].lower()
+    return {"lookandfeel": kread("KDE", "LookAndFeelPackage"), "couleurs": kread("General", "ColorScheme"),
+            "accent": accent or ACCENT_DEFAUT, "accentFond": kread("General", "accentColorFromWallpaper") == "true",
+            "fond": current_wallpaper()}
+
+
+def saved_styles():
+    out = []
+    try:
+        names = sorted(os.listdir(STYLES))
+    except OSError:
+        names = []
+    for name in names:
+        if not name.endswith(".json") or name.startswith("."):
+            continue
+        try:
+            with open(os.path.join(STYLES, name), encoding="utf-8") as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            continue
+        st["id"] = name[:-5]
+        out.append(st)
+    return out
+
+
 def load_apparence():
-    return {"wallpapers": wallpapers(), "wallpaper": current_wallpaper(),
-            "theme": "sombre" if is_dark() else "clair"}
+    cur = current_style()
+    return {"wallpapers": wallpapers(), "wallpaper": cur["fond"],
+            "theme": "sombre" if is_dark() else "clair", "accent": cur["accent"], "accentFond": cur["accentFond"],
+            "styles": saved_styles(), "precedent": os.path.exists(PRECEDENT)}
 
 
 # --------------------------------------------------------------------------- Comptes
@@ -762,6 +808,7 @@ class Backend(QObject):
         package, wallpaper = THEMES[mode]
 
         def job():
+            self._snapshot()
             code, _, err = sh(["plasma-apply-lookandfeel", "--apply", package], 60)
             if code != 0:
                 self._said.emit("Le thème n'a pas pu être appliqué." + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
@@ -773,6 +820,149 @@ class Backend(QObject):
                 # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
                 sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
             self._themed.emit(is_dark())
+            self._load("apparence")
+        self._thread(job)
+
+    # ---- styles (gestionnaire de thèmes)
+    def _snapshot(self):
+        """Garde le style actuel pour « Revenir au style précédent »."""
+        try:
+            os.makedirs(STYLES, exist_ok=True)
+            with open(PRECEDENT, "w", encoding="utf-8") as f:
+                json.dump(current_style(), f)
+        except OSError:
+            pass
+
+    def _apply_style(self, st):
+        cur = current_style()
+        if st.get("lookandfeel") and st["lookandfeel"] != cur["lookandfeel"]:
+            sh(["plasma-apply-lookandfeel", "--apply", st["lookandfeel"]], 60)
+        sh(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "accentColorFromWallpaper",
+            "true" if st.get("accentFond") else "false"])
+        cmd = ["plasma-apply-colorscheme"]
+        if not st.get("accentFond"):
+            cmd += ["--accent-color", st.get("accent") or ACCENT_DEFAUT]
+        sh(cmd + [st.get("couleurs") or "AETHER"], 30)
+        if st.get("fond") and os.path.exists(st["fond"]) and st["fond"] != cur["fond"]:
+            sh(["plasma-apply-wallpaperimage", st["fond"]], 30)
+        sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
+        self._themed.emit(is_dark())
+
+    @Slot(str)
+    def setAccent(self, color):
+        def job():
+            self._snapshot()
+            st = current_style()
+            st["accentFond"] = color == "fond"
+            if color != "fond":
+                st["accent"] = color
+            self._apply_style(st)
+            self._load("apparence")
+        self._thread(job)
+
+    @Slot(str)
+    def saveStyle(self, name):
+        name = name.strip()[:60]
+        if not name:
+            return
+        st = dict(current_style(), nom=name, date=time.strftime("%d/%m/%Y"))
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "style"
+        try:
+            os.makedirs(STYLES, exist_ok=True)
+            with open(os.path.join(STYLES, slug + ".json"), "w", encoding="utf-8") as f:
+                json.dump(st, f, ensure_ascii=False, indent=1)
+        except OSError:
+            self._on_said("Le style n'a pas pu être enregistré.", "bad")
+            return
+        self._on_said(f"Style « {name} » enregistré.", "ok")
+        self.refresh("apparence")
+
+    def _style_file(self, ident):
+        return os.path.join(STYLES, os.path.basename(ident) + ".json")
+
+    @Slot(str)
+    def applyStyle(self, ident):
+        def job():
+            path = PRECEDENT if ident == ".precedent" else self._style_file(ident)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    st = json.load(f)
+            except (OSError, ValueError):
+                self._said.emit("Ce style est illisible.", "bad")
+                return
+            if ident != ".precedent":
+                self._snapshot()
+            self._apply_style(st)
+            if ident == ".precedent":
+                try:
+                    os.remove(PRECEDENT)
+                except OSError:
+                    pass
+            self._said.emit("Style appliqué.", "ok")
+            self._load("apparence")
+        self._thread(job)
+
+    @Slot(str)
+    def deleteStyle(self, ident):
+        try:
+            os.remove(self._style_file(ident))
+        except OSError:
+            pass
+        self.refresh("apparence")
+
+    @Slot(str)
+    def exportStyle(self, ident):
+        """Un fichier .aetherstyle (style + fond d'écran) dans les téléchargements, à partager."""
+        import zipfile
+        try:
+            with open(self._style_file(ident), encoding="utf-8") as f:
+                st = json.load(f)
+            dest = os.path.join(sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, ident + ".aetherstyle")
+            with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+                fond = st.get("fond", "")
+                if fond and os.path.isfile(fond):
+                    z.write(fond, "fond" + os.path.splitext(fond)[1].lower())
+                    st["fond"] = "fond" + os.path.splitext(fond)[1].lower()
+                z.writestr("style.json", json.dumps(st, ensure_ascii=False, indent=1))
+        except (OSError, ValueError) as err:
+            self._on_said(f"Le style n'a pas pu être exporté ({err}).", "bad")
+            return
+        self._on_said(f"Style exporté : {dest}", "ok")
+
+    @Slot()
+    def importStyle(self):
+        def job():
+            import zipfile
+            code, out, _ = sh(["kdialog", "--title", "Importer un style", "--getopenfilename",
+                               sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "Styles AetherOS (*.aetherstyle)"], 600)
+            if code != 0 or not out:
+                return
+            try:
+                with zipfile.ZipFile(out) as z:
+                    st = json.loads(z.read("style.json"))
+                    nom = str(st.get("nom") or os.path.splitext(os.path.basename(out))[0])[:60]
+                    slug = re.sub(r"[^a-z0-9]+", "-", nom.lower()).strip("-") or "style"
+                    fond = os.path.basename(str(st.get("fond", "")))
+                    if fond and fond in z.namelist() and re.fullmatch(r"fond\.(jpe?g|png|webp|jxl|avif)", fond):
+                        dossier = os.path.join(STYLES, "fonds")
+                        os.makedirs(dossier, exist_ok=True)
+                        cible = os.path.join(dossier, slug + os.path.splitext(fond)[1])
+                        with open(cible, "wb") as f:
+                            f.write(z.read(fond))
+                        st["fond"] = cible
+                    else:
+                        st["fond"] = ""
+                keep = {k: st.get(k) for k in ("lookandfeel", "couleurs", "accent", "accentFond", "fond")}
+                keep.update(nom=nom, date=time.strftime("%d/%m/%Y"))
+                if keep["accent"] and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(keep["accent"])):
+                    keep["accent"] = ACCENT_DEFAUT
+                os.makedirs(STYLES, exist_ok=True)
+                with open(os.path.join(STYLES, slug + ".json"), "w", encoding="utf-8") as f:
+                    json.dump(keep, f, ensure_ascii=False, indent=1)
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+                self._said.emit("Ce fichier n'est pas un style AetherOS.", "bad")
+                return
+            self._said.emit(f"Style « {nom} » importé.", "ok")
             self._load("apparence")
         self._thread(job)
 
