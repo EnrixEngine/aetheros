@@ -23,6 +23,11 @@ python3 /usr/bin/exedoctor --help > /dev/null
 install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
 python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
+
+# Magasin (lanceurs, applications Flathub, programmes Windows)
+install -d /usr/share/aetheros/magasin
+install -m644 /ctx/magasin/* /usr/share/aetheros/magasin/
+python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 
 # --- Fichiers système (associations de fichiers, Firefox, etc.)
@@ -40,7 +45,7 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
     sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
-chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport
+chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
 # marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont

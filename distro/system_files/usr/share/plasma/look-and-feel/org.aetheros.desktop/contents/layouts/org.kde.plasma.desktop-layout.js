@@ -23,7 +23,7 @@ tasks.currentConfigGroup = ["General"]
 tasks.writeConfig("launchers", [
     "preferred://filemanager",
     "applications:org.mozilla.firefox.desktop",   // nom exact : reste épinglé même tant que le navigateur s'installe
-    "applications:io.github.kolunmi.Bazaar.desktop",
+    "applications:aetheros-magasin.desktop",
     "applications:steam.desktop",
     "applications:org.kde.konsole.desktop"
 ])

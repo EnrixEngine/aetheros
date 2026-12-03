@@ -14,6 +14,7 @@ personnalisable, sécurité qui prévient sans restreindre, installation simple.
 | `distro/` | Définition de l'OS (image, paquets, réglages système) et de l'ISO d'installation (`distro/live/`). |
 | `migration/` | Outils à lancer sous Windows pour passer à AetherOS sans clé USB en gardant ses dossiers. |
 | `parametres/` | L'application Paramètres d'AetherOS. |
+| `magasin/` | Le magasin : lanceurs de jeux, applications Flathub, programmes Windows installés. |
 
 ## État actuel
 
@@ -41,6 +42,13 @@ Version en cours : **0.1** (début de la feuille de route).
   `docs/INSTALLATION.md`.
 - **Passage depuis Windows** (`migration/`) : analyse du PC, préparation sans clé USB, écran de rappel
   dans l'installateur, import des dossiers et réinstallation des logiciels reconnus au premier démarrage.
+- **Magasin** (`magasin/`) : lanceurs de jeux en un clic (Steam, Heroic, Lutris en natif ; Battle.net,
+  EA App, Ubisoft Connect, Rockstar par l'outil de compatibilité), applications Flathub avec sélection
+  et recherche, « Mes programmes » (lancer, réanalyser, réparer, changer de Proton, retirer).
+  Compatibilité calculée pour ce PC sur chaque fiche.
+- **Diagnostic après plantage** (exedoctor) : journal de chaque lancement, explication en français,
+  nouvel essai automatique avec une autre configuration, mémorisation de celle qui marche, liens
+  ProtonDB / PCGamingWiki / WineHQ.
 - **Rapport d'essai** : menu « Rapport d'essai », un fichier texte sur le bureau, rien n'est envoyé.
 - **Vérifié en machine virtuelle** : `.exe` et `.msi` (Notepad++, 7-Zip), extensions Firefox,
   installation depuis l'ISO sur disque vierge, pare-feu, import des dossiers depuis une fausse
@@ -48,8 +56,7 @@ Version en cours : **0.1** (début de la feuille de route).
 - **Pas encore essayé** : jeux (la machine virtuelle n'a pas de carte graphique), installation à
   côté d'un vrai Windows, Secure Boot sur un vrai PC, préparation réelle sous Windows, le lecteur de
   musique et la nouvelle barre.
-- **Pas encore fait** : installateur à l'apparence d'AetherOS, magasin maison, diagnostic après
-  plantage, bac à sable, gestionnaire de thèmes, et le reste de `docs/OBJECTIFS.md`.
+- **Pas encore fait** : installateur à l'apparence d'AetherOS, bac à sable, gestionnaire de thèmes, et le reste de `docs/OBJECTIFS.md`.
 
 Captures d'écran : `docs/captures/`.
 
