@@ -110,6 +110,16 @@ CFG
 echo 'LANG=fr_FR.UTF-8' > /etc/locale.conf
 echo 'KEYMAP=fr' > /etc/vconsole.conf
 install -Dm644 "$SRC/kxkbrc" /etc/xdg/kxkbrc
+# Le bureau suit la disposition du système (celle que rend localectl) : sans elle, clavier américain.
+mkdir -p /etc/X11/xorg.conf.d
+cat > /etc/X11/xorg.conf.d/00-keyboard.conf <<'CFG'
+Section "InputClass"
+        Identifier "system-keyboard"
+        MatchIsKeyboard "on"
+        Option "XkbLayout" "fr"
+        Option "XkbModel" "pc105"
+EndSection
+CFG
 
 # ---------------------------------------------------------------- ce que la fabrication de l'ISO attend
 dnf install -y grub2-efi-x64-cdboot xorriso isomd5sum

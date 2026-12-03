@@ -6,11 +6,13 @@ Autorisé sans mot de passe pour liveuser (/etc/sudoers.d/aetheros-installateur)
     aetheros-installateur-racine rapport              copie le rapport laissé par Windows, rend son chemin
     aetheros-installateur-racine installer <dossier>  lance Anaconda avec <dossier>/ks.cfg
     aetheros-installateur-racine redemarrer
+    aetheros-installateur-racine clavier <disposition> [variante]   clavier de la session live
 """
 import importlib.machinery
 import importlib.util
 import os
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -87,6 +89,15 @@ def installer(dossier):
     return code
 
 
+def clavier(disposition, variante=""):
+    """La disposition du système live (localed), que le bureau suit aussitôt."""
+    nom = re.compile(r"[a-z0-9_-]{1,24}")
+    if not nom.fullmatch(disposition) or (variante and not nom.fullmatch(variante)):
+        print("disposition de clavier refusée", file=sys.stderr)
+        return 2
+    return subprocess.call(["localectl", "--no-convert", "set-x11-keymap", disposition, "pc105", variante])
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__, file=sys.stderr)
@@ -99,6 +110,8 @@ def main():
         return rapport()
     if action == "installer" and len(sys.argv) == 3:
         return installer(os.path.realpath(sys.argv[2]))
+    if action == "clavier" and len(sys.argv) in (3, 4):
+        return clavier(*sys.argv[2:])
     if action == "redemarrer":
         return subprocess.call(["systemctl", "reboot"])
     print(__doc__, file=sys.stderr)

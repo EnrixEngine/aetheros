@@ -110,11 +110,12 @@ def sh(cmd, timeout=30, entree=None):
 def appliquer_clavier(code):
     """Donne à la session live la disposition choisie : ce qu'on tape est ce qu'aura le système installé.
 
-    KDE relit kxkbrc quand on le lui signale (signal reloadConfig de org.kde.keyboard)."""
+    Le bureau suit la disposition du système (localed) : c'est elle qu'on change, par l'outil
+    administrateur. Le réglage de KDE (kxkbrc) reçoit la même valeur, pour que les deux s'accordent."""
     disposition, _, variante = code.partition(":")
     for cle, valeur in (("Use", "true"), ("LayoutList", disposition), ("VariantList", variante)):
-        sh(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", cle, valeur], 5)
-    sh(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"], 5)
+        sh(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", cle, valeur], 5)
+    sh(racine("clavier", disposition, variante), 15)
 
 
 def taille(octets):
