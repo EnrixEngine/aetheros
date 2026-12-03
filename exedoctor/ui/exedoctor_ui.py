@@ -207,6 +207,16 @@ class Backend(QObject):
         self._timer.start()
 
     @Slot()
+    def launchSandbox(self):
+        """Lance isolé : ni dossier personnel, ni Internet, rien dans le menu. Pour un fichier douteux."""
+        if self._state != "report":
+            return
+        self._set("running", "Bac à sable", "Le programme ne verra ni vos fichiers ni Internet. "
+                  "Ce qu'il crée disparaît à la fermeture.")
+        threading.Thread(target=self._work, args=(False, True), daemon=True).start()
+        self._timer.start()
+
+    @Slot()
     def cancel(self):
         if self._state == "report":
             QGuiApplication.exit(1)
@@ -216,10 +226,10 @@ class Backend(QObject):
             self._hidden = True
             self.hideWindow.emit()
 
-    def _work(self, fix):
+    def _work(self, fix, sandbox=False):
         if fix and not self.core.apply_system_fixes(self.rep):
             self._events.put(("status", "Les corrections n'ont pas pu être appliquées. Lancement sans elles."))
-        code, diag = self.core.run_with_recovery(self.path, self.rep,
+        code, diag = self.core.run_with_recovery(self.path, self.rep, sandbox=sandbox,
                                                  log=lambda m: self._events.put(("log", m)))
         self._events.put(("exit", (code, diag)))
 

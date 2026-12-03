@@ -811,7 +811,40 @@ def create_shortcuts(prefix):
     return added
 
 
-def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
+SANDBOX_ROOT = "~/.local/share/exedoctor/bac-a-sable"
+
+
+def sandbox_available():
+    return platform.system() == "Linux" and bool(shutil.which("bwrap"))
+
+
+def sandbox_wrap(cmd, prefix, path, network=False):
+    """Enveloppe une commande dans un bac à sable (bubblewrap) : tout le système en lecture seule,
+    dossier personnel remplacé par un dossier vide, seul l'environnement du programme est modifiable,
+    réseau coupé sauf demande. L'affichage, le son et la carte graphique restent accessibles."""
+    home = os.path.expanduser("~")
+    w = ["bwrap", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--proc", "/proc",
+         "--tmpfs", "/tmp", "--tmpfs", home, "--die-with-parent", "--unshare-pid", "--unshare-ipc"]
+    if os.path.isdir("/tmp/.X11-unix"):
+        w += ["--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix"]
+    w += ["--bind", prefix, prefix]
+    # composants de Proton (lecture seule, sauf le moteur umu qui se met à jour)
+    for d in ("~/.local/share/Steam/compatibilitytools.d", "~/.steam", "~/.local/share/Steam/steamapps/common"):
+        d = os.path.expanduser(d)
+        if os.path.exists(d):
+            w += ["--ro-bind", d, d]
+    umu = os.path.expanduser("~/.local/share/umu")
+    if os.path.isdir(umu):
+        w += ["--bind", umu, umu]
+    dossier = os.path.dirname(os.path.abspath(path))
+    if dossier.startswith(home):
+        w += ["--ro-bind", dossier, dossier]
+    if not network:
+        w += ["--unshare-net"]
+    return w + ["--"] + cmd
+
+
+def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None, sandbox=False, network=False):
     if platform.system() != "Linux":
         print(c("33", "Le mode 'run' ne fonctionne que sous Linux."))
         return 1
@@ -819,6 +852,8 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
         if input("Un problème bloquant a été détecté. Lancer quand même ? [o/N] ").lower() not in ("o", "oui", "y"):
             return 1
     prefix = prefix_for(path)
+    if sandbox:     # environnement à part, jeté à volonté : le programme ne voit rien d'autre
+        prefix = os.path.join(os.path.expanduser(SANDBOX_ROOT), slug(path))
     os.makedirs(prefix, exist_ok=True)
     recipe = os.path.join(prefix, "exedoctor.json")
     saved = load_corrections(recipe)
@@ -869,6 +904,8 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
     if is_msi(path):
         target = ["msiexec", "/i", os.path.basename(path)]    # le dossier courant est celui du fichier
     steps.append(launcher + base + target)
+    if sandbox:
+        steps = [sandbox_wrap(st, prefix, path, network) for st in steps]
 
     # sauvegarde de la recette pour relancer sans refaire l'analyse (les réglages mémorisés sont gardés)
     with open(recipe, "w") as f:
@@ -895,7 +932,7 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
     if code != 0:
         print(c("31", f"Le programme s'est terminé avec une erreur (code {code})."))
     try:
-        added = create_shortcuts(prefix)
+        added = [] if sandbox else create_shortcuts(prefix)     # rien dans le menu depuis le bac à sable
     except OSError:
         added = []
     for n in added:
@@ -1088,7 +1125,7 @@ def save_corrections(path, corr):
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 
-def run_with_recovery(path, rep, log=None, essais=3, assume_yes=True):
+def run_with_recovery(path, rep, log=None, essais=3, assume_yes=True, sandbox=False, network=False):
     """Lance ; si le programme plante, explique pourquoi, réessaie avec une autre configuration et mémorise
     celle qui marche. Rend (code, diagnostic ou None)."""
     def dire(m):
@@ -1098,9 +1135,9 @@ def run_with_recovery(path, rep, log=None, essais=3, assume_yes=True):
     tentes = []
     diag = None
     for n in range(essais):
-        code = prepare_and_run(path, rep, assume_yes=assume_yes, log=log)
+        code = prepare_and_run(path, rep, assume_yes=assume_yes, log=log, sandbox=sandbox, network=network)
         if code == 0 or rep.last_duration >= DUREE_NORMALE or not rep.last_log:
-            if tentes:
+            if tentes and not sandbox:
                 save_corrections(path, rep.corrections)
                 dire("Le programme fonctionne avec ce réglage : il est mémorisé pour les prochains lancements.")
             return code, None
@@ -1381,6 +1418,32 @@ def antivirus_scan(path):
     return {"state": "unavailable", "threat": ""}
 
 
+YARA_REGLES = "/var/lib/aetheros/yara/regles.yarc"
+
+
+def yara_version():
+    try:
+        return int(os.path.getmtime(YARA_REGLES))
+    except OSError:
+        return 0
+
+
+def yara_scan(path):
+    """Règles YARA (comportements typiques de logiciels malveillants). Ce n'est qu'un indice :
+    state clean, suspect (règles touchées) ou unavailable."""
+    if not antivirus_enabled() or not shutil.which("yara") or not yara_version():
+        return {"state": "unavailable", "rules": []}
+    try:
+        p = subprocess.run(["nice", "-n", "10", "yara", "-w", "-C", "-f", YARA_REGLES, path],
+                           capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "unavailable", "rules": []}
+    if p.returncode != 0:
+        return {"state": "unavailable", "rules": []}
+    rules = [l.split()[0] for l in p.stdout.splitlines() if l.strip()]
+    return {"state": "suspect" if rules else "clean", "rules": rules[:8]}
+
+
 def security_check(path, scan=True):
     """Signature, antivirus et réputation, avec mémoire : un fichier déjà analysé avec les mêmes
     définitions n'est pas relu. Chaque analyse est consignée pour la page Sécurité des paramètres."""
@@ -1400,11 +1463,15 @@ def security_check(path, scan=True):
         av = hit["av"]
     else:
         av = antivirus_scan(path)
+    if hit and hit.get("yv") == yara_version() and "yara" in hit:
+        ya = hit["yara"]
+    else:
+        ya = yara_scan(path)
     rep = reputation_check(sha, hit)
     if sha:
         state = sec_load(SEC_STATE, {})          # relu : l'analyse a pu durer
         cache = state.setdefault("cache", {})
-        entry = {"sig": sig, "av": av, "db": db}
+        entry = {"sig": sig, "av": av, "db": db, "yara": ya, "yv": yara_version()}
         if rep["state"] in ("known", "malicious", "unknown"):
             entry["rep"] = rep
         elif hit and "rep" in hit:
@@ -1417,7 +1484,7 @@ def security_check(path, scan=True):
                         "date": int(__import__("time").time()), "sig": sig, "av": av, "rep": rep})
         state["history"] = history[-60:]
         sec_save(SEC_STATE, state)
-    return {"sig": sig, "av": av, "rep": rep, "sha": sha}
+    return {"sig": sig, "av": av, "rep": rep, "sha": sha, "yara": ya}
 
 
 def security_level(sec):
@@ -1447,6 +1514,11 @@ def security_row(sec):
                        "Ne le lancez que si vous êtes sûr de sa provenance."}
     if rep == "known":
         about += ", fichier répertorié parmi les logiciels publiés"
+    ya = sec.get("yara") or {}
+    if ya.get("state") == "suspect" and rep != "known" and sig["state"] != "valid":
+        regles = ", ".join(r.replace("_", " ") for r in ya.get("rules", [])[:3])
+        return {"label": "Sécurité", "title": "Comportement suspect repéré", "state": "warn",
+                "sub": f"Indices relevés : {regles}. Ce n'est pas une certitude : essayez-le d'abord dans le bac à sable."}
     if sig["state"] == "invalid":
         return {"label": "Sécurité", "title": "Fichier modifié après sa signature", "state": "bad",
                 "sub": f"Il ne correspond plus à ce que {signer} a publié. Téléchargez-le à nouveau depuis le site officiel."}
@@ -1566,7 +1638,9 @@ def summary(path, rep, sec=None):
         banner = "Attention : ce fichier est signalé comme dangereux. La décision vous appartient."
     return {"name": title or os.path.splitext(name)[0], "file": name, "size": size, "kind": kind,
             "score": score, "level": level, "banner": banner, "rows": rows,
-            "windows": bool(rep.blocking) and windows_installed()}
+            "windows": bool(rep.blocking) and windows_installed(),
+            "sandbox": sandbox_available() and (danger or rows[-1]["state"] in ("warn", "bad")
+                                                 or sec["sig"]["state"] in ("none", "invalid"))}
 
 
 # ---------------------------------------------------------------------------
@@ -1679,6 +1753,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="sortie JSON")
     ap.add_argument("--dry-run", action="store_true", help="run : affiche les commandes sans lancer")
     ap.add_argument("-y", "--yes", action="store_true", help="ne pas demander de confirmation")
+    ap.add_argument("--bac-a-sable", action="store_true", help="run : lancer isolé (sans dossier personnel ni réseau)")
+    ap.add_argument("--reseau", action="store_true", help="avec --bac-a-sable : laisser l'accès à Internet")
     a = ap.parse_args()
     if a.action in ("run", "gui") and not a.exe:
         ap.error(f"'{a.action}' nécessite un fichier .exe")
@@ -1700,7 +1776,7 @@ def main():
         if rep.blocking and not a.yes:
             if input("Un problème bloquant a été détecté. Lancer quand même ? [o/N] ").lower() not in ("o", "oui", "y"):
                 return 1
-        code, diag = run_with_recovery(a.exe, rep, assume_yes=True)
+        code, diag = run_with_recovery(a.exe, rep, assume_yes=True, sandbox=a.bac_a_sable, network=a.reseau)
         if diag:
             print(c("31", diagnostic_text(diag)))
         return code

@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Met à jour les règles YARA utilisées par la sécurité d'AetherOS (comportements typiques de
+# logiciels malveillants). Source : YARA Forge, jeu de règles « core » (règles publiques
+# sélectionnées pour leur faible taux de fausses alertes). Lancé chaque semaine par aetheros-yara.timer.
+set -euo pipefail
+DEST=/var/lib/aetheros/yara
+URL="https://github.com/YARAHQ/yara-forge/releases/latest/download/yara-forge-rules-core.zip"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL --retry 3 -o "$tmp/regles.zip" "$URL"
+python3 - "$tmp/regles.zip" "$tmp/regles.yar" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    nom = next(n for n in z.namelist() if n.endswith(".yar"))
+    with z.open(nom) as src, open(sys.argv[2], "wb") as dst:
+        dst.write(src.read())
+PY
+yarac -w "$tmp/regles.yar" "$tmp/regles.yarc"
+install -d -m 755 "$DEST"
+install -m 644 "$tmp/regles.yarc" "$DEST/regles.yarc.new"
+mv -f "$DEST/regles.yarc.new" "$DEST/regles.yarc"
+echo "règles YARA à jour : $(du -h "$DEST/regles.yarc" | cut -f1)"

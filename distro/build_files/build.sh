@@ -8,7 +8,7 @@ VERSION="0.1"
 # --- Paquets ajoutés à la base
 # python3-pyside6 : interface Qt des outils AetherOS. rsms-inter-fonts : police de l'identité.
 # clamav : analyse antivirus des programmes Windows. osslsigncode : vérification de leur signature.
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
 dnf5 clean all
@@ -64,6 +64,9 @@ systemctl enable aetheros-applications.service
 # Venue de Windows : import des dossiers personnels au premier démarrage (voir migration/)
 chmod 755 /usr/libexec/aetheros-import /usr/libexec/aetheros-import-avis
 systemctl enable aetheros-import.service
+# Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
+chmod 755 /usr/libexec/aetheros-yara
+systemctl enable aetheros-yara.timer
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
 # l'image est copiee et enregistree sans ouvrir de fenetre (aetheros-capture.desktop).

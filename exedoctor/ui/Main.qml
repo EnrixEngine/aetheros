@@ -449,6 +449,14 @@ ApplicationWindow {
                 }
             }
             ActionButton {
+                visible: backend.state === "report" && win.info.sandbox === true
+                text: "Bac à sable"
+                onClicked: backend.launchSandbox()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: "Lancer isolé : sans accès à vos fichiers ni à Internet"
+            }
+            ActionButton {
                 visible: backend.state === "report" && win.info.windows === true
                 text: "Redémarrer sous Windows"
                 onClicked: backend.restartToWindows()
