@@ -10,6 +10,9 @@
 #   aetheros-rapport            écrit le rapport et l'annonce (menu « Rapport d'essai »)
 #   aetheros-rapport --sortie F écrit le rapport dans F, sans fenêtre
 set -u
+# Les commandes du rapport parlent anglais (sorties stables) ; la langue de la session est gardée
+# pour ce qu'on ouvre à la fin.
+langue_session="${LANG:-}"
 LANG=C.UTF-8
 
 bureau="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Bureau")"
@@ -125,5 +128,6 @@ if command -v notify-send >/dev/null; then
     notify-send -a "Rapport d'essai" -i document-save "Rapport d'essai enregistré" \
         "$(basename "$sortie") ($taille) est sur votre bureau. Rien n'a été envoyé : transmettez-le vous-même."
 fi
-command -v dolphin >/dev/null && dolphin --select "$sortie" >/dev/null 2>&1 &
+[ -n "$langue_session" ] || langue_session="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d '"')"
+command -v dolphin >/dev/null && LANG="${langue_session:-fr_FR.UTF-8}" dolphin --select "$sortie" >/dev/null 2>&1 &
 exit 0
