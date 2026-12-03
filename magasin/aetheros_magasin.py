@@ -230,6 +230,16 @@ def fiche_app(app_id, deja, nom=""):
     return a
 
 
+def logo(ident):
+    """Le tracé SVG du logo d'un lanceur (dossier logos), ou ''."""
+    try:
+        with open(os.path.join(HERE, "logos", ident + ".svg"), encoding="utf-8") as f:
+            trace = re.search(r'<path d="([^"]+)"', f.read())
+    except OSError:
+        return ""
+    return trace.group(1) if trace else ""
+
+
 # ------------------------------------------------------------------ rayons
 def rayon_lanceurs():
     deja = installes()
@@ -237,13 +247,13 @@ def rayon_lanceurs():
     for l in LANCEURS:
         badge, libelle = compat(l["methode"])
         f = {"id": l["id"], "nom": l["nom"], "resume": l["sous"], "badge": badge, "badgeTexte": libelle,
-             "raison": l["raison"], "methode": "Version Linux" if l["methode"] == "natif" else "Proton (programme Windows)",
-             "type": "flatpak" if l.get("flatpak") else "windows", "icone": "", "lettre": l["nom"][0]}
+             "raison": l["raison"], "methode": "Version Linux" if l["methode"] == "natif" else "avec Proton",
+             "type": "flatpak" if l.get("flatpak") else "windows", "icone": "", "lettre": l["nom"][0], "logo": logo(l["id"])}
         if l.get("flatpak"):
             f["flatpak"] = l["flatpak"]
             f["installe"] = l["flatpak"] in deja or bool(l.get("systeme") and shutil.which(l["systeme"]))
             info = catalogue().get(l["flatpak"])
-            if info and info.get("icone"):
+            if info and info.get("icone") and not f["logo"]:
                 f["icone"] = QUrl.fromLocalFile(info["icone"]).toString()
         else:
             f["installe"] = bool(programme_windows(l["fichier"]))

@@ -33,8 +33,9 @@ install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
 python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
 
 # Magasin (lanceurs, applications Flathub, programmes Windows)
-install -d /usr/share/aetheros/magasin
-install -m644 /ctx/magasin/* /usr/share/aetheros/magasin/
+install -d /usr/share/aetheros/magasin/logos
+install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /usr/share/aetheros/magasin/
+install -m644 /ctx/magasin/logos/*.svg /usr/share/aetheros/magasin/logos/
 python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 

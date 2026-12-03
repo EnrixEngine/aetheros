@@ -85,12 +85,13 @@ ApplicationWindow {
         id: pill
         property bool primary: false
         property bool danger: false
+        property bool accentue: false       // contour et texte cyan tant qu'il n'est pas `primary`
         implicitHeight: 32
         leftPadding: 14; rightPadding: 14
         font.family: win.face; font.pixelSize: 13; font.weight: Font.DemiBold
         contentItem: Text {
             text: pill.text; font: pill.font
-            color: pill.primary ? "#04181a" : pill.danger ? win.red : win.ink
+            color: pill.primary ? "#04181a" : pill.danger ? win.red : pill.accentue ? win.accentInk : win.ink
             opacity: pill.enabled ? 1 : 0.45
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
@@ -99,60 +100,156 @@ ApplicationWindow {
             color: pill.primary ? (pill.down ? Qt.darker(win.accent, 1.12) : win.accent)
                                 : (pill.down ? win.veil(0.11) : pill.hovered ? win.veil(0.08) : win.veil(0.045))
             border.width: 1
-            border.color: pill.activeFocus ? win.ink : (pill.primary ? "transparent" : win.hairline)
+            border.color: pill.activeFocus ? win.ink : pill.primary ? "transparent"
+                        : pill.accentue ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.45) : win.hairline
+            Behavior on color { ColorAnimation { duration: 140 } }
         }
     }
-    component Badge: Rectangle {
+    // Niveau de compatibilité : un petit anneau, comme l'estimation de la fenêtre de compatibilité.
+    // Plein : natif. Trois quarts : compatible. Moitié : des réglages à faire. Quart : Windows seulement.
+    component Niveau: Row {
+        id: niveau
         property string kind: ""
         property string label: ""
-        implicitWidth: badgeText.implicitWidth + 18
-        implicitHeight: 22
-        radius: 11
-        color: "transparent"
-        border.width: 1
-        border.color: win.badgeColor(kind)
-        Text { id: badgeText; anchors.centerIn: parent; text: parent.label; color: win.badgeColor(parent.kind); font.family: win.face; font.pixelSize: 11; font.weight: Font.DemiBold }
-    }
-    component Tile: Rectangle {
-        // icône de l'application, ou sa première lettre sur un carré dégradé
-        property string source: ""
-        property string letter: "?"
-        implicitWidth: 52; implicitHeight: 52
-        radius: 13
-        gradient: Gradient {
-            GradientStop { position: 0; color: tileImage.status === Image.Ready ? "transparent" : "#2a6f73" }
-            GradientStop { position: 1; color: tileImage.status === Image.Ready ? "transparent" : "#16383b" }
+        readonly property real part: kind === "natif" ? 1 : kind === "compatible" ? 0.75 : kind === "reglages" ? 0.5 : 0.25
+        spacing: 7
+        Shape {
+            width: 14; height: 14
+            anchors.verticalCenter: parent.verticalCenter
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: win.veil(0.16); strokeWidth: 2; fillColor: "transparent"
+                PathAngleArc { centerX: 7; centerY: 7; radiusX: 6; radiusY: 6; startAngle: 0; sweepAngle: 360 }
+            }
+            ShapePath {
+                strokeColor: win.badgeColor(niveau.kind); strokeWidth: 2; fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathAngleArc { centerX: 7; centerY: 7; radiusX: 6; radiusY: 6; startAngle: -90; sweepAngle: 360 * niveau.part }
+            }
         }
-        Image { id: tileImage; anchors.fill: parent; anchors.margins: 2; source: parent.source; sourceSize.width: 128; sourceSize.height: 128; fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true }
-        Label { anchors.centerIn: parent; visible: tileImage.status !== Image.Ready; text: parent.letter; font.pixelSize: 22; font.weight: Font.DemiBold; color: "#f5f5f7" }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: niveau.label
+            color: win.ink
+            font.family: win.face; font.pixelSize: 12; font.weight: Font.Medium
+        }
     }
 
-    // Fiche d'une application ou d'un lanceur
-    component AppCard: Rectangle {
+    // Icône de l'application (catalogue Flathub), ou logo du lanceur au centre d'une orbite dont le
+    // point de lumière change de place d'une fiche à l'autre. À défaut des deux : l'initiale.
+    component Tile: Item {
+        id: tile
+        property string source: ""
+        property string letter: "?"
+        property string logo: ""            // tracé SVG du logo, dans une case de 24
+        readonly property real angle: (letter.charCodeAt(0) * 47) % 360
+        implicitWidth: 52; implicitHeight: 52
+        Image { id: tileImage; anchors.fill: parent; anchors.margins: 2; source: tile.source; sourceSize.width: 128; sourceSize.height: 128; fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true }
+        Item {
+            visible: tileImage.status !== Image.Ready
+            anchors.centerIn: parent
+            width: 52; height: 52
+            scale: tile.width / 52
+            Rectangle { anchors.centerIn: parent; width: 38; height: 38; radius: 19; color: win.veil(0.06) }
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: win.veil(0.14); strokeWidth: 1; fillColor: "transparent"
+                    PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: 0; sweepAngle: 360 }
+                }
+                ShapePath {
+                    strokeColor: win.accentInk; strokeWidth: 1.5; fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: tile.angle - 80; sweepAngle: 80 }
+                }
+            }
+            Rectangle {
+                width: 5; height: 5; radius: 2.5
+                x: 26 + 25 * Math.cos(tile.angle * Math.PI / 180) - 2.5
+                y: 26 + 25 * Math.sin(tile.angle * Math.PI / 180) - 2.5
+                color: win.dark ? "#eaffff" : win.accentInk
+            }
+            Label { anchors.centerIn: parent; visible: tile.logo === ""; text: tile.letter; font.pixelSize: 18; font.weight: Font.DemiBold }
+            Shape {
+                visible: tile.logo !== ""
+                anchors.centerIn: parent
+                width: 24; height: 24
+                scale: 0.9
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath { strokeColor: "transparent"; fillColor: win.ink; fillRule: ShapePath.WindingFill; PathSvg { path: tile.logo } }
+            }
+        }
+    }
+
+    // Fiche d'une application ou d'un lanceur : un carreau de verre éclairé par le haut. Au survol,
+    // le reflet devient une ligne d'horizon et l'action principale s'allume.
+    component AppCard: Item {
         id: card
         required property var modelData
         readonly property var prog: backend.progress[modelData.type === "windows" ? modelData.id : (modelData.flatpak || modelData.id)]
+        readonly property bool eveil: hover.hovered || action.visualFocus
         width: grid.cellWidth - 14
         height: grid.cellHeight - 14
-        radius: 18
-        color: hover.hovered ? win.veil(0.09) : win.surface
-        border.width: 1
-        border.color: hover.hovered ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.45) : Theme.glassEdge
         HoverHandler { id: hover }
+        Rectangle {
+            anchors.fill: parent
+            radius: 16
+            color: card.eveil ? (win.dark ? win.veil(0.085) : Qt.rgba(1, 1, 1, 0.9)) : win.surface
+            border.width: 1
+            border.color: win.veil(0.045)
+            Behavior on color { ColorAnimation { duration: 160 } }
+        }
+        // lueur de l'horizon, au survol
+        Item {
+            id: lueur
+            width: card.width * 0.7; height: width
+            x: (card.width - width) / 2
+            y: -height / 2
+            opacity: card.eveil ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 220 } }
+            transform: Scale { origin.y: lueur.height / 2; yScale: 40 / lueur.height }
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: RadialGradient {
+                        centerX: lueur.width / 2; centerY: lueur.height / 2; focalX: centerX; focalY: centerY
+                        centerRadius: lueur.width / 2
+                        GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.26 : 0.34) }
+                        GradientStop { position: 0.4; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.08) }
+                        GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                    }
+                    PathAngleArc { centerX: lueur.width / 2; centerY: lueur.height / 2; radiusX: lueur.width / 2; radiusY: lueur.width / 2; startAngle: 0; sweepAngle: 360 }
+                }
+            }
+        }
+        // reflet du bord haut
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 32
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: card.eveil ? win.accentInk : (win.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.95)) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 16
             spacing: 10
             RowLayout {
-                spacing: 12
-                Tile { source: card.modelData.icone || ""; letter: (card.modelData.lettre || card.modelData.nom || "?").charAt(0) }
+                spacing: 14
+                Tile { source: card.modelData.icone || ""; logo: card.modelData.logo || ""; letter: (card.modelData.lettre || card.modelData.nom || "?").charAt(0).toUpperCase() }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Label { text: card.modelData.nom; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                    Label { text: card.modelData.nom; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true }
                     Label { text: card.modelData.resume || ""; color: win.inkSoft; font.pixelSize: 12; Layout.fillWidth: true }
                 }
-                Badge { kind: card.modelData.badge; label: card.modelData.badgeTexte; Layout.alignment: Qt.AlignTop }
             }
             Text {
                 Layout.fillWidth: true
@@ -161,14 +258,20 @@ ApplicationWindow {
                 color: win.inkFaint
                 font.family: win.face
                 font.pixelSize: 12
+                lineHeight: 1.15
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
-                maximumLineCount: 3
+                maximumLineCount: 2
             }
             RowLayout {
                 spacing: 8
-                Label { visible: !!card.modelData.methode; text: card.modelData.methode || ""; color: win.inkFaint; font.pixelSize: 11; Layout.fillWidth: true }
-                Item { visible: !card.modelData.methode; Layout.fillWidth: true }
+                Niveau { kind: card.modelData.badge; label: card.modelData.badgeTexte }
+                Label {
+                    Layout.fillWidth: true
+                    text: card.modelData.methode ? "·  " + card.modelData.methode : ""
+                    color: win.inkFaint
+                    font.pixelSize: 12
+                }
                 // progression
                 ColumnLayout {
                     visible: !!card.prog
@@ -181,21 +284,23 @@ ApplicationWindow {
                     }
                 }
                 Pill {
-                    visible: !card.prog && card.modelData.installe
-                    text: "Ouvrir"
-                    onClicked: card.modelData.type === "flatpak" && !card.modelData.flatpak ? backend.openFlatpak(card.modelData.id) : backend.openLauncher(card.modelData.id)
-                }
-                Pill {
                     visible: !card.prog && card.modelData.installe && card.modelData.type === "flatpak" && !card.modelData.flatpak
                     text: "Retirer"
                     danger: true
                     onClicked: backend.removeFlatpak(card.modelData.id)
                 }
                 Pill {
-                    visible: !card.prog && !card.modelData.installe
-                    primary: true
-                    text: "Installer"
-                    onClicked: card.modelData.flatpak !== undefined || card.modelData.type === "windows" ? backend.installLauncher(card.modelData.id) : backend.installFlatpak(card.modelData.id)
+                    id: action
+                    visible: !card.prog
+                    accentue: !card.modelData.installe
+                    primary: !card.modelData.installe && (card.eveil || hovered)
+                    text: card.modelData.installe ? "Ouvrir" : "Installer"
+                    onClicked: {
+                        if (card.modelData.installe)
+                            card.modelData.type === "flatpak" && !card.modelData.flatpak ? backend.openFlatpak(card.modelData.id) : backend.openLauncher(card.modelData.id)
+                        else
+                            card.modelData.flatpak !== undefined || card.modelData.type === "windows" ? backend.installLauncher(card.modelData.id) : backend.installFlatpak(card.modelData.id)
+                    }
                 }
             }
         }
@@ -479,7 +584,7 @@ ApplicationWindow {
                         spacing: 8
                         RowLayout {
                             spacing: 12
-                            Tile { letter: prog.modelData.nom.charAt(0); implicitWidth: 40; implicitHeight: 40; radius: 10 }
+                            Tile { letter: prog.modelData.nom.charAt(0).toUpperCase(); implicitWidth: 40; implicitHeight: 40 }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2

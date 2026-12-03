@@ -1,39 +1,43 @@
 // Fenêtre de compatibilité AetherOS.
 // Reçoit l'objet `backend` (voir exedoctor_ui.py).
+// Même système de design que les Paramètres et le Magasin (dossier commun/AetherOS).
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
+import AetherOS
 
 ApplicationWindow {
     id: win
     visible: true
     title: "Compatibilité"
-    width: 680
-    height: Math.min(page.implicitHeight + 60, 820)
-    minimumWidth: 600
-    minimumHeight: 300
-    color: dark ? "#111318" : "#f3f4f6"
+    width: 704
+    height: Math.min(page.implicitHeight + 80, 840)
+    minimumWidth: 624
+    minimumHeight: 320
+    color: Theme.window
 
     readonly property bool dark: backend.dark
-    readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
-    readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
-    readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
-    readonly property color accent: dark ? "#3ee0e0" : "#12a4aa"
-    readonly property color good: dark ? "#4ade9c" : "#12925a"
-    readonly property color amber: dark ? "#f5c56b" : "#b97800"
-    readonly property color red: dark ? "#ff6b6b" : "#d1383f"
-    readonly property color hairline: veil(0.09)
-    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.04) : "#ffffff"
-    function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
+    Binding { target: Theme; property: "dark"; value: backend.dark }
+    readonly property color ink: Theme.ink
+    readonly property color inkSoft: Theme.inkSoft
+    readonly property color inkFaint: Theme.inkFaint
+    readonly property color accent: Theme.accent
+    readonly property color accentInk: Theme.accentInk
+    readonly property color good: Theme.good
+    readonly property color amber: Theme.amber
+    readonly property color red: Theme.red
+    readonly property color hairline: Theme.veil(0.09)
+    readonly property color surface: Theme.surface
+    function veil(a) { return Theme.veil(a) }
     readonly property string face: backend.fontFamily
     readonly property var info: backend.info
     readonly property string level: backend.state === "error" ? "bad" : info.level
 
     function tone(l) {
-        return l === "bad" ? red : l === "warn" ? amber : accent
+        return l === "bad" ? red : l === "warn" ? amber : accentInk
     }
     function stateColor(s) {
         return s === "ok" ? good : s === "todo" || s === "warn" ? amber : s === "bad" ? red : inkSoft
@@ -48,15 +52,27 @@ ApplicationWindow {
 
     onClosing: function (close) { backend.cancel() }
 
-    // Reflet discret en haut du panneau
+    // Fond d'écran flouté, puis le panneau en verre qui porte tout le contenu
+    Fond { anchors.fill: parent; source: backend.fond }
     Rectangle {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: 200
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.055) }
-            GradientStop { position: 1.0; color: "transparent" }
+        id: panel
+        anchors.fill: parent
+        anchors.margins: 12
+        radius: 18
+        color: Theme.glass
+        border.width: 1
+        border.color: Theme.glassEdge
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * parent.radius
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(1, 1, 1, 0.95) }
+                GradientStop { position: 1; color: "transparent" }
+            }
         }
     }
 
@@ -130,7 +146,8 @@ ApplicationWindow {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 30
+        anchors.margins: 40
+        anchors.topMargin: 36
         spacing: 0
 
         // --- En-tête : programme et estimation
@@ -158,7 +175,7 @@ ApplicationWindow {
                     visible: backend.programIcon === ""
                     anchors.centerIn: parent
                     text: win.info.name.charAt(0).toUpperCase()
-                    color: win.ink
+                    color: "#f5f5f7"
                     font.family: win.face
                     font.pixelSize: 28
                     font.weight: Font.Bold
@@ -187,8 +204,10 @@ ApplicationWindow {
             }
             Item {
                 width: 80; height: 80
+                Atome { anchors.centerIn: parent; scale: 0.82; visible: backend.state === "running"; vivant: visible }
                 Shape {
                     anchors.fill: parent
+                    visible: backend.state !== "running"
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
                         strokeColor: win.veil(0.08); strokeWidth: 4; fillColor: "transparent"
@@ -211,6 +230,7 @@ ApplicationWindow {
                 }
                 Row {
                     anchors.centerIn: parent
+                    visible: backend.state !== "running"
                     spacing: 2
                     Text {
                         text: Math.round(ring.shown)
@@ -228,16 +248,25 @@ ApplicationWindow {
                     }
                 }
                 HoverHandler { id: ringHover }
-                ToolTip.visible: ringHover.hovered
+                ToolTip.visible: ringHover.hovered && backend.state !== "running"
                 ToolTip.delay: 400
                 ToolTip.text: "Estimation de compatibilité, calculée à partir des vérifications ci-dessous."
             }
         }
 
+        // --- L'horizon, d'un bord à l'autre du panneau
+        Horizon {
+            Layout.fillWidth: true
+            Layout.topMargin: 18
+            Layout.leftMargin: -27
+            Layout.rightMargin: -27
+            vivant: win.visible
+        }
+
         // --- Bandeau de verdict ou d'état
         Rectangle {
             Layout.fillWidth: true
-            Layout.topMargin: 26
+            Layout.topMargin: 8
             implicitHeight: bannerRow.implicitHeight + 28
             radius: 12
             color: Qt.rgba(win.tone(win.level).r, win.tone(win.level).g, win.tone(win.level).b, 0.09)
@@ -374,7 +403,7 @@ ApplicationWindow {
             Layout.topMargin: 6
             implicitHeight: Math.min(detailsCol.implicitHeight + 28, 150)
             radius: 12
-            color: Qt.rgba(0, 0, 0, 0.30)
+            color: win.dark ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0.05)
             border.width: 1
             border.color: win.hairline
             clip: true

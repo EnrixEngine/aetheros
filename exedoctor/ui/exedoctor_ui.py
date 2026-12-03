@@ -20,6 +20,21 @@ from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _commun():
+    """Le dossier du système de design partagé (dépôt ou système installé)."""
+    for relatif in ("../commun", "../../commun"):
+        dossier = os.path.normpath(os.path.join(HERE, relatif))
+        if os.path.isdir(os.path.join(dossier, "AetherOS")):
+            return dossier
+    return "/usr/share/aetheros/commun"
+
+
+COMMUN = _commun()
+sys.path.insert(0, COMMUN)
+from aetheros_commun import fond_image  # noqa: E402
+
 BRANDING = "/usr/share/aetheros/branding"
 
 
@@ -140,6 +155,11 @@ class Backend(QObject):
     @Property(bool, constant=True)
     def dark(self):
         return is_dark()
+
+    @Property(str, constant=True)
+    def fond(self):
+        """Adresse de l'image du fond d'écran, floutée derrière le panneau en verre."""
+        return _file_url(fond_image(is_dark()))
 
     @Property(str, constant=True)
     def fontFamily(self):
@@ -297,6 +317,7 @@ def run(core, path, rep):
     app.setQuitOnLastWindowClosed(False)
     backend = Backend(core, path, rep)
     engine = QQmlApplicationEngine()
+    engine.addImportPath(COMMUN)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
     if not engine.rootObjects():
