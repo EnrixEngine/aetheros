@@ -64,6 +64,23 @@ for racine in /mnt/sysroot /mnt/sysimage /mnt/sysimage/ostree/deploy/*/deploy/*.
 done
 %end
 
+# Menu de démarrage du système installé : le thème d'AetherOS et, s'il y a un Windows sur le PC, son
+# entrée, dès le premier démarrage (aetheros-demarrage.service les tient ensuite à jour).
+%post --nochroot --log=/tmp/aetheros_installation/demarrage.log
+for racine in /mnt/sysroot/ostree/deploy/*/deploy/*.[0-9]* /mnt/sysimage/ostree/deploy/*/deploy/*.[0-9]*; do
+    [ -f "$racine/usr/libexec/aetheros-demarrage" ] || continue
+    for grub in /mnt/sysroot/boot/grub2 /mnt/sysimage/boot/grub2; do
+        [ -d "$grub" ] || continue
+        if AETHEROS_GRUB="$grub" AETHEROS_THEME="$racine/usr/share/aetheros/grub" bash "$racine/usr/libexec/aetheros-demarrage"; then
+            echo "menu de démarrage préparé dans $grub"; ls -la "$grub"
+        else
+            echo "menu de démarrage non préparé dans $grub"
+        fi
+        break 2
+    done
+done
+%end
+
 # Reprise de Windows : les choix faits à l'écran de rappel sont déposés dans le système installé.
 # aetheros-import (dossiers) et aetheros-applications (logiciels) les lisent au premier démarrage.
 %post --nochroot --log=/tmp/aetheros_installation/migration.log

@@ -12,6 +12,12 @@ lire() { python3 -c 'import json,sys
 try: d=json.load(open(sys.argv[1],encoding="utf-8"))
 except Exception: d={}
 print(d.get(sys.argv[2],""))' "$ETAT" "$1" 2>/dev/null; }
+# Les dossiers réellement importés, en toutes lettres : « Bureau, Documents et Images »
+dossiers() { python3 -c 'import json,sys
+try: d=json.load(open(sys.argv[1],encoding="utf-8"))
+except Exception: d={}
+n=[f.get("nom","") for f in d.get("faits",[]) if f.get("nom")]
+print(", ".join(n[:-1])+" et "+n[-1] if len(n)>1 else "".join(n))' "$ETAT" 2>/dev/null; }
 dire() { notify-send -a "Import de Windows" -i folder-download "$1" "$2"; }
 
 annonce=0
@@ -22,7 +28,8 @@ for _ in $(seq 1 2160); do                      # six heures au plus
             [ "$annonce" -eq 0 ] && { dire "Import de vos dossiers de Windows" "La copie se fait en arrière-plan. Vous pouvez utiliser l'ordinateur pendant ce temps."; annonce=1; } ;;
         termine)
             message="$(lire message)"
-            dire "Vos dossiers de Windows sont importés" "${message:-Vous les retrouvez dans Documents, Images, Vidéos, Musique et Téléchargements.}"
+            liste="$(dossiers)"
+            dire "Vos dossiers de Windows sont importés" "${message:-Vous les retrouvez dans ${liste:-vos dossiers personnels}.}"
             touch "$TEMOIN"; exit 0 ;;
         erreur)
             dire "L'import de vos dossiers n'a pas pu se faire" "$(lire message)"

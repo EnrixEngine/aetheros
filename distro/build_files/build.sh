@@ -196,6 +196,12 @@ sed -i -e "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION}\"|" \
        -e "s|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME=\"aetheros\"|" \
        -e "s|^BOOTLOADER_NAME=.*|BOOTLOADER_NAME=\"AetherOS ${VERSION}\"|" /usr/lib/os-release
 grep -q '^DEFAULT_HOSTNAME="aetheros"$' /usr/lib/os-release
+# Le nom de l'entrée de démarrage dans le micrologiciel (menu de démarrage du PC, touche F12) est tiré
+# par l'installation de /etc/system-release, où la base écrit « Bazzite release … ».
+publication="$(readlink -f /etc/system-release)"
+sed -i -E 's/^.*( release .*)$/AetherOS\1/' "$publication"
+grep -q '^AetherOS release ' "$publication" || echo "AetherOS release ${VERSION}" > "$publication"
+cat "$publication"
 
 # --- Écran de chargement du système installé : le message de préparation du premier démarrage est
 # en français, et le logo AetherOS (themes/spinner/watermark.png) remplace celui de la base. Le logo

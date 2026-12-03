@@ -4,8 +4,10 @@
 # avant le menu, le charge. Sans effet si les fichiers sont déjà à jour. Rien n'est touché si GRUB
 # n'est pas là (autre chargeur de démarrage).
 set -euo pipefail
-SRC=/usr/share/aetheros/grub
-GRUB=/boot/grub2
+# AETHEROS_GRUB et AETHEROS_THEME : pour l'installateur, qui prépare le menu du système qu'il vient de
+# déposer (le thème et l'entrée de Windows sont alors là dès le premier démarrage).
+SRC="${AETHEROS_THEME:-/usr/share/aetheros/grub}"
+GRUB="${AETHEROS_GRUB:-/boot/grub2}"
 DEST=$GRUB/themes/aetheros
 [ -d "$GRUB" ] && [ -f "$SRC/theme.txt" ] || exit 0
 
@@ -51,4 +53,47 @@ if [ "$actuel" != "$bloc" ]; then
         sed -i -e "/^$debut\$/,/^$fin\$/d" -e '/^# AetherOS : menu de démarrage$/,/^fi$/d' "$GRUB/console.cfg"
     fi
     printf '%s\n' "$bloc" >> "$GRUB/console.cfg"
+fi
+
+# Windows au menu : la configuration de GRUB de la base ne cherche pas les autres systèmes. Quand le
+# chargeur de Windows est sur une partition système EFI, custom.cfg (lu après les entrées d'AetherOS)
+# reçoit une entrée qui le lance. Elle est retirée si Windows n'est plus là.
+debut="# AetherOS : Windows (début)"
+fin="# AetherOS : Windows (fin)"
+bloc=""
+tmp="$(mktemp -d)"
+while read -r chemin uuid; do
+    [ -n "$chemin" ] && [ -n "$uuid" ] || continue
+    point="$(findmnt -n -o TARGET --source "$chemin" 2>/dev/null | head -n1)"
+    monte=0
+    if [ -z "$point" ]; then
+        mount -o ro "$chemin" "$tmp" 2>/dev/null || continue
+        point="$tmp"; monte=1
+    fi
+    trouve=0
+    [ -f "$point/EFI/Microsoft/Boot/bootmgfw.efi" ] && trouve=1
+    [ "$monte" -eq 0 ] || umount "$tmp" || :
+    if [ "$trouve" -eq 1 ]; then
+        bloc=$(cat <<CFG
+$debut
+menuentry 'Windows' --class windows --class os {
+    insmod part_gpt
+    insmod fat
+    insmod chain
+    search --no-floppy --fs-uuid --set=root $uuid
+    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+$fin
+CFG
+)
+        break
+    fi
+done < <(lsblk -rno PATH,UUID,FSTYPE,PARTTYPE 2>/dev/null |
+         awk 'tolower($4) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" && $3 == "vfat" { print $1, $2 }')
+rmdir "$tmp" 2>/dev/null || :
+actuel=$(sed -n "/^$debut\$/,/^$fin\$/p" "$GRUB/custom.cfg" 2>/dev/null || true)
+if [ "$actuel" != "$bloc" ]; then
+    [ ! -f "$GRUB/custom.cfg" ] || sed -i "/^$debut\$/,/^$fin\$/d" "$GRUB/custom.cfg"
+    [ -z "$bloc" ] || printf '%s\n' "$bloc" >> "$GRUB/custom.cfg"
+    [ -s "$GRUB/custom.cfg" ] || rm -f "$GRUB/custom.cfg"
 fi
