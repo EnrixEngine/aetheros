@@ -60,6 +60,7 @@ CSS
 grep -q -- '--pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 9.375rem' "${css}"
 gzip -9 "${css}"
 
+install -Dm755 "$SRC/aetheros-rappel" /usr/libexec/aetheros-rappel
 install -Dm644 "$SRC/aetheros.conf" /etc/anaconda/profile.d/aetheros.conf
 # L'installateur reprend le nom du système du support : il doit dire « AetherOS »
 # (l'identifiant technique de la base, ID=bazzite, ne change pas).

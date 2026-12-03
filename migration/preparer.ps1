@@ -25,6 +25,11 @@ param(
     [int]$EspaceGo = -1       # place libérée d'avance pour AetherOS à côté de Windows ; -1 = calculée, 0 = aucune
 )
 $ErrorActionPreference = 'Stop'
+# Sans -Choix, on reprend le rapport qu'analyse.ps1 laisse sur le bureau, s'il existe
+if (-not $Choix) {
+    $parDefaut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AetherOS-analyse.json'
+    if (Test-Path -LiteralPath $parDefaut) { $Choix = $parDefaut }
+}
 $ETAT = Join-Path $env:ProgramData 'AetherOS\preparation.json'
 $TYPE_LINUX = '{0FC63DAF-8483-4772-8E79-3D69D8477DE4}'   # partition que Windows laisse tranquille
 $TYPE_EFI = '{C12A7328-F81F-11D2-BA4B-00A0C93EC93B}'
@@ -182,6 +187,8 @@ Etape 'copier le chargeur de démarrage d''AetherOS sur la partition système EF
 if ($libreEsp -and $libreEsp -lt 12MB) { Arret 'la partition système EFI n''a pas 12 Mo libres pour le chargeur de démarrage.' }
 if ($rapide) { Etape 'désactiver le démarrage rapide de Windows (sinon AetherOS ne peut pas lire le disque de Windows)' }
 Etape "ajouter l'entrée de démarrage « $NOM_ENTREE », utilisée une seule fois"
+if ($Choix) { Etape "remettre à l'installateur le rapport d'analyse ($(Split-Path -Leaf $Choix)) : dossiers et logiciels à reprendre" }
+else { Etape 'aucun rapport d''analyse : rien ne sera repris de Windows (lancez d''abord analyse.ps1)' }
 Dire ''
 Dire 'Ce qui ne sera pas fait : aucun fichier effacé, Windows reste installé et démarrable.'
 Dire ''

@@ -19,6 +19,12 @@ if lsblk -o FSTYPE --json | jq -e '.blockdevices | map(select(.fstype == "BitLoc
 fi
 %end
 
+# PC préparé sous Windows : rappel de ce qui sera repris (dossiers, logiciels) et choix à décocher.
+# À faire avant l'installation, qui efface EFI/fedora où l'outil Windows a déposé son rapport.
+%pre --log=/tmp/aetheros_installation/rappel.log
+/usr/libexec/aetheros-rappel || :
+%end
+
 # Le dossier de démarrage de la base est recréé par l'installation (doit suivre efi_dir du profil)
 %pre-install --erroronfail
 rm -rf /mnt/sysroot/boot/efi/EFI/fedora
@@ -61,6 +67,27 @@ for racine in /mnt/sysroot /mnt/sysimage /mnt/sysimage/ostree/deploy/*/deploy/*.
         echo 'EndSection'
     } > "$racine/etc/X11/xorg.conf.d/00-keyboard.conf"
     echo "écrit dans $racine : langue=$langue disposition=$disposition console=$console"
+done
+%end
+
+# Reprise de Windows : les choix faits à l'écran de rappel sont déposés dans le système installé.
+# aetheros-import (dossiers) et aetheros-applications (logiciels) les lisent au premier démarrage.
+%post --nochroot --log=/tmp/aetheros_installation/migration.log
+choix=/tmp/aetheros_installation/migration.json
+if [ -s "$choix" ]; then
+    for var in /mnt/sysroot/ostree/deploy/*/var /mnt/sysimage/ostree/deploy/*/var; do
+        [ -d "$var" ] || continue
+        mkdir -p "$var/lib/aetheros"
+        install -m 600 "$choix" "$var/lib/aetheros/migration.json"
+        echo "choix de migration déposés dans $var/lib/aetheros"
+    done
+fi
+# Journaux de l'installation, gardés pour le rapport d'essai
+for var in /mnt/sysroot/ostree/deploy/*/var /mnt/sysimage/ostree/deploy/*/var; do
+    [ -d "$var" ] || continue
+    mkdir -p "$var/log/aetheros-installation"
+    cp -a /tmp/aetheros_installation/. /tmp/anaconda.log /tmp/storage.log /tmp/program.log /tmp/packaging.log \
+        "$var/log/aetheros-installation/" 2>/dev/null || :
 done
 %end
 
