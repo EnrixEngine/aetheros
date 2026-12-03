@@ -30,7 +30,7 @@
     {"motif": "^brave", "statut": "natif", "remplace": "Brave", "flatpak": "com.brave.Browser"},
     {"motif": "opera gx|^opera", "statut": "natif", "remplace": "Opera", "flatpak": "com.opera.Opera"},
     {"motif": "microsoft edge(?! webview| update)", "statut": "natif", "remplace": "Microsoft Edge", "flatpak": "com.microsoft.Edge"},
-    {"motif": "thunderbird", "statut": "natif", "remplace": "Thunderbird", "flatpak": "org.mozilla.Thunderbird"},
+    {"motif": "thunderbird", "statut": "natif", "remplace": "Thunderbird", "flatpak": "org.mozilla.thunderbird"},
 
     {"motif": "obs studio", "statut": "natif", "remplace": "OBS Studio", "flatpak": "com.obsproject.Studio", "note": "Scènes et profils peuvent être recopiés."},
     {"motif": "streamlabs", "statut": "equivalent", "remplace": "OBS Studio", "flatpak": "com.obsproject.Studio"},

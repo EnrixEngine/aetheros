@@ -89,7 +89,7 @@ SELECTION = [
                            ("org.gimp.GIMP", "GIMP"), ("org.blender.Blender", "Blender"),
                            ("org.audacityteam.Audacity", "Audacity")]),
     ("Bureautique", [("org.onlyoffice.desktopeditors", "ONLYOFFICE"), ("org.libreoffice.LibreOffice", "LibreOffice"),
-                     ("org.mozilla.Thunderbird", "Thunderbird"), ("com.github.xournalpp.xournalpp", "Xournal++")]),
+                     ("org.mozilla.thunderbird", "Thunderbird"), ("com.github.xournalpp.xournalpp", "Xournal++")]),
     ("Musique et vidéo", [("com.spotify.Client", "Spotify"), ("org.videolan.VLC", "VLC"),
                           ("com.stremio.Stremio", "Stremio"), ("org.kde.elisa", "Elisa")]),
     ("Jeu", [("com.github.Matoking.protontricks", "Protontricks"), ("net.davidotek.pupgui2", "ProtonUp-Qt"),
@@ -201,7 +201,7 @@ NOMS = {}       # noms de la sélection, quand le catalogue n'est pas encore là
 def nom_app(app_id):
     if not NOMS:
         NOMS.update({i: n for _, ids in SELECTION for i, n in ids})
-    return (catalogue().get(app_id) or {}).get("nom") or NOMS.get(app_id) or app_id.split(".")[-1]
+    return (fiche_catalogue(app_id) or {}).get("nom") or NOMS.get(app_id) or app_id.split(".")[-1]
 
 
 def lire_appstream(chemin, base):
@@ -221,7 +221,7 @@ def lire_appstream(chemin, base):
                 continue
             if el.get("type") in ("desktop-application", "desktop", "console-application"):
                 # L'identifiant qui sert à installer est celui du paquet Flatpak ; celui de la fiche
-                # peut différer (org.mozilla.thunderbird pour le paquet org.mozilla.Thunderbird).
+                # peut différer (suffixe .desktop, casse).
                 paquet = next((b.text.strip().split("/") for b in el.findall("bundle")
                                if b.get("type") == "flatpak" and b.text), [])
                 if len(paquet) >= 2 and paquet[0] == "app":
@@ -264,10 +264,20 @@ def installes():
     return set(out.split()) if code == 0 else set()
 
 
+def fiche_catalogue(app_id):
+    """La fiche du catalogue pour cet identifiant ; à la casse près, car Flathub renomme parfois
+    (org.mozilla.Thunderbird est devenu org.mozilla.thunderbird). Rend None si elle n'y est pas."""
+    c = catalogue()
+    if app_id in c:
+        return c[app_id]
+    bas = app_id.lower()
+    return next((v for k, v in c.items() if k.lower() == bas), None)
+
+
 def fiche_app(app_id, deja, nom=""):
-    a = dict(catalogue().get(app_id) or {"id": app_id, "nom": nom or app_id.split(".")[-1], "resume": "", "icone": ""})
+    a = dict(fiche_catalogue(app_id) or {"id": app_id, "nom": nom or app_id.split(".")[-1], "resume": "", "icone": ""})
     badge, libelle = compat("natif")
-    a.update({"badge": badge, "badgeTexte": libelle, "installe": app_id in deja,
+    a.update({"badge": badge, "badgeTexte": libelle, "installe": app_id in deja or a["id"] in deja,
               "raison": "Logiciel Linux, installé depuis Flathub.", "type": "flatpak"})
     a["icone"] = icone_app(a)
     a.pop("_icones", None)
