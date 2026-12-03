@@ -323,12 +323,15 @@ def lire_migration(chemin):
         if l not in auto:
             autres[l.get("statut", "essayer")] = autres.get(l.get("statut", "essayer"), 0) + 1
     resume = []
-    for cle, texte in (("inclus", "déjà inclus dans AetherOS"), ("equivalent", "remplacés par un équivalent"),
-                       ("jeu", "jeux à réinstaller depuis leur boutique"),
-                       ("compat", "à réinstaller avec l'outil de compatibilité"),
-                       ("essayer", "inconnus, à essayer"), ("windows", "restent sous Windows")):
+    for cle, un, plusieurs in (
+            ("inclus", "déjà inclus dans AetherOS", "déjà inclus dans AetherOS"),
+            ("equivalent", "remplacé par un équivalent", "remplacés par un équivalent"),
+            ("jeu", "jeu à réinstaller depuis sa boutique", "jeux à réinstaller depuis leur boutique"),
+            ("compat", "à réinstaller avec l'outil de compatibilité", "à réinstaller avec l'outil de compatibilité"),
+            ("essayer", "inconnu, à essayer", "inconnus, à essayer"),
+            ("windows", "reste sous Windows", "restent sous Windows")):
         if autres.get(cle):
-            resume.append(f"{autres[cle]} {texte}")
+            resume.append(f"{autres[cle]} {un if autres[cle] == 1 else plusieurs}")
     return {
         "plan": plan,
         "dossiers": [{"nom": d.get("nom", ""), "taille": taille(d.get("octets")), "fichiers": d.get("fichiers", 0),

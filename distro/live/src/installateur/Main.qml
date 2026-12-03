@@ -678,7 +678,7 @@ ApplicationWindow {
                             required property int index
                             required property var modelData
                             title: modelData.nom
-                            sub: modelData.taille + " · " + modelData.fichiers + " fichiers" + (modelData.remarque ? " · " + modelData.remarque : "")
+                            sub: modelData.taille + " · " + modelData.fichiers + (modelData.fichiers === 1 ? " fichier" : " fichiers") + (modelData.remarque ? " · " + modelData.remarque : "")
                             last: index === (mig.dossiers || []).length - 1
                             Check { on: modelData.garder; onToggled: backend.basculer("dossiers", index) }
                         }
@@ -878,7 +878,7 @@ ApplicationWindow {
                 Card {
                     Row {
                         title: "Disque"
-                        sub: disque ? disque.nom + " · " + disque.taille + "\n" + (c.mode === "effacer" ? (disque.vide ? "Tout le disque" : "Le disque est entièrement effacé") : "À côté de ce qui s'y trouve (" + disque.libre + " libres)") + (c.chiffrer ? " · chiffré" : "") : ""
+                        sub: disque ? disque.nom + " · " + disque.taille + "\n" + (c.mode === "effacer" ? (disque.vide ? "Tout le disque" : "Le disque est entièrement effacé") : (disque.windows ? "À côté de Windows (" : "À côté de ce qui s'y trouve (") + disque.libre + " libres)") + (c.chiffrer ? " · chiffré" : "") : ""
                         Lien { text: "Modifier"; onClicked: backend.aller("disque") }
                     }
                     Row {
