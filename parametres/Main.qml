@@ -36,7 +36,7 @@ ApplicationWindow {
     readonly property string face: "Inter"
     readonly property var d: backend.data
     readonly property bool loading: backend.busy.indexOf(backend.page) >= 0
-    property var hint: null             // nom de page affiché à côté de la barre latérale
+    property var hint: null             // nom de la page survolée dans la barre du bas
 
     // ---- recherche : les pages dont le titre, la description ou les mots-clés correspondent
     function plain(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
@@ -54,7 +54,7 @@ ApplicationWindow {
     }
     function pick(key) { search.text = ""; backend.open(key); scroll.forceActiveFocus() }
 
-    // ---- onglets du bas : « Aperçu » puis les rubriques (Caption) visibles de la page ouverte
+    // ---- rubriques de la page ouverte (ses Caption visibles), affichées à droite du titre
     readonly property var sections: {
         var page = pageLoader.item, caps = []
         if (!page) return []
@@ -92,29 +92,29 @@ ApplicationWindow {
     }
 
     readonly property var pages: [
-        { key: "systeme", mots: "à propos stockage disque mémoire ram processeur carte graphique noyau version", title: "Système", sub: "Votre appareil et la version d'AetherOS",
+        { key: "systeme", groupe: "appareil", mots: "à propos stockage disque mémoire ram processeur carte graphique noyau version", title: "Système", sub: "Votre appareil et la version d'AetherOS",
           glyph: "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 9.2v4.4M10 6.3v.4" },
-        { key: "affichage", mots: "écran moniteur résolution hz hertz échelle zoom luminosité", title: "Affichage", sub: "Définition, fréquence et taille des éléments",
+        { key: "affichage", groupe: "appareil", mots: "écran moniteur résolution hz hertz échelle zoom luminosité", title: "Affichage", sub: "Définition, fréquence et taille des éléments",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3" },
-        { key: "son", mots: "audio volume casque micro haut-parleur enceinte", title: "Son", sub: "Sortie, micro et volume",
+        { key: "son", groupe: "appareil", mots: "audio volume casque micro haut-parleur enceinte", title: "Son", sub: "Sortie, micro et volume",
           glyph: "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.300 7.600a3.400 3.400 0 0 1 0 4.800M15.400 5.600a6.200 6.200 0 0 1 0 8.800" },
-        { key: "reseau", mots: "wifi wi-fi internet ethernet câble connexion", title: "Réseau", sub: "Wi-Fi et connexion par câble",
+        { key: "reseau", groupe: "appareil", mots: "wifi wi-fi internet ethernet câble connexion", title: "Réseau", sub: "Wi-Fi et connexion par câble",
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
-        { key: "bluetooth", mots: "casque manette écouteurs téléphone appairer", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
+        { key: "bluetooth", groupe: "appareil", mots: "casque manette écouteurs téléphone appairer", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
           glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7" },
-        { key: "apparence", mots: "thème sombre clair couleur accent fond d'écran style personnaliser", title: "Apparence", sub: "Thème, couleur d'accent, fond d'écran et styles",
+        { key: "apparence", groupe: "perso", mots: "thème sombre clair couleur accent fond d'écran style personnaliser", title: "Apparence", sub: "Thème, couleur d'accent, fond d'écran et styles",
           glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
-        { key: "comptes", mots: "utilisateur mot de passe administrateur session ajouter", title: "Comptes", sub: "Les personnes qui utilisent ce PC",
+        { key: "comptes", groupe: "perso", mots: "utilisateur mot de passe administrateur session ajouter", title: "Comptes", sub: "Les personnes qui utilisent ce PC",
           glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
-        { key: "jeux", mots: "fps mangohud enregistrement capture gpu carte graphique dédiée performances", title: "Jeux", sub: "Performances, enregistrement et carte graphique",
+        { key: "jeux", groupe: "usages", mots: "fps mangohud enregistrement capture gpu carte graphique dédiée performances", title: "Jeux", sub: "Performances, enregistrement et carte graphique",
           glyph: "M6.500 6h7a3.500 3.500 0 0 1 3.400 4.300l-.8 3.500a1.800 1.800 0 0 1-3.100.8L11.600 13H8.400l-1.400 1.600a1.800 1.800 0 0 1-3.100-.8l-.8-3.500A3.500 3.500 0 0 1 6.500 6zM6.500 8.500v2M5.500 9.500h2M13.500 9.300v.2" },
-        { key: "peripheriques", mots: "souris clavier rgb éclairage logitech razer tablette manette", title: "Périphériques", sub: "Souris, claviers, casques, éclairage et manettes",
+        { key: "peripheriques", groupe: "usages", mots: "souris clavier rgb éclairage logitech razer tablette manette", title: "Périphériques", sub: "Souris, claviers, casques, éclairage et manettes",
           glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800" },
-        { key: "windows", mots: "exe wine proton compatibilité mode windows machine virtuelle", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
+        { key: "windows", groupe: "usages", mots: "exe wine proton compatibilité mode windows machine virtuelle", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
-        { key: "securite", mots: "antivirus pare-feu chiffrement bac à sable virus", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
+        { key: "securite", groupe: "protection", mots: "antivirus pare-feu chiffrement bac à sable virus", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
           glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z" },
-        { key: "maj", mots: "mise à jour version précédente retour réinitialiser récupération", title: "Mises à jour", sub: "Version installée et nouvelles versions",
+        { key: "maj", groupe: "protection", mots: "mise à jour version précédente retour réinitialiser récupération", title: "Mises à jour", sub: "Version installée et nouvelles versions",
           glyph: "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2" }
     ]
     readonly property var current: {
@@ -179,7 +179,7 @@ ApplicationWindow {
         default property alias content: cardColumn.data
         Layout.fillWidth: true
         implicitHeight: cardColumn.implicitHeight
-        radius: 20
+        radius: 18
         color: win.surface
         border.width: 1
         border.color: win.glassEdge
@@ -484,70 +484,68 @@ ApplicationWindow {
     Rectangle {
         id: panel
         anchors.fill: parent
-        anchors.leftMargin: 84
-        anchors.topMargin: 16
-        anchors.rightMargin: 16
-        anchors.bottomMargin: 16
-        radius: 26
+        anchors.margins: 14
+        radius: 18
         color: win.glass
         border.width: 1
         border.color: win.glassEdge
+        // reflet en haut du panneau
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * parent.radius
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(1, 1, 1, 0.95) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
 
-        // ---- barre du haut : page ouverte, recherche, compte
+        // ---- barre de titre : logo, recherche, compte
         Item {
             id: topbar
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 68
+            height: 60
 
             RowLayout {
                 anchors.left: parent.left
-                anchors.leftMargin: 20
-                anchors.right: searchPill.left
-                anchors.rightMargin: 16
+                anchors.leftMargin: 22
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 12
-                Rectangle {
-                    implicitWidth: 38; implicitHeight: 38; radius: 12
-                    color: win.veil(0.08)
-                    border.width: 1; border.color: win.hairline
-                    Glyph { anchors.centerIn: parent; d: win.current.glyph; tint: win.accentInk }
+                spacing: 10
+                Shape {
+                    implicitWidth: 22; implicitHeight: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: "transparent"; fillColor: win.ink
+                        PathSvg { path: "M11 3.4L19.6 17.8h-2.8L11 8.1 5.2 17.8H2.4z" }
+                    }
+                    Rectangle { x: 9.8; y: 13.6; width: 2.4; height: 2.4; radius: 1.2; color: win.accent }
                 }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-                    Label { text: win.current.title; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                    Label { text: win.current.sub; color: win.inkSoft; font.pixelSize: 12; Layout.fillWidth: true }
-                }
+                Label { text: "Paramètres"; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.inkSoft }
             }
 
             Rectangle {
                 id: searchPill
                 anchors.centerIn: parent
-                width: Math.min(340, Math.max(200, panel.width - 520))
-                height: 38
-                radius: 19
-                color: win.veil(search.activeFocus ? 0.1 : 0.06)
+                width: Math.min(380, Math.max(220, panel.width - 480))
+                height: 36
+                radius: 11
+                color: win.veil(search.activeFocus ? 0.09 : 0.05)
                 border.width: 1
                 border.color: search.activeFocus ? win.accentInk : win.hairline
-                Rectangle {
-                    x: 9; anchors.verticalCenter: parent.verticalCenter
-                    width: 20; height: 20; radius: 10
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: win.accent }
-                        GradientStop { position: 1; color: "#8b7cff" }
-                    }
-                }
+                Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; tint: search.activeFocus ? win.accentInk : win.inkFaint; d: "M8.800 3.600a5.200 5.200 0 1 0 0 10.400a5.200 5.200 0 1 0 0-10.400zM12.600 12.600l3.800 3.800" }
                 TextField {
                     id: search
                     objectName: "search"
                     anchors.fill: parent
                     anchors.leftMargin: 34
-                    anchors.rightMargin: 34
+                    anchors.rightMargin: 10
                     verticalAlignment: TextInput.AlignVCenter
-                    placeholderText: "Rechercher un réglage…"
+                    placeholderText: "Rechercher un réglage"
                     placeholderTextColor: win.inkFaint
                     color: win.ink
                     font.family: win.face
@@ -560,14 +558,21 @@ ApplicationWindow {
                     Keys.onReturnPressed: if (win.found.length) win.pick(win.found[0].key)
                     Keys.onDownPressed: if (win.found.length) results.itemAt(0).forceActiveFocus()
                 }
-                Glyph { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; tint: win.inkFaint; d: "M8.800 3.600a5.200 5.200 0 1 0 0 10.400a5.200 5.200 0 1 0 0-10.400zM12.600 12.600l3.800 3.800" }
             }
 
             RowLayout {
                 anchors.right: parent.right
                 anchors.rightMargin: 16
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 10
+                spacing: 6
+                IconButton {
+                    id: refresh
+                    glyph: "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
+                    hint: "Actualiser (F5)"
+                    tint: win.loading ? win.accentInk : win.inkSoft
+                    onClicked: backend.refresh(backend.page)
+                    RotationAnimation on rotation { running: win.loading; loops: Animation.Infinite; from: 0; to: 360; duration: 900; alwaysRunToEnd: true }
+                }
                 IconButton {
                     glyph: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4.2v3.6M7 12.2v3.6"
                     hint: "Tous les réglages"
@@ -575,8 +580,9 @@ ApplicationWindow {
                 }
                 Item {
                     id: account
+                    Layout.leftMargin: 4
                     implicitWidth: accountRow.implicitWidth
-                    implicitHeight: 38
+                    implicitHeight: 36
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
                     Accessible.name: "Comptes"
@@ -586,24 +592,133 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 9
                         Rectangle {
-                            implicitWidth: 34; implicitHeight: 34; radius: 17
-                            gradient: Gradient {
-                                GradientStop { position: 0; color: "#ff7a9c" }
-                                GradientStop { position: 1; color: "#8b7cff" }
-                            }
-                            border.width: account.activeFocus ? 2 : 0
-                            border.color: win.ink
-                            Label { anchors.centerIn: parent; text: backend.utilisateur.initiales; color: "#ffffff"; font.pixelSize: 13; font.weight: Font.DemiBold }
+                            implicitWidth: 32; implicitHeight: 32; radius: 16
+                            color: win.veil(0.08)
+                            border.width: 1
+                            border.color: account.activeFocus || accountArea.containsMouse ? win.accentInk : win.veil(0.16)
+                            Label { anchors.centerIn: parent; text: backend.utilisateur.initiales; font.pixelSize: 12; font.weight: Font.DemiBold }
                         }
                         Label {
                             visible: panel.width > 760
                             text: backend.utilisateur.prenom
                             font.pixelSize: 13
-                            font.weight: Font.Medium
+                            color: win.inkSoft
                             Layout.maximumWidth: 120
                         }
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.open("comptes") }
+                    MouseArea { id: accountArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.open("comptes") }
+                }
+            }
+        }
+
+        // ---- l'horizon : la ligne de lumière du fond d'écran AetherOS, à la place d'un filet droit
+        Item {
+            id: horizon
+            anchors.top: topbar.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 1
+            anchors.rightMargin: 1
+            height: 22
+            readonly property real bow: 12           // flèche de l'arc
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: RadialGradient {
+                        centerX: horizon.width / 2; centerY: 2
+                        focalX: centerX; focalY: centerY
+                        centerRadius: horizon.width * 0.32
+                        GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.16 : 0.12) }
+                        GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                    }
+                    startX: 0; startY: horizon.bow
+                    PathQuad { x: horizon.width; y: horizon.bow; controlX: horizon.width / 2; controlY: -horizon.bow }
+                    PathLine { x: horizon.width; y: horizon.height }
+                    PathLine { x: 0; y: horizon.height }
+                }
+            }
+            // l'arc : un croissant très fin, lumineux au centre, qui s'éteint vers les bords
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: LinearGradient {
+                        x1: 0; y1: 0; x2: horizon.width; y2: 0
+                        GradientStop { position: 0.04; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0) }
+                        GradientStop { position: 0.32; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.6) }
+                        GradientStop { position: 0.5; color: win.dark ? "#eaffff" : win.accentInk }
+                        GradientStop { position: 0.68; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.6) }
+                        GradientStop { position: 0.96; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0) }
+                    }
+                    startX: 0; startY: horizon.bow
+                    PathQuad { x: horizon.width; y: horizon.bow; controlX: horizon.width / 2; controlY: -horizon.bow }
+                    PathQuad { x: 0; y: horizon.bow; controlX: horizon.width / 2; controlY: -horizon.bow + 3.6 }
+                }
+            }
+        }
+
+        // ---- titre de la page et ses rubriques
+        Item {
+            id: pagebar
+            anchors.top: horizon.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 66
+            ColumnLayout {
+                anchors.left: parent.left
+                anchors.leftMargin: scroll.gutter + 4
+                anchors.right: sectionRow.left
+                anchors.rightMargin: 20
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Label { text: win.current.title; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                // masquée plutôt que coupée quand les rubriques prennent la place
+                Label { text: win.current.sub; color: win.inkSoft; font.pixelSize: 13; Layout.fillWidth: true; opacity: implicitWidth <= width + 1 ? 1 : 0 }
+            }
+            RowLayout {
+                id: sectionRow
+                visible: win.sections.length > 1
+                anchors.right: parent.right
+                anchors.rightMargin: scroll.gutter + 2
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 12
+                spacing: 4
+                Repeater {
+                    model: win.sections
+                    delegate: Item {
+                        id: tab
+                        required property var modelData
+                        required property int index
+                        readonly property bool active: index === win.section
+                        implicitWidth: tabLabel.implicitWidth + 20
+                        implicitHeight: 30
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.title
+                        Keys.onReturnPressed: win.reveal(index)
+                        Keys.onSpacePressed: win.reveal(index)
+                        Rectangle { anchors.fill: parent; radius: 9; color: tabArea.containsMouse || tab.activeFocus ? win.veil(0.06) : "transparent" }
+                        Label {
+                            id: tabLabel
+                            anchors.centerIn: parent
+                            text: tab.modelData.title
+                            font.pixelSize: 13
+                            font.weight: tab.active ? Font.DemiBold : Font.Normal
+                            color: tab.active ? win.ink : win.inkSoft
+                        }
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: tab.active ? 14 : 0
+                            height: 2.5
+                            radius: 1.25
+                            color: win.accent
+                            Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        }
+                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.reveal(tab.index) }
+                    }
                 }
             }
         }
@@ -611,15 +726,16 @@ ApplicationWindow {
         // ---- contenu
         Flickable {
             id: scroll
-            anchors.top: topbar.bottom
-            anchors.bottom: tabs.visible ? tabs.top : parent.bottom
-            anchors.bottomMargin: tabs.visible ? 0 : 6
+            readonly property real gutter: Math.max(24, (width - body.width) / 2)
+            anchors.top: pagebar.bottom
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 2
             anchors.left: parent.left
             anchors.right: parent.right
             contentWidth: width
-            contentHeight: body.implicitHeight + 40
+            contentHeight: body.implicitHeight + 104       // place pour la barre flottante du bas
             clip: true
-            // Rendu dans une couche : les icônes dessinées (Shape) ne dépassent plus sous les onglets
+            // Rendu dans une couche : les icônes dessinées (Shape) ne dépassent plus du cadre
             layer.enabled: true
             boundsBehavior: Flickable.StopAtBounds
             Behavior on contentY { enabled: scroll.gliding; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
@@ -631,9 +747,9 @@ ApplicationWindow {
 
             ColumnLayout {
                 id: body
-                x: Math.max(20, (scroll.width - width) / 2)
-                y: 8
-                width: Math.min(scroll.width - 40, backend.page === "systeme" ? 940 : 760)
+                x: scroll.gutter
+                y: 4
+                width: Math.min(scroll.width - 48, backend.page === "systeme" ? 940 : 780)
                 spacing: 18
 
                 Loader {
@@ -666,91 +782,16 @@ ApplicationWindow {
             }
         }
 
-        // ---- onglets du bas : les rubriques de la page, et le bouton d'actualisation
-        Item {
-            id: tabs
-            visible: win.sections.length > 1
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 58
-            Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; anchors.leftMargin: 20; anchors.rightMargin: 20; height: 1; color: win.veil(0.06) }
-            RowLayout {
-                anchors.centerIn: parent
-                spacing: 6
-                Repeater {
-                    model: win.sections
-                    delegate: Item {
-                        id: tab
-                        required property var modelData
-                        required property int index
-                        readonly property bool active: index === win.section
-                        implicitWidth: tabLabel.implicitWidth + 28
-                        implicitHeight: 34
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData.title
-                        Keys.onReturnPressed: win.reveal(index)
-                        Keys.onSpacePressed: win.reveal(index)
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 17
-                            color: tab.active ? win.veil(0.1) : tabArea.containsMouse ? win.veil(0.05) : "transparent"
-                            border.width: tab.activeFocus ? 1 : 0
-                            border.color: win.veil(0.3)
-                        }
-                        Label {
-                            id: tabLabel
-                            anchors.centerIn: parent
-                            text: tab.modelData.title
-                            font.pixelSize: 13
-                            font.weight: tab.active ? Font.DemiBold : Font.Normal
-                            color: tab.active ? win.ink : win.inkSoft
-                        }
-                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.reveal(tab.index) }
-                    }
-                }
-                Item { implicitWidth: 6 }
-                Item {
-                    id: refresh
-                    implicitWidth: 38; implicitHeight: 38
-                    activeFocusOnTab: true
-                    Accessible.role: Accessible.Button
-                    Accessible.name: "Actualiser"
-                    Keys.onReturnPressed: backend.refresh(backend.page)
-                    Keys.onSpacePressed: backend.refresh(backend.page)
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 19
-                        color: refreshArea.pressed ? Qt.darker(win.accent, 1.12) : win.accent
-                        border.width: refresh.activeFocus ? 2 : 0
-                        border.color: win.ink
-                    }
-                    Glyph {
-                        anchors.centerIn: parent
-                        tint: "#04181a"
-                        weight: 1.7
-                        d: "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
-                        RotationAnimation on rotation { running: win.loading; loops: Animation.Infinite; from: 0; to: 360; duration: 900 }
-                    }
-                    MouseArea { id: refreshArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.refresh(backend.page) }
-                    ToolTip.visible: refreshArea.containsMouse
-                    ToolTip.delay: 600
-                    ToolTip.text: "Actualiser (F5)"
-                }
-            }
-        }
-
         // ---- résultats de la recherche
         Rectangle {
             id: resultsBox
             visible: search.text.trim() !== ""
             x: searchPill.x + (searchPill.width - width) / 2
-            y: topbar.height - 8
+            y: searchPill.y + searchPill.height + 6
             z: 5
-            width: Math.max(searchPill.width, 360)
+            width: Math.max(searchPill.width, 380)
             height: resultsColumn.implicitHeight + 12
-            radius: 16
+            radius: 14
             color: win.popup
             border.width: 1
             border.color: win.veil(0.12)
@@ -780,7 +821,7 @@ ApplicationWindow {
                         Keys.onDownPressed: if (index + 1 < win.found.length) results.itemAt(index + 1).forceActiveFocus()
                         Keys.onUpPressed: index > 0 ? results.itemAt(index - 1).forceActiveFocus() : search.forceActiveFocus()
                         Keys.onEscapePressed: { search.text = ""; scroll.forceActiveFocus() }
-                        Rectangle { anchors.fill: parent; radius: 11; color: hit.activeFocus || hitArea.containsMouse ? win.veil(0.07) : "transparent" }
+                        Rectangle { anchors.fill: parent; radius: 10; color: hit.activeFocus || hitArea.containsMouse ? win.veil(0.07) : "transparent" }
                         Glyph { x: 12; anchors.verticalCenter: parent.verticalCenter; d: hit.modelData.glyph; tint: win.accentInk }
                         Column {
                             x: 44
@@ -797,71 +838,115 @@ ApplicationWindow {
         }
     }
 
-    // ------------------------------------------------------------------ barre latérale flottante
+    // ------------------------------------------------------------------ barre flottante des pages
+    // La même que la barre des tâches d'AetherOS : icônes au trait, trait cyan sous la page ouverte.
     Rectangle {
-        id: side
-        x: 16
-        width: 52
-        height: Math.min(parent.height - 32, sideColumn.implicitHeight + 16)
-        anchors.verticalCenter: parent.verticalCenter
-        radius: 26
-        color: win.glass
+        id: dock
+        anchors.horizontalCenter: panel.horizontalCenter
+        anchors.bottom: panel.bottom
+        anchors.bottomMargin: 16
+        z: 10
+        width: Math.min(panel.width - 32, dockRow.implicitWidth + 16)
+        height: 56
+        radius: 18
+        color: win.dark ? Qt.rgba(0.075, 0.085, 0.115, 0.97) : Qt.rgba(1, 1, 1, 0.96)
         border.width: 1
-        border.color: win.glassEdge
-
+        border.color: win.dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.08)
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * parent.radius
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.28) : "transparent" }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
         Flickable {
             anchors.fill: parent
-            anchors.topMargin: 8
-            anchors.bottomMargin: 8
-            contentHeight: sideColumn.implicitHeight
-            clip: contentHeight > height
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            contentWidth: dockRow.implicitWidth
+            clip: contentWidth > width
+            interactive: contentWidth > width
             boundsBehavior: Flickable.StopAtBounds
-            interactive: contentHeight > height
-
-            Column {
-                id: sideColumn
-                x: 8
-                spacing: 4
+            Row {
+                id: dockRow
+                height: parent.height
+                spacing: 2
                 Repeater {
                     model: win.pages
-                    delegate: Item {
-                        id: nav
+                    delegate: Row {
+                        id: slot
                         required property var modelData
-                        readonly property bool active: backend.page === modelData.key
-                        width: 36; height: 36
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData.title
-                        Keys.onReturnPressed: backend.open(modelData.key)
-                        Keys.onSpacePressed: backend.open(modelData.key)
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 18
-                            color: nav.active ? win.accent : navArea.containsMouse ? win.veil(0.09) : "transparent"
-                            border.width: nav.activeFocus ? 1.5 : 0
-                            border.color: win.ink
+                        required property int index
+                        height: dockRow.height
+                        spacing: 2
+                        // filet entre deux familles de pages
+                        Item {
+                            visible: slot.index > 0 && win.pages[slot.index - 1].groupe !== slot.modelData.groupe
+                            width: 11; height: parent.height
+                            Rectangle { anchors.centerIn: parent; width: 1; height: 22; color: win.veil(0.12) }
                         }
-                        Glyph { anchors.centerIn: parent; d: nav.modelData.glyph; tint: nav.active ? "#04181a" : navArea.containsMouse ? win.ink : win.inkSoft; weight: nav.active ? 1.7 : 1.5 }
-                        MouseArea {
-                            id: navArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: backend.open(nav.modelData.key)
-                            onContainsMouseChanged: win.hint = containsMouse ? { text: nav.modelData.title, y: nav.mapToItem(win.contentItem, 0, 18).y } : null
+                        Item {
+                            id: nav
+                            readonly property bool active: backend.page === slot.modelData.key
+                            width: 42; height: 42
+                            anchors.verticalCenter: parent.verticalCenter
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: slot.modelData.title
+                            Keys.onReturnPressed: backend.open(slot.modelData.key)
+                            Keys.onSpacePressed: backend.open(slot.modelData.key)
+                            function tell(on) { win.hint = on ? { text: slot.modelData.title, x: nav.mapToItem(win.contentItem, 21, 0).x } : null }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 11
+                                color: nav.active ? win.veil(0.09) : navArea.containsMouse ? win.veil(0.06) : "transparent"
+                                border.width: nav.activeFocus ? 1 : 0
+                                border.color: win.veil(0.4)
+                            }
+                            Glyph {
+                                anchors.centerIn: parent
+                                anchors.verticalCenterOffset: navArea.containsMouse && !nav.active ? -1 : 0
+                                d: slot.modelData.glyph
+                                tint: nav.active ? win.accentInk : navArea.containsMouse ? win.ink : win.inkSoft
+                                weight: nav.active ? 1.7 : 1.5
+                                Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 120 } }
+                            }
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: -4
+                                width: nav.active ? 14 : 0
+                                height: 3
+                                radius: 1.5
+                                color: win.accent
+                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            }
+                            MouseArea {
+                                id: navArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.open(slot.modelData.key)
+                                onContainsMouseChanged: nav.tell(containsMouse)
+                            }
+                            onActiveFocusChanged: tell(activeFocus)
                         }
-                        onActiveFocusChanged: win.hint = activeFocus ? { text: modelData.title, y: mapToItem(win.contentItem, 0, 18).y } : null
                     }
                 }
             }
         }
     }
 
-    // Nom de la page survolée, à côté de la barre latérale
+    // Nom de la page survolée, au-dessus de la barre
     Rectangle {
         visible: win.hint !== null
-        x: side.x + side.width + 8
-        y: (win.hint ? win.hint.y : 0) - height / 2
+        x: Math.max(20, Math.min(win.width - width - 20, (win.hint ? win.hint.x : 0) - width / 2))
+        y: dock.y - height - 8
         z: 20
         width: hintLabel.implicitWidth + 20
         height: 28
@@ -878,7 +963,7 @@ ApplicationWindow {
         readonly property bool shown: backend.notice.text !== undefined && backend.notice.text !== ""
         x: panel.x + (panel.width - width) / 2
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: shown ? (tabs.visible ? 86 : 34) : -60
+        anchors.bottomMargin: shown ? 98 : -60
         z: 30
         width: toastText.implicitWidth + 44
         height: 42
@@ -894,103 +979,65 @@ ApplicationWindow {
     }
 
     // ================================================================== pages
-    // Carte à jauge circulaire du tableau de bord
-    component GaugeCard: Rectangle {
-        id: gauge
-        property string title: ""
-        property string sub: ""
-        property string glyph: ""
-        property color tint: win.accent
-        property var m: ({})
-        Layout.fillWidth: true
-        Layout.preferredWidth: 10
-        implicitHeight: gaugeColumn.implicitHeight + 32
-        radius: 20
-        color: win.surface
-        border.width: 1
-        border.color: win.glassEdge
-        Rectangle {
+    // Les orbites : trois anneaux autour du cœur cyan du logo, un par mesure (du plus grand au plus petit).
+    component Orbits: Item {
+        id: orb
+        property var rings: []          // [{ratio, alerte}], de l'extérieur vers l'intérieur
+        implicitWidth: 208; implicitHeight: 208
+        readonly property real c: width / 2
+        // halo du cœur
+        Shape {
             anchors.fill: parent
-            radius: parent.radius
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(gauge.tint.r, gauge.tint.g, gauge.tint.b, win.dark ? 0.2 : 0.16) }
-                GradientStop { position: 0.6; color: "transparent" }
+            ShapePath {
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: orb.c; centerY: orb.c; focalX: orb.c; focalY: orb.c
+                    centerRadius: 46
+                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.42 : 0.3) }
+                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                }
+                PathAngleArc { centerX: orb.c; centerY: orb.c; radiusX: 46; radiusY: 46; startAngle: 0; sweepAngle: 360 }
             }
         }
-        ColumnLayout {
-            id: gaugeColumn
-            x: 16; y: 16
-            width: parent.width - 32
-            spacing: 12
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-                Rectangle {
-                    implicitWidth: 34; implicitHeight: 34; radius: 17
-                    color: Qt.rgba(gauge.tint.r, gauge.tint.g, gauge.tint.b, 0.22)
-                    Glyph { anchors.centerIn: parent; d: gauge.glyph; tint: win.dark ? Qt.lighter(gauge.tint, 1.25) : Qt.darker(gauge.tint, 1.5) }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Label { text: gauge.title; font.pixelSize: 14; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                    Label { text: gauge.sub; color: win.inkSoft; font.pixelSize: 11; Layout.fillWidth: true }
-                }
-                Rectangle {
-                    visible: (gauge.m.etat || "") !== ""
-                    implicitWidth: chip.implicitWidth + 16
-                    implicitHeight: 22
-                    radius: 11
-                    color: gauge.m.alerte ? Qt.rgba(0.96, 0.77, 0.42, 0.18) : Qt.rgba(0.29, 0.87, 0.61, 0.16)
-                    Label { id: chip; anchors.centerIn: parent; text: gauge.m.etat || ""; font.pixelSize: 11; font.weight: Font.DemiBold; color: gauge.m.alerte ? win.amber : win.good }
-                }
-            }
-            Item {
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 92; implicitHeight: 92
+        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: win.accent }
+        Rectangle { x: orb.c - 4; y: orb.c - 4.5; width: 4; height: 4; radius: 2; color: "#ffffff"; opacity: 0.75 }
+        Repeater {
+            model: orb.rings
+            delegate: Item {
+                id: ring
+                required property var modelData
+                required property int index
+                anchors.fill: parent
+                readonly property real r: 96 - index * 24
+                readonly property real sweep: 360 * Math.max(0.004, Math.min(1, modelData.ratio || 0))
+                property real shown: sweep
+                Behavior on shown { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                readonly property color tone: modelData.alerte ? win.amber : win.accent
+                readonly property real force: 1 - index * 0.24
                 Shape {
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
-                        strokeColor: win.veil(0.1); strokeWidth: 7; fillColor: "transparent"
-                        PathAngleArc { centerX: 46; centerY: 46; radiusX: 40; radiusY: 40; startAngle: 0; sweepAngle: 360 }
+                        strokeColor: win.veil(0.09); strokeWidth: 6; fillColor: "transparent"
+                        PathAngleArc { centerX: orb.c; centerY: orb.c; radiusX: ring.r; radiusY: ring.r; startAngle: 0; sweepAngle: 360 }
                     }
                     ShapePath {
-                        strokeColor: gauge.m.alerte ? win.amber : gauge.tint
-                        strokeWidth: 7
+                        strokeColor: Qt.rgba(ring.tone.r, ring.tone.g, ring.tone.b, ring.force)
+                        strokeWidth: 6
                         fillColor: "transparent"
                         capStyle: ShapePath.RoundCap
-                        PathAngleArc {
-                            centerX: 46; centerY: 46; radiusX: 40; radiusY: 40
-                            startAngle: -90
-                            sweepAngle: 360 * Math.max(0.004, Math.min(1, gauge.m.ratio || 0))
-                            Behavior on sweepAngle { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
-                        }
+                        PathAngleArc { centerX: orb.c; centerY: orb.c; radiusX: ring.r; radiusY: ring.r; startAngle: -90; sweepAngle: ring.shown }
                     }
                 }
-                Label { anchors.centerIn: parent; text: gauge.m.pct || ""; font.pixelSize: 17; font.weight: Font.DemiBold }
-            }
-            Label { text: gauge.m.detail || ""; color: win.inkSoft; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Repeater {
-                    model: gauge.m.stats || []
-                    delegate: Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 10
-                        implicitHeight: 46
-                        radius: 11
-                        color: win.veil(0.05)
-                        Column {
-                            anchors.centerIn: parent
-                            width: parent.width - 8
-                            spacing: 2
-                            Label { text: modelData[0]; width: parent.width; horizontalAlignment: Text.AlignHCenter; color: win.inkFaint; font.pixelSize: 10 }
-                            Label { text: modelData[1]; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; font.weight: Font.DemiBold }
-                        }
-                    }
+                // point de lumière au bout de l'arc
+                Rectangle {
+                    readonly property real a: (ring.shown - 90) * Math.PI / 180
+                    x: orb.c + ring.r * Math.cos(a) - width / 2
+                    y: orb.c + ring.r * Math.sin(a) - height / 2
+                    width: 10; height: 10; radius: 5
+                    color: win.dark ? "#eaffff" : "#ffffff"
+                    border.width: 2
+                    border.color: ring.tone
                 }
             }
         }
@@ -1003,77 +1050,116 @@ ApplicationWindow {
             spacing: 18
             readonly property var s: win.d.systeme
             property var m: backend.mesures()
-            readonly property bool wide: width >= 660
+            readonly property bool wide: width >= 700
+            readonly property var mesures: [
+                { label: "Stockage", m: m.disque },
+                { label: "Mémoire", m: m.memoire },
+                { label: "Processeur", m: m.processeur }
+            ]
             Timer { interval: 2500; running: win.visible; repeat: true; onTriggered: sys.m = backend.mesures() }
             Timer { interval: 500; running: true; onTriggered: sys.m = backend.mesures() }
 
-            GridLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                columns: sys.wide ? 3 : 1
-                columnSpacing: 14
-                rowSpacing: 14
-                GaugeCard {
-                    title: "Stockage"; sub: "Disque principal"; m: sys.m.disque; tint: win.accent
-                    glyph: "M4 5.5h12a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500H4a1.500 1.500 0 0 1-1.500-1.500V7A1.500 1.500 0 0 1 4 5.500zM13.800 10h.4"
-                }
-                GaugeCard {
-                    title: "Mémoire"; sub: "Mémoire vive"; m: sys.m.memoire; tint: "#8b7cff"
-                    glyph: "M5 6h10a1.500 1.500 0 0 1 1.500 1.500v5A1.500 1.500 0 0 1 15 14H5a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 5 6zM7 9v2M10 9v2M13 9v2"
-                }
-                GaugeCard {
-                    title: "Processeur"; sub: "Activité"; m: sys.m.processeur; tint: "#4ade9c"
-                    glyph: "M7 5h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.500 8.500h3v3h-3zM8 2.800V5M12 2.800V5M8 15v2.200M12 15v2.200M2.800 8H5M2.800 12H5M15 8h2.200M15 12h2.200"
+                implicitHeight: hero.implicitHeight + 44
+                radius: 18
+                color: win.surface
+                border.width: 1
+                border.color: win.glassEdge
+                GridLayout {
+                    id: hero
+                    x: 26; y: 22
+                    width: parent.width - 52
+                    columns: sys.wide ? 3 : 1
+                    columnSpacing: 30
+                    rowSpacing: 22
+
+                    Orbits {
+                        Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                        rings: [sys.m.disque, sys.m.memoire, sys.m.processeur]
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 0
+                        Repeater {
+                            model: sys.mesures
+                            delegate: Item {
+                                id: line
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                implicitHeight: 62
+                                Rectangle { visible: line.index > 0; anchors.top: parent.top; width: parent.width; height: 1; color: win.veil(0.06) }
+                                // repère : quel anneau
+                                Item {
+                                    id: mark
+                                    width: 22; height: 22
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Repeater {
+                                        model: 3
+                                        delegate: Rectangle {
+                                            required property int index
+                                            anchors.centerIn: parent
+                                            width: 20 - index * 7; height: width; radius: width / 2
+                                            color: "transparent"
+                                            border.width: index === line.index ? 2 : 1
+                                            border.color: index === line.index ? (line.modelData.m.alerte ? win.amber : win.accentInk) : win.veil(0.16)
+                                        }
+                                    }
+                                }
+                                Column {
+                                    anchors.left: mark.right
+                                    anchors.leftMargin: 14
+                                    anchors.right: value.left
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Label { text: line.modelData.label; width: parent.width; font.weight: Font.DemiBold }
+                                    Label { text: line.modelData.m.detail || ""; width: parent.width; color: win.inkSoft; font.pixelSize: 12 }
+                                }
+                                Label {
+                                    id: value
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: line.modelData.m.pct || ""
+                                    font.pixelSize: 22
+                                    font.weight: Font.DemiBold
+                                    color: line.modelData.m.alerte ? win.amber : win.ink
+                                }
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.preferredWidth: sys.wide ? 230 : -1
+                        Layout.fillWidth: !sys.wide
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 6
+                        Caption { text: "Cet appareil"; Layout.topMargin: 0 }
+                        Label { text: (s.rows && s.rows.length) ? s.rows[0].value : ""; font.pixelSize: 20; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                        Label { text: s.name || "AetherOS"; color: win.inkSoft; Layout.fillWidth: true }
+                        Label {
+                            text: "Allumé depuis " + ((sys.m.processeur.stats && sys.m.processeur.stats.length > 2) ? sys.m.processeur.stats[2][1] : "")
+                            color: win.inkFaint; font.pixelSize: 12; Layout.fillWidth: true
+                        }
+                        Pill { text: "Mises à jour"; primary: true; Layout.fillWidth: true; Layout.topMargin: 10; onClicked: backend.open("maj") }
+                    }
                 }
             }
 
-            Caption { text: "Cet appareil"; Layout.leftMargin: 4 }
-            GridLayout {
-                Layout.fillWidth: true
-                columns: sys.wide ? 2 : 1
-                columnSpacing: 14
-                rowSpacing: 14
-                Card {
-                    Layout.alignment: Qt.AlignTop
-                    Repeater {
-                        model: s.rows || []
-                        delegate: SettingRow {
-                            required property var modelData
-                            required property int index
-                            title: modelData.label
-                            last: index === (s.rows || []).length - 1
-                            implicitHeight: 54
-                            Label { text: modelData.value; color: win.inkSoft; font.pixelSize: 13; Layout.maximumWidth: sys.wide ? 330 : 240; horizontalAlignment: Text.AlignRight }
-                        }
-                    }
-                }
-                Rectangle {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.fillWidth: !sys.wide
-                    Layout.preferredWidth: 270
-                    Layout.fillHeight: sys.wide
-                    implicitHeight: about.implicitHeight + 40
-                    radius: 20
-                    color: win.surface
-                    border.width: 1
-                    border.color: win.glassEdge
-                    ColumnLayout {
-                        id: about
-                        x: 20; y: 20
-                        width: parent.width - 40
-                        spacing: 10
-                        Shape {
-                            implicitWidth: 34; implicitHeight: 34
-                            preferredRendererType: Shape.CurveRenderer
-                            ShapePath {
-                                strokeColor: "transparent"; fillColor: win.ink
-                                PathSvg { path: "M17 5.200L30.300 27.500h-4.300L17 12.500 8 27.500H3.700z" }
-                            }
-                            Rectangle { x: 15.100; y: 21; width: 3.800; height: 3.800; radius: 1.900; color: win.accent }
-                        }
-                        Label { text: s.name || "AetherOS"; font.pixelSize: 18; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                        Label { text: "Gratuit, sans compte, sans télémétrie."; color: win.inkSoft; font.pixelSize: 13; wrapMode: Text.WordWrap; elide: Text.ElideNone; Layout.fillWidth: true }
-                        Item { Layout.fillHeight: true; implicitHeight: 4 }
-                        Pill { text: "Mises à jour"; primary: true; Layout.fillWidth: true; onClicked: backend.open("maj") }
+            Caption { text: "Matériel"; Layout.leftMargin: 4 }
+            Card {
+                Repeater {
+                    model: (s.rows || []).slice(1)
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.label
+                        last: index === (s.rows || []).length - 2
+                        implicitHeight: 54
+                        Label { text: modelData.value; color: win.inkSoft; font.pixelSize: 13; Layout.maximumWidth: sys.wide ? 520 : 260; horizontalAlignment: Text.AlignRight }
                     }
                 }
             }
