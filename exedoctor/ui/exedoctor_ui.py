@@ -62,6 +62,7 @@ class Backend(QObject):
     _scanned = Signal(object)
     hideWindow = Signal()
     showWindow = Signal()
+    linksChanged = Signal()
 
     def __init__(self, core, path, rep):
         super().__init__()
@@ -77,6 +78,7 @@ class Backend(QObject):
         self._events = queue.Queue()
         self._launched_at = None
         self._hidden = False
+        self._links = []
         self._timer = QTimer(self)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._poll)
@@ -160,6 +162,20 @@ class Backend(QObject):
         return (not self.rep.blocking
                 and any(not fx.lstrip().startswith("#") for fx in self.rep.fixes))
 
+    @Property("QVariantList", notify=linksChanged)
+    def helpLinks(self):
+        return [{"name": n, "url": u} for n, u in self._links]
+
+    @Slot(str)
+    def openUrl(self, url):
+        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
+    @Slot()
+    def openLog(self):
+        if self.rep.last_logfile:
+            self.openUrl(self.rep.last_logfile)
+
     @Property(str, notify=changed)
     def state(self):
         return self._state
@@ -203,9 +219,9 @@ class Backend(QObject):
     def _work(self, fix):
         if fix and not self.core.apply_system_fixes(self.rep):
             self._events.put(("status", "Les corrections n'ont pas pu être appliquées. Lancement sans elles."))
-        code = self.core.prepare_and_run(self.path, self.rep, assume_yes=True,
-                                         log=lambda m: self._events.put(("log", m)))
-        self._events.put(("exit", code))
+        code, diag = self.core.run_with_recovery(self.path, self.rep,
+                                                 log=lambda m: self._events.put(("log", m)))
+        self._events.put(("exit", (code, diag)))
 
     def _poll(self):
         while True:
@@ -219,21 +235,32 @@ class Backend(QObject):
                 if value.startswith("Lancement"):
                     self._launched_at = time.monotonic()
                     self._set(headline="Démarrage du programme", status="La fenêtre va se fermer toute seule.")
-                elif "ajouté au menu" in value:
+                elif "ajouté au menu" in value or "mémorisé" in value:
                     self.core.notify(self.programName, value)
+                elif "Nouvel essai" in value:
+                    # le programme a planté : on explique et on relance avec une autre configuration
+                    self._launched_at = 0
+                    self._set(headline="Nouvel essai avec une autre configuration", status=value)
+                    if self._hidden:
+                        self._hidden = False
+                        self.showWindow.emit()
                 else:
                     self._set(status=value)
             elif kind == "exit":
-                self.code = value
+                code, diag = value
+                self.code = code
                 self._timer.stop()
-                # Un programme qui a réellement tourné puis rend un petit code non nul a le plus
-                # souvent été fermé ou annulé par l'utilisateur : pas de fenêtre d'erreur.
-                if value == 0 or (self._hidden and 0 < value < 128):
-                    QGuiApplication.exit(value)
+                # Sans diagnostic, le programme a tourné normalement ou a été fermé par l'utilisateur.
+                if diag is None:
+                    QGuiApplication.exit(code)
                 else:
-                    self._set("error", "Le programme s'est arrêté sur une erreur",
-                              f"Code de sortie {value}. Le diagnostic automatique des plantages "
-                              "n'est pas encore disponible.")
+                    self._links = diag.get("liens", [])
+                    self.linksChanged.emit()
+                    self._set("error", diag.get("titre", "Le programme s'est arrêté sur une erreur"),
+                              diag.get("explication", "") + ("" if "aide" in diag.get("explication", "") else
+                                                             "\nLes pages d'aide indiquent souvent le réglage "
+                                                             "qui marche pour ce programme."))
+                    self._hidden = False
                     self.showWindow.emit()
                 return
         # la fenêtre s'efface dès que le programme Windows tourne (ou après 3 minutes)

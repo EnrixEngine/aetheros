@@ -434,6 +434,20 @@ ApplicationWindow {
                 text: backend.state === "running" ? "Masquer" : "Fermer"
                 onClicked: { backend.cancel(); if (backend.state !== "running") win.close() }
             }
+            // Après un plantage : journal et pages d'aide (ProtonDB, PCGamingWiki, WineHQ)
+            ActionButton {
+                visible: backend.state === "error"
+                text: "Journal"
+                onClicked: backend.openLog()
+            }
+            Repeater {
+                model: backend.state === "error" ? backend.helpLinks.slice(0, 2) : []
+                delegate: ActionButton {
+                    required property var modelData
+                    text: modelData.name
+                    onClicked: backend.openUrl(modelData.url)
+                }
+            }
             ActionButton {
                 visible: backend.state === "report" && win.info.windows === true
                 text: "Redémarrer sous Windows"

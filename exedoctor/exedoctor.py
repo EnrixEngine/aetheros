@@ -22,6 +22,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.parse
+from collections import deque
 
 # ---------------------------------------------------------------------------
 # Affichage
@@ -42,6 +45,10 @@ class Report:
         self.runner = None       # "proton" | "wine"
         self.blocking = False    # True = ça ne marchera pas (anti-cheat bloquant)
         self.sys = {"vendors": [], "nvidia": None, "kernel": (0, 0), "mesa": None, "wine": None}
+        self.last_log = []       # lignes importantes du dernier lancement (erreurs Wine/Proton)
+        self.last_duration = 0.0 # durée du dernier lancement, en secondes
+        self.last_logfile = ""   # journal complet du dernier lancement
+        self.corrections = {}    # réglages trouvés par le diagnostic après plantage
 
     def add(self, level, msg):
         self.items.append((level, msg))
@@ -813,11 +820,20 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
             return 1
     prefix = prefix_for(path)
     os.makedirs(prefix, exist_ok=True)
+    recipe = os.path.join(prefix, "exedoctor.json")
+    saved = load_corrections(recipe)
+    if saved and not rep.corrections:
+        rep.corrections = saved
+        if log:
+            log("Réglages qui ont déjà fonctionné pour ce programme : repris.")
+    apply_corrections(rep, rep.corrections)
     env = dict(os.environ, WINEPREFIX=prefix, **rep.env)
     umu = shutil.which("umu-run")
 
     if rep.runner == "proton" and umu:
         env.setdefault("GAMEID", "umu-default")    # umu applique les correctifs connus si un ID est trouvé
+        if rep.corrections.get("proton") and os.path.exists(os.path.join(rep.corrections["proton"], "proton")):
+            env["PROTONPATH"] = rep.corrections["proton"]
         if "PROTONPATH" not in env:
             rt4 = umu_supports_rt4()
             def both(m):
@@ -854,10 +870,11 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
         target = ["msiexec", "/i", os.path.basename(path)]    # le dossier courant est celui du fichier
     steps.append(launcher + base + target)
 
-    # sauvegarde de la recette pour relancer sans refaire l'analyse
-    recipe = os.path.join(prefix, "exedoctor.json")
+    # sauvegarde de la recette pour relancer sans refaire l'analyse (les réglages mémorisés sont gardés)
     with open(recipe, "w") as f:
-        json.dump({"exe": os.path.abspath(path), **rep.to_dict()}, f, indent=2, ensure_ascii=False)
+        json.dump({"exe": os.path.abspath(path), **rep.to_dict(), "corrections": saved or {}},
+                  f, indent=2, ensure_ascii=False)
+    rep.sys["proton_used"] = env.get("PROTONPATH", "")
 
     print(f"\nPréfixe : {prefix}")
     for s in steps:
@@ -865,11 +882,14 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
     if dry:
         return 0
     code = 0
+    cwd = os.path.dirname(os.path.abspath(path))
     for s in steps:
-        if s is steps[-1] and log:
-            log("Lancement du programme.")
-        r = subprocess.run(s, env=env, cwd=os.path.dirname(os.path.abspath(path)))
-        code = r.returncode
+        if s is steps[-1]:
+            if log:
+                log("Lancement du programme.")
+            code = run_logged(s, env, cwd, prefix, rep)
+        else:
+            code = subprocess.run(s, env=env, cwd=cwd).returncode
         if code != 0 and s is not steps[-1]:
             print(c("33", f"Étape échouée (code {code}), on continue."))
     if code != 0:
@@ -884,6 +904,231 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None):
         if log:
             log(msg)
     return code
+
+
+def run_logged(cmd, env, cwd, prefix, rep):
+    """Lance le programme en gardant son journal (prefix/journaux/) et ses lignes d'erreur."""
+    dossier = os.path.join(prefix, "journaux")
+    os.makedirs(dossier, exist_ok=True)
+    journaux = sorted(glob.glob(os.path.join(dossier, "*.log")))
+    for vieux in journaux[:-9]:                  # on garde les dix derniers
+        try:
+            os.remove(vieux)
+        except OSError:
+            pass
+    rep.last_logfile = os.path.join(dossier, time.strftime("%Y%m%d-%H%M%S") + ".log")
+    important = deque(maxlen=400)
+    fin = deque(maxlen=60)
+    debut = time.monotonic()
+    try:
+        with open(rep.last_logfile, "w", encoding="utf-8", errors="replace") as journal:
+            journal.write("$ " + " ".join(cmd) + "\n")
+            p = subprocess.Popen(cmd, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, errors="replace", bufsize=1)
+            for ligne in p.stdout:
+                journal.write(ligne)
+                fin.append(ligne.rstrip())
+                if re.search(r"\berr:|\bwine: |Unhandled|exception|not found|failed|error|DXVK|vkd3d|"
+                             r"EasyAntiCheat|BattlEye|Out of memory|Segmentation", ligne, re.I):
+                    if not ligne.startswith("fixme:"):
+                        important.append(ligne.rstrip())
+            code = p.wait()
+    except OSError as e:
+        important.append(f"lancement impossible : {e}")
+        code = 127
+    rep.last_duration = time.monotonic() - debut
+    rep.last_log = list(important) + ["--- fin du journal ---"] + list(fin)
+    return code
+
+
+# ---------------------------------------------------------------------------
+# 4. Diagnostic après plantage : explication en clair, nouvel essai, mémorisation
+# ---------------------------------------------------------------------------
+# Un programme qui a tourné au moins ce temps puis s'est arrêté a été fermé normalement.
+DUREE_NORMALE = 60
+
+# DLL Windows manquantes -> composant à installer dans l'environnement du programme
+DLL_COMPOSANTS = {
+    "d3dx9_": "d3dx9", "d3dx10": "d3dx10", "d3dx11": "d3dx11_43", "d3dcompiler_47": "d3dcompiler_47",
+    "d3dcompiler_43": "d3dcompiler_43", "xinput1_": "xinput", "xaudio2_": "xact", "x3daudio": "xact",
+    "msvcp140": "vcrun2022", "vcruntime140": "vcrun2022", "msvcp120": "vcrun2013", "msvcr120": "vcrun2013",
+    "msvcp110": "vcrun2012", "msvcr110": "vcrun2012", "msvcp100": "vcrun2010", "msvcr100": "vcrun2010",
+    "msvcp90": "vcrun2008", "msvcr90": "vcrun2008", "msvcp80": "vcrun2005", "msvcr80": "vcrun2005",
+    "mfc140": "vcrun2022", "mfc42": "mfc42", "physx": "physx", "dotnet": "dotnet48", "mscoree": "dotnet48",
+    "msxml3": "msxml3", "msxml6": "msxml6", "gdiplus": "gdiplus", "quartz": "quartz", "wmp": "wmp11",
+    "vb6": "vb6run", "msvbvm60": "vb6run", "atl100": "vcrun2010", "atl110": "vcrun2012", "atl140": "vcrun2022",
+}
+
+
+def help_links(path):
+    """Pages d'aide où d'autres joueurs ont souvent déjà trouvé la solution."""
+    nom = pe_string(path, "ProductName") or pe_string(path, "FileDescription") or \
+        os.path.splitext(os.path.basename(path))[0]
+    q = urllib.parse.quote(nom)
+    return [("ProtonDB", f"https://www.protondb.com/search?q={q}"),
+            ("PCGamingWiki", f"https://www.pcgamingwiki.com/w/index.php?search={q}"),
+            ("WineHQ", f"https://appdb.winehq.org/objectManager.php?sClass=application&sTitle={q}")]
+
+
+def autre_proton(actuel):
+    """Une autre version de Proton déjà installée que celle qui vient d'échouer."""
+    rt4 = umu_supports_rt4()
+    for p in find_protons():
+        if os.path.realpath(p) != os.path.realpath(actuel or "") and proton_usable(p, rt4):
+            return p
+    return ""
+
+
+def diagnose(path, rep, code, deja_essaye=()):
+    """Lit le journal du dernier lancement. Rend un dict :
+    titre, explication (français clair), changements (env / verbs / proton) à essayer, liens d'aide."""
+    texte = "\n".join(rep.last_log)
+    bas = texte.lower()
+    d = {"titre": "Le programme s'est arrêté sur une erreur", "explication": "", "changements": {},
+         "action": "", "liens": help_links(path), "code": code}
+
+    def proposer(cle, explication, action, **changements):
+        d["explication"] = explication
+        if cle not in deja_essaye and changements:
+            d["changements"] = dict(changements, cle=cle)
+            d["action"] = action
+        return d
+
+    # Anti-triche : rien à corriger côté Linux
+    if re.search(r"easyanticheat|battleye|vanguard|vgk\.sys|faceit|nprotect|xigncode", bas):
+        return proposer("anticheat", "Le programme est protégé par un anti-triche qui refuse de démarrer sous "
+                        "Linux. Si l'éditeur n'a pas activé la compatibilité Linux, il faut le lancer sous Windows "
+                        "(bouton « Redémarrer sous Windows »).", "")
+
+    # DLL Windows manquante
+    manquantes = re.findall(r"library ([\w.\-]+\.dll) .*?not found", bas) + \
+        re.findall(r"could not load ([\w.\-]+\.dll)", bas) + re.findall(r"([\w.\-]+\.dll) not found", bas)
+    verbs = []
+    for dll in dict.fromkeys(manquantes):
+        for debut, verb in DLL_COMPOSANTS.items():
+            if dll.startswith(debut) and verb not in rep.verbs:
+                verbs.append(verb)
+                break
+    if verbs:
+        return proposer("verbs:" + ",".join(sorted(verbs)),
+                        "Il manquait un composant Windows dont le programme a besoin ("
+                        + ", ".join(dict.fromkeys(manquantes)) + ").",
+                        "installation de " + ", ".join(sorted(set(verbs))), verbs=sorted(set(verbs)))
+    if manquantes:
+        d["explication"] = ("Il manque un fichier du programme ou de Windows : " + ", ".join(dict.fromkeys(manquantes))
+                            + ". Il est peut-être à côté de l'installateur d'origine, ou le programme est incomplet.")
+        return d
+
+    # .NET
+    if re.search(r"mscoree|\.net framework|clr error|mono: |system\.io\.filenotfoundexception", bas) \
+            and "dotnet48" not in rep.verbs:
+        return proposer("dotnet", "Le programme est écrit pour .NET (Microsoft) et la version de remplacement "
+                        "fournie n'a pas suffi.", "installation de .NET 4.8", verbs=["dotnet48"])
+
+    # Carte graphique / Vulkan
+    if re.search(r"vkcreateinstance|vk_error|no adapters found|failed to create (d3d|vulkan)|"
+                 r"dxvk: .*(failed|error)|vkd3d.*(failed|error)|err:d3d", bas):
+        return proposer("wined3d", "La traduction des graphismes vers Vulkan (DXVK / VKD3D) a échoué : pilote "
+                        "graphique, ou carte trop ancienne pour ce mode.",
+                        "graphismes en mode de compatibilité (plus lent, mais plus tolérant)",
+                        env={"PROTON_USE_WINED3D": "1"})
+
+    # Vidéos d'introduction (Media Foundation)
+    if re.search(r"mfplat|mfreadwrite|media foundation|winegstreamer|gstreamer", bas):
+        p = autre_proton(rep.sys.get("proton_used"))
+        return proposer("proton-mf", "Le programme lit des vidéos dans un format que cette version de Proton ne "
+                        "gère pas (Media Foundation).", "autre version de Proton", proton=p) if p else proposer(
+            "mf", "Le programme lit des vidéos dans un format non géré (Media Foundation). Proton-GE le gère "
+            "souvent mieux.", "")
+
+    # Mémoire
+    if re.search(r"out of memory|cannot allocate|virtualalloc.*failed", bas):
+        d["explication"] = "Le programme a manqué de mémoire. Fermez les autres applications puis réessayez."
+        return d
+
+    # Plantage générique : autre Proton, puis réglages de secours
+    if re.search(r"unhandled (page fault|exception)|segmentation fault|wine: unhandled|backtrace", bas):
+        p = autre_proton(rep.sys.get("proton_used"))
+        if p and "proton" not in deja_essaye:
+            return proposer("proton", "Le programme a planté. Une autre version de Proton corrige souvent ce genre "
+                            "de problème.", "autre version de Proton : " + os.path.basename(p), proton=p)
+        if "esync" not in deja_essaye:
+            return proposer("esync", "Le programme a planté. Certains programmes supportent mal les réglages de "
+                            "rapidité de Proton.", "réglages de rapidité désactivés",
+                            env={"PROTON_NO_ESYNC": "1", "PROTON_NO_FSYNC": "1", "PROTON_NO_NTSYNC": "1"})
+        d["explication"] = ("Le programme a planté et les corrections automatiques n'ont pas suffi. "
+                            "Les pages d'aide ci-dessous indiquent souvent le réglage qui marche.")
+    return d
+
+
+def apply_corrections(rep, corr):
+    """Ajoute à la configuration les réglages trouvés par le diagnostic (ou mémorisés)."""
+    for verb in corr.get("verbs", []):
+        rep.verbs.add(verb)
+    rep.env.update(corr.get("env", {}))
+
+
+def load_corrections(recipe):
+    try:
+        with open(recipe, encoding="utf-8") as f:
+            return json.load(f).get("corrections") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_corrections(path, corr):
+    recipe = os.path.join(prefix_for(path), "exedoctor.json")
+    try:
+        with open(recipe, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {"exe": os.path.abspath(path)}
+    data["corrections"] = corr
+    with open(recipe, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+
+def run_with_recovery(path, rep, log=None, essais=3, assume_yes=True):
+    """Lance ; si le programme plante, explique pourquoi, réessaie avec une autre configuration et mémorise
+    celle qui marche. Rend (code, diagnostic ou None)."""
+    def dire(m):
+        print(m)
+        if log:
+            log(m)
+    tentes = []
+    diag = None
+    for n in range(essais):
+        code = prepare_and_run(path, rep, assume_yes=assume_yes, log=log)
+        if code == 0 or rep.last_duration >= DUREE_NORMALE or not rep.last_log:
+            if tentes:
+                save_corrections(path, rep.corrections)
+                dire("Le programme fonctionne avec ce réglage : il est mémorisé pour les prochains lancements.")
+            return code, None
+        diag = diagnose(path, rep, code, deja_essaye=tentes)
+        if not diag["explication"]:
+            # aucune trace d'erreur dans le journal : programme fermé ou annulé par l'utilisateur
+            return code, None
+        ch = diag["changements"]
+        if not ch or n == essais - 1:
+            break
+        tentes.append(ch["cle"])
+        if ch.get("cle") == "proton":
+            tentes.append("proton")
+        corr = rep.corrections
+        corr.setdefault("verbs", [])
+        corr["verbs"] = sorted(set(corr["verbs"]) | set(ch.get("verbs", [])))
+        corr.setdefault("env", {}).update(ch.get("env", {}))
+        if ch.get("proton"):
+            corr["proton"] = ch["proton"]
+        dire(f"Le programme s'est arrêté. {diag['explication']} Nouvel essai : {diag['action']}.")
+    return code, diag
+
+
+def diagnostic_text(diag):
+    """Texte à montrer quand rien n'a marché."""
+    lignes = [diag["explication"] or "Le programme s'est arrêté sur une erreur."]
+    lignes.append("Aide : " + " · ".join(f"{n} {u}" for n, u in diag["liens"]))
+    return "\n".join(lignes)
 
 
 # ---------------------------------------------------------------------------
@@ -1419,10 +1664,10 @@ def gui(path, rep):
         return prepare_and_run(path, rep)
     if ok:
         notify(name, "Préparation en cours. Le premier lancement peut prendre quelques minutes.")
-        code = prepare_and_run(path, rep, assume_yes=True, log=lambda m: notify(name, m) if ("Téléchargement" in m or "ajouté au menu" in m) else None)
-        if code != 0:
-            show_error(name, f"Le programme s'est terminé avec une erreur (code {code}). "
-                             "Le diagnostic automatique des plantages n'est pas encore disponible.")
+        code, diag = run_with_recovery(path, rep, log=lambda m: notify(name, m) if (
+            "Téléchargement" in m or "ajouté au menu" in m or "Nouvel essai" in m or "mémorisé" in m) else None)
+        if diag:
+            show_error(name, diagnostic_text(diag))
         return code
     return 1
 
@@ -1450,7 +1695,15 @@ def main():
     else:
         print_report(rep)
     if a.action == "run":
-        return prepare_and_run(a.exe, rep, dry=a.dry_run, assume_yes=a.yes)
+        if a.dry_run:
+            return prepare_and_run(a.exe, rep, dry=True, assume_yes=a.yes)
+        if rep.blocking and not a.yes:
+            if input("Un problème bloquant a été détecté. Lancer quand même ? [o/N] ").lower() not in ("o", "oui", "y"):
+                return 1
+        code, diag = run_with_recovery(a.exe, rep, assume_yes=True)
+        if diag:
+            print(c("31", diagnostic_text(diag)))
+        return code
     return 1 if rep.blocking else 0
 
 
