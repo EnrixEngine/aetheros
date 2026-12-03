@@ -27,6 +27,9 @@ tasks.writeConfig("launchers", [
 ])
 tasks.reloadConfig()
 
+// Lecture en cours : pochette et pause, visibles seulement quand une musique ou une vidéo joue
+panel.addWidget("org.aetheros.lecteur")
+
 panel.addWidget("org.aetheros.separateur")
 panel.addWidget("org.aetheros.reglages")
 

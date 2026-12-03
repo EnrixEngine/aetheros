@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "AETHER"}],
+        "Category": "Multimedia",
+        "Description": "La musique ou la vidéo en cours, dans la barre",
+        "Icon": "media-playback-start",
+        "Id": "org.aetheros.lecteur",
+        "License": "GPL-3.0",
+        "Name": "Lecture en cours",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
