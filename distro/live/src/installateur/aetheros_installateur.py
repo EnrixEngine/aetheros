@@ -19,6 +19,7 @@ L'installateur avancé (Anaconda, interface web) reste accessible par « Options
 import json
 import os
 import re
+import select
 import shutil
 import socket
 import subprocess
@@ -116,6 +117,60 @@ def appliquer_clavier(code):
     for cle, valeur in (("Use", "true"), ("LayoutList", disposition), ("VariantList", variante)):
         sh(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", cle, valeur], 5)
     sh(racine("clavier", disposition, variante), 15)
+
+
+# La dernière question d'Anaconda (« Press ENTER to quit », traduite selon la langue choisie)
+INVITE = re.compile(r"\b(enter|entr[ée]e|eingabetaste|invio|intro|enter-toets)\b", re.IGNORECASE)
+
+
+def suivre(cmd, journal, sur_ligne, patience=8):
+    """Lance cmd, écrit sa sortie dans journal, appelle sur_ligne(ligne) ; rend son code de retour.
+
+    Anaconda finit sur une question sans retour à la ligne (« Appuyez sur ENTRÉE pour quitter : ») :
+    la sortie est donc lue par morceaux, et une ligne restée ouverte qui demande ENTRÉE, ou qui
+    attend derrière un « : » depuis `patience` secondes, reçoit sa réponse."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE,
+                         bufsize=0, env=dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8"))
+    sortie = p.stdout.fileno()
+    tampon, depuis = b"", time.time()
+
+    def repondre():
+        try:
+            p.stdin.write(b"\n")
+            p.stdin.flush()
+        except (OSError, ValueError):
+            pass
+
+    with open(journal, "w", encoding="utf-8") as log:
+        def passer(brut):
+            ligne = brut.decode("utf-8", "replace")
+            log.write(ligne + "\n")
+            log.flush()
+            ligne = ligne.strip()
+            if ligne:
+                sur_ligne(ligne)
+            return ligne
+
+        while True:
+            pret, _, _ = select.select([sortie], [], [], 1)
+            if pret:
+                morceau = os.read(sortie, 65536)
+                if not morceau:
+                    break
+                depuis = time.time()
+                *lignes, tampon = re.split(rb"[\r\n]", tampon + morceau)
+                for brut in lignes:
+                    if INVITE.search(passer(brut)):
+                        repondre()
+            reste = tampon.decode("utf-8", "replace").rstrip()
+            if reste and (INVITE.search(reste) or
+                          (reste.endswith((":", "?")) and time.time() - depuis >= patience)):
+                passer(tampon)
+                tampon = b""
+                repondre()
+        if tampon:
+            passer(tampon)
+    return p.wait()
 
 
 def taille(octets):
@@ -331,7 +386,8 @@ ETAPES = [
     (("Generating initramfs",), 90, "Préparation du démarrage"),
     (("Installing boot loader", "Installing bootloader"), 93, "Installation du menu de démarrage"),
     (("Running post-installation scripts", "Running post install scripts"), 96, "Dernières touches"),
-    (("Installation complete", "Installation finished", "Installation is complete"), 100, "Terminé"),
+    (("Installation complete", "Installation finished", "Installation is complete", "Installation terminée"),
+     100, "Terminé"),
 ]
 
 
@@ -668,34 +724,24 @@ class Backend(QObject):
         else:
             cmd = racine("installer", TRAVAIL)
         journal = os.path.join(TRAVAIL, "installation.log")
-        termine, derniere = False, ""
+        etat = {"termine": False, "derniere": ""}
+
+        def sur_ligne(ligne):
+            if not INVITE.search(ligne):
+                etat["derniere"] = ligne
+            pct, etape = -1, ""
+            for cles, palier, libelle in ETAPES:
+                if any(ligne.startswith(k) or k in ligne for k in cles):
+                    pct, etape = palier, libelle
+            if pct == 100:
+                etat["termine"] = True
+            self._progres.emit(pct, etape, ligne)
+
         try:
-            with open(journal, "w", encoding="utf-8") as log:
-                p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE,
-                                     text=True, bufsize=1, env=dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8"))
-                for ligne in p.stdout:
-                    log.write(ligne)
-                    log.flush()
-                    ligne = ligne.strip()
-                    if not ligne:
-                        continue
-                    derniere = ligne
-                    if "Press ENTER" in ligne or "press ENTER" in ligne:
-                        try:
-                            p.stdin.write("\n")
-                            p.stdin.flush()
-                        except OSError:
-                            pass
-                    pct, etape = -1, ""
-                    for cles, palier, libelle in ETAPES:
-                        if any(ligne.startswith(k) or k in ligne for k in cles):
-                            pct, etape = palier, libelle
-                    if pct == 100:
-                        termine = True
-                    self._progres.emit(pct, etape, ligne)
-                code = p.wait()
+            code = suivre(cmd, journal, sur_ligne)
         except OSError as err:
-            code, derniere = 1, str(err)
+            code, etat["derniere"] = 1, str(err)
+        termine, derniere = etat["termine"], etat["derniere"]
         if code == 0 and (termine or self._prog["pct"] >= 80):
             self._fin.emit(True, "")
         else:
