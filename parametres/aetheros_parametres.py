@@ -31,6 +31,21 @@ from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 
+
+def _commun():
+    """Le dossier du système de design partagé (dépôt ou système installé)."""
+    ici = os.path.dirname(os.path.abspath(__file__))
+    for relatif in ("../commun", "../../commun"):
+        dossier = os.path.normpath(os.path.join(ici, relatif))
+        if os.path.isdir(os.path.join(dossier, "AetherOS")):
+            return dossier
+    return "/usr/share/aetheros/commun"
+
+
+COMMUN = _commun()
+sys.path.insert(0, COMMUN)
+from aetheros_commun import current_wallpaper, fond_image, utilisateur  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
@@ -121,36 +136,6 @@ def load_systeme():
 
 
 # --------------------------------------------------------------------------- Tableau de bord
-def fond_image(sombre=True):
-    """Le fichier image du fond d'écran actuel (flouté derrière les panneaux en verre), ou ''."""
-    chemins = [current_wallpaper(), os.path.join(WALLPAPERS, "AetherOS" if sombre else "AetherOS-clair")]
-    for chemin in chemins:
-        if os.path.isfile(chemin):
-            return chemin
-        for sous in (("contents", "images_dark"), ("contents", "images")) if sombre else (("contents", "images"),):
-            dossier = os.path.join(chemin, *sous)
-            try:
-                images = [os.path.join(dossier, f) for f in os.listdir(dossier)
-                          if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".svg"))]
-            except OSError:
-                continue
-            if images:
-                return min(images, key=os.path.getsize)
-    return ""
-
-
-def utilisateur():
-    import pwd
-    try:
-        fiche = pwd.getpwuid(os.getuid())
-        nom = fiche.pw_gecos.split(",")[0].strip() or fiche.pw_name
-    except KeyError:
-        nom = os.environ.get("USER", "")
-    mots = [m for m in re.split(r"[\s._-]+", nom) if m]
-    initiales = "".join(m[0] for m in mots[:2]).upper() or "?"
-    return {"nom": nom, "prenom": mots[0] if mots else nom, "initiales": initiales}
-
-
 def duree(secondes):
     minutes = int(secondes // 60)
     if minutes < 60:
@@ -461,13 +446,6 @@ def is_dark():
 
 
 THEMES = {"sombre": ("org.aetheros.desktop", "AetherOS"), "clair": ("org.aetheros.desktop.clair", "AetherOS-clair")}
-
-
-def current_wallpaper():
-    for line in read(os.path.join(HOME, ".config/plasma-org.kde.plasma.desktop-appletsrc")).splitlines():
-        if line.startswith("Image="):
-            return line[6:].replace("file://", "").rstrip("/")
-    return ""
 
 
 STYLES = os.path.join(HOME, ".local/share/aetheros/styles")
@@ -1450,6 +1428,7 @@ def main():
     server.newConnection.connect(incoming)
 
     engine = QQmlApplicationEngine()
+    engine.addImportPath(COMMUN)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
     if not engine.rootObjects():

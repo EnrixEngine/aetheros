@@ -11,6 +11,7 @@ COPY exedoctor/exedoctor.py /exedoctor.py
 COPY exedoctor/ui /exedoctor-ui
 COPY parametres /parametres
 COPY magasin /magasin
+COPY commun /commun
 COPY branding /branding
 
 FROM ${BASE_IMAGE}

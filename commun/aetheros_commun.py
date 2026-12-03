@@ -1,0 +1,51 @@
+"""Ce que les applis AetherOS partagent côté Python (le QML commun est dans le dossier AetherOS)."""
+import os
+import pwd
+import re
+
+HOME = os.path.expanduser("~")
+WALLPAPERS = "/usr/share/wallpapers"
+IMAGES = (".jpg", ".jpeg", ".png", ".webp", ".svg")
+
+
+def current_wallpaper():
+    """Le fond d'écran du bureau Plasma : un fichier image ou un dossier de fond d'écran, ou ''."""
+    try:
+        with open(os.path.join(HOME, ".config/plasma-org.kde.plasma.desktop-appletsrc"), encoding="utf-8",
+                  errors="replace") as f:
+            for line in f:
+                if line.startswith("Image="):
+                    return line[6:].strip().replace("file://", "").rstrip("/")
+    except OSError:
+        pass
+    return ""
+
+
+def fond_image(sombre=True):
+    """Le fichier image du fond d'écran actuel (flouté derrière les panneaux en verre), ou ''."""
+    for chemin in (current_wallpaper(), os.path.join(WALLPAPERS, "AetherOS" if sombre else "AetherOS-clair")):
+        if not chemin:
+            continue
+        if os.path.isfile(chemin):
+            return chemin
+        for sous in (("contents", "images_dark"), ("contents", "images")) if sombre else (("contents", "images"),):
+            dossier = os.path.join(chemin, *sous)
+            try:
+                images = [os.path.join(dossier, f) for f in os.listdir(dossier) if f.lower().endswith(IMAGES)]
+            except OSError:
+                continue
+            if images:
+                return min(images, key=os.path.getsize)
+    return ""
+
+
+def utilisateur():
+    """Nom affiché, prénom et initiales du compte qui a ouvert la session."""
+    try:
+        fiche = pwd.getpwuid(os.getuid())
+        nom = fiche.pw_gecos.split(",")[0].strip() or fiche.pw_name
+    except KeyError:
+        nom = os.environ.get("USER", "")
+    mots = [m for m in re.split(r"[\s._-]+", nom) if m]
+    initiales = "".join(m[0] for m in mots[:2]).upper() or "?"
+    return {"nom": nom, "prenom": mots[0] if mots else nom, "initiales": initiales}

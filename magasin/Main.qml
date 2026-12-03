@@ -1,11 +1,12 @@
 // Magasin d'AetherOS. Reçoit l'objet `backend` (voir aetheros_magasin.py).
-// Même système de design que les Paramètres et la fenêtre de compatibilité : verre sombre,
-// un seul accent cyan, Inter, icônes au trait.
+// Même système de design que les Paramètres (dossier commun/AetherOS) : panneau en verre sur le fond
+// d'écran flouté, horizon sous la barre de titre, barre flottante des rayons, un seul accent cyan.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
+import AetherOS
 
 ApplicationWindow {
     id: win
@@ -14,29 +15,32 @@ ApplicationWindow {
     width: 1120
     height: 720
     minimumWidth: 860
-    minimumHeight: 540
-    color: dark ? "#111318" : "#f3f4f6"
+    minimumHeight: 560
+    color: Theme.window
 
     readonly property bool dark: backend.dark
-    readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
-    readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
-    readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
-    readonly property color accent: "#3ee0e0"
-    readonly property color accentInk: dark ? "#3ee0e0" : "#0a959b"
-    readonly property color good: dark ? "#4ade9c" : "#12925a"
-    readonly property color amber: dark ? "#f5c56b" : "#b97800"
-    readonly property color red: dark ? "#ff6b6b" : "#d1383f"
-    readonly property color hairline: veil(0.07)
-    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.04) : "#ffffff"
-    function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
-    readonly property string face: "Inter"
+    Binding { target: Theme; property: "dark"; value: backend.dark }
+    readonly property color ink: Theme.ink
+    readonly property color inkSoft: Theme.inkSoft
+    readonly property color inkFaint: Theme.inkFaint
+    readonly property color accent: Theme.accent
+    readonly property color accentInk: Theme.accentInk
+    readonly property color good: Theme.good
+    readonly property color amber: Theme.amber
+    readonly property color red: Theme.red
+    readonly property color hairline: Theme.hairline
+    readonly property color surface: Theme.surface
+    function veil(a) { return Theme.veil(a) }
+    readonly property string face: Theme.face
     readonly property var d: backend.data[backend.rayon] || ({})
     readonly property bool loading: backend.busy.indexOf(backend.rayon) >= 0
 
+    readonly property string puce: "M7 5h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.5 8.5h3v3h-3zM8 2.8V5M12 2.8V5M8 15v2.2M12 15v2.2M2.8 8H5M2.8 12H5M15 8h2.2M15 12h2.2"
+    readonly property var rayon: rayons.find(r => r.key === backend.rayon) || rayons[0]
     readonly property var rayons: [
-        { key: "lanceurs", title: "Lanceurs de jeux", glyph: "M6.5 7.2h7a3.3 3.3 0 0 1 3.3 3.3v.6a2.900 2.900 0 0 1-5.200 1.800l-.4-.5H8.800l-.4.500A2.900 2.900 0 0 1 3.200 11.100v-.6a3.300 3.300 0 0 1 3.300-3.300zM6.800 9.400v2M5.800 10.400h2M13.200 10.400h.1" },
-        { key: "applications", title: "Applications", glyph: "M4.200 4.200h4.600v4.600H4.200zM11.200 4.200h4.600v4.600h-4.600zM4.200 11.200h4.600v4.600H4.200zM11.200 11.200h4.600v4.600h-4.600z" },
-        { key: "programmes", title: "Mes programmes", glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" }
+        { key: "lanceurs", groupe: "magasin", title: "Lanceurs de jeux", sub: "Steam, Epic, Battle.net et les autres, prêts en un clic", glyph: "M6.5 7.2h7a3.3 3.3 0 0 1 3.3 3.3v.6a2.900 2.900 0 0 1-5.200 1.800l-.4-.5H8.800l-.4.500A2.900 2.900 0 0 1 3.200 11.100v-.6a3.300 3.300 0 0 1 3.300-3.300zM6.800 9.400v2M5.800 10.400h2M13.200 10.400h.1" },
+        { key: "applications", groupe: "magasin", title: "Applications", sub: "Les applications Linux du catalogue Flathub", glyph: "M4.200 4.200h4.600v4.600H4.200zM11.200 4.200h4.600v4.600h-4.600zM4.200 11.200h4.600v4.600H4.200zM11.200 11.200h4.600v4.600h-4.600z" },
+        { key: "programmes", groupe: "moi", title: "Mes programmes", sub: "Les programmes Windows installés par double-clic", glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" }
     ]
 
     function badgeColor(b) { return b === "natif" ? win.good : b === "compatible" ? win.accentInk : b === "reglages" ? win.amber : win.red }
@@ -130,10 +134,10 @@ ApplicationWindow {
         readonly property var prog: backend.progress[modelData.type === "windows" ? modelData.id : (modelData.flatpak || modelData.id)]
         width: grid.cellWidth - 14
         height: grid.cellHeight - 14
-        radius: 16
-        color: hover.hovered ? win.veil(0.06) : win.surface
+        radius: 18
+        color: hover.hovered ? win.veil(0.09) : win.surface
         border.width: 1
-        border.color: win.hairline
+        border.color: hover.hovered ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.45) : Theme.glassEdge
         HoverHandler { id: hover }
         ColumnLayout {
             anchors.fill: parent
@@ -197,233 +201,342 @@ ApplicationWindow {
         }
     }
 
-    // ------------------------------------------------------------------ colonne de gauche
+    // ------------------------------------------------------------------ fond en verre
+    Fond { anchors.fill: parent; source: backend.fond }
+
+    // ------------------------------------------------------------------ panneau principal
     Rectangle {
-        id: side
-        anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
-        width: 236
-        color: "transparent"
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 14
-            spacing: 2
+        id: panel
+        anchors.fill: parent
+        anchors.margins: 14
+        radius: 18
+        color: Theme.glass
+        border.width: 1
+        border.color: Theme.glassEdge
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * parent.radius
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(1, 1, 1, 0.95) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+
+        // ---- barre de titre : logo, recherche, actualisation
+        Item {
+            id: topbar
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 60
             RowLayout {
-                Layout.leftMargin: 8; Layout.topMargin: 8; Layout.bottomMargin: 18
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
                 Shape {
-                    width: 22; height: 22
+                    implicitWidth: 22; implicitHeight: 22
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath { strokeColor: "transparent"; fillColor: win.ink; PathSvg { path: "M11 3.4L19.6 17.8h-2.8L11 8.1 5.2 17.8H2.4z" } }
                     Rectangle { x: 9.8; y: 13.6; width: 2.4; height: 2.4; radius: 1.2; color: win.accent }
                 }
-                Label { text: "Magasin"; font.pixelSize: 16; font.weight: Font.DemiBold }
+                Label { text: "Magasin"; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.inkSoft }
             }
-            Repeater {
-                model: win.rayons
-                delegate: Item {
-                    id: nav
-                    required property var modelData
-                    readonly property bool active: backend.rayon === modelData.key
-                    Layout.fillWidth: true
-                    implicitHeight: 40
-                    Rectangle { anchors.fill: parent; radius: 10; color: nav.active ? win.veil(0.08) : navArea.containsMouse ? win.veil(0.04) : "transparent" }
-                    Glyph { x: 14; anchors.verticalCenter: parent.verticalCenter; d: nav.modelData.glyph; tint: nav.active ? win.accentInk : win.inkSoft }
-                    Label { x: 46; width: parent.width - 54; anchors.verticalCenter: parent.verticalCenter; text: nav.modelData.title; color: nav.active ? win.ink : win.inkSoft; font.weight: nav.active ? Font.DemiBold : Font.Normal }
-                    MouseArea { id: navArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.open(nav.modelData.key) }
-                }
-            }
-            Item { Layout.fillHeight: true }
-            Text {
-                Layout.fillWidth: true
-                Layout.margins: 8
-                text: "Gratuit, sans compte, sans publicité. La compatibilité est calculée pour ce PC."
-                color: win.inkFaint; font.family: win.face; font.pixelSize: 11; wrapMode: Text.WordWrap
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------ contenu
-    ColumnLayout {
-        anchors.top: parent.top; anchors.bottom: parent.bottom
-        anchors.left: side.right; anchors.right: parent.right
-        anchors.margins: 22
-        spacing: 16
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-            Label { text: (win.rayons.find(r => r.key === backend.rayon) || {}).title || ""; font.pixelSize: 24; font.weight: Font.DemiBold }
-            Item { Layout.fillWidth: true }
             // recherche (applications Linux)
             Rectangle {
-                Layout.preferredWidth: 320
-                implicitHeight: 38
+                anchors.centerIn: parent
+                width: Math.min(420, Math.max(240, panel.width - 420))
+                height: 36
                 radius: 11
-                color: win.veil(0.045)
+                color: win.veil(recherche.activeFocus ? 0.09 : 0.05)
                 border.width: 1
                 border.color: recherche.activeFocus ? win.accentInk : win.hairline
-                Glyph { x: 11; anchors.verticalCenter: parent.verticalCenter; tint: win.inkFaint; d: "M8.6 3.6a5 5 0 1 0 0 10a5 5 0 1 0 0-10zM12.3 12.3l4 4" }
+                Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; tint: recherche.activeFocus ? win.accentInk : win.inkFaint; d: "M8.6 3.6a5 5 0 1 0 0 10a5 5 0 1 0 0-10zM12.3 12.3l4 4" }
                 TextField {
                     id: recherche
                     anchors.fill: parent
                     anchors.leftMargin: 34
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
                     background: null
                     color: win.ink
                     font.family: win.face; font.pixelSize: 13
+                    selectionColor: win.accent
+                    selectedTextColor: "#04181a"
                     placeholderText: "Rechercher une application, un jeu, un lanceur"
                     placeholderTextColor: win.inkFaint
+                    Accessible.name: "Rechercher dans le magasin"
                     onAccepted: { backend.open("applications"); backend.search(text) }
                     onTextChanged: if (text === "" && backend.rayon === "applications") backend.search("")
                 }
             }
+            Item {
+                id: refresh
+                anchors.right: parent.right
+                anchors.rightMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+                width: 36; height: 36
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: "Actualiser"
+                Keys.onReturnPressed: backend.refresh(backend.rayon)
+                Keys.onSpacePressed: backend.refresh(backend.rayon)
+                Rectangle { anchors.fill: parent; radius: 18; color: refreshArea.pressed ? win.veil(0.12) : refreshArea.containsMouse ? win.veil(0.08) : "transparent"; border.width: refresh.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                Glyph {
+                    anchors.centerIn: parent
+                    tint: win.loading ? win.accentInk : refreshArea.containsMouse ? win.ink : win.inkSoft
+                    d: "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
+                    RotationAnimation on rotation { running: win.loading; loops: Animation.Infinite; from: 0; to: 360; duration: 900; alwaysRunToEnd: true }
+                }
+                MouseArea { id: refreshArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.refresh(backend.rayon) }
+                ToolTip.visible: refreshArea.containsMouse
+                ToolTip.delay: 600
+                ToolTip.text: "Actualiser (F5)"
+            }
         }
 
-        // message
-        Rectangle {
-            Layout.fillWidth: true
-            visible: backend.notice.text !== ""
-            implicitHeight: 40
-            radius: 11
-            color: Qt.rgba(0, 0, 0, 0)
-            border.width: 1
-            border.color: backend.notice.level === "bad" ? win.red : backend.notice.level === "ok" ? win.good : win.accentInk
-            Label { anchors.verticalCenter: parent.verticalCenter; x: 14; width: parent.width - 28; text: backend.notice.text || ""; font.pixelSize: 13 }
+        Horizon {
+            id: horizon
+            anchors.top: topbar.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 1
+            anchors.rightMargin: 1
+            vivant: win.visible
         }
 
-        // ce PC (lanceurs)
-        Label {
-            visible: backend.rayon === "lanceurs" && !!win.d.pc
-            Layout.fillWidth: true
-            text: win.d.pc ? ("Ce PC : " + (win.d.pc.carte || "carte graphique non identifiée") + (win.d.pc.probleme ? " · " + win.d.pc.probleme : "")) : ""
-            color: win.inkSoft
-            font.pixelSize: 12
-        }
+        // ---- contenu
+        ColumnLayout {
+            anchors.top: horizon.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 28
+            anchors.rightMargin: 14
+            anchors.topMargin: 8
+            anchors.bottomMargin: 2
+            spacing: 14
 
-        Label { visible: win.loading && !win.d.fiches && !win.d.sections; text: "Chargement…"; color: win.inkSoft }
-        Label { visible: !!win.d.erreur; text: "Ce rayon n'a pas pu être chargé : " + (win.d.erreur || ""); color: win.red; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-        Label {
-            visible: backend.rayon === "applications" && win.d.catalogue === false
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: "Le catalogue des applications n'est pas encore sur ce PC : il arrive avec la première connexion à Internet."
-            color: win.amber
-        }
-
-        // Lanceurs : une grille
-        GridView {
-            id: grid
-            visible: backend.rayon === "lanceurs"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            cellWidth: Math.floor(width / Math.max(1, Math.floor(width / 330)))
-            cellHeight: 178
-            model: backend.rayon === "lanceurs" ? (win.d.fiches || []) : []
-            delegate: AppCard {}
-        }
-
-        // Applications : sections
-        Flickable {
-            visible: backend.rayon === "applications"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            contentHeight: sectionsCol.implicitHeight
-            ColumnLayout {
-                id: sectionsCol
-                width: parent.width
-                spacing: 12
-                Repeater {
-                    model: backend.rayon === "applications" ? (win.d.sections || []) : []
-                    delegate: ColumnLayout {
-                        id: section
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Caption { text: section.modelData.titre; Layout.topMargin: 8 }
-                        Label { visible: section.modelData.fiches.length === 0; text: "Aucun résultat."; color: win.inkSoft }
-                        GridView {
-                            id: sgrid
-                            Layout.fillWidth: true
-                            interactive: false
-                            cellWidth: Math.floor(width / Math.max(1, Math.floor(width / 330)))
-                            cellHeight: 178
-                            Layout.preferredHeight: Math.ceil(count / Math.max(1, Math.floor(width / cellWidth))) * cellHeight
-                            model: section.modelData.fiches
-                            delegate: AppCard { width: sgrid.cellWidth - 14; height: sgrid.cellHeight - 14 }
-                        }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.rightMargin: 14
+                spacing: 16
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Label { text: win.rayon.title; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                    Label { text: win.rayon.sub; color: win.inkSoft; font.pixelSize: 13; Layout.fillWidth: true }
+                }
+                // ce PC : la compatibilité affichée est calculée pour lui
+                Rectangle {
+                    visible: backend.rayon === "lanceurs" && !!win.d.pc && !win.d.pc.probleme
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: pcRow.implicitWidth + 26
+                    implicitHeight: 34
+                    radius: 11
+                    color: win.veil(0.05)
+                    border.width: 1
+                    border.color: win.hairline
+                    RowLayout {
+                        id: pcRow
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Glyph { tint: win.accentInk; d: win.puce }
+                        Label { text: win.d.pc ? (win.d.pc.carte || "Carte graphique non identifiée") : ""; color: win.inkSoft; font.pixelSize: 12; Layout.maximumWidth: 320 }
                     }
                 }
             }
-        }
-
-        // Mes programmes : liste
-        ListView {
-            id: liste
-            visible: backend.rayon === "programmes"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 10
-            model: backend.rayon === "programmes" ? (win.d.fiches || []) : []
-            Label {
-                anchors.centerIn: parent
-                visible: liste.count === 0 && !win.loading
-                text: "Aucun programme Windows installé. Double-cliquez sur un .exe pour en ajouter un."
-                color: win.inkSoft
+            RowLayout {
+                visible: backend.rayon === "lanceurs" && !!win.d.pc && !!win.d.pc.probleme
+                Layout.fillWidth: true
+                Layout.rightMargin: 14
+                spacing: 8
+                Glyph { tint: win.amber; d: win.puce; Layout.alignment: Qt.AlignTop }
+                Label {
+                    Layout.fillWidth: true
+                    text: win.d.pc ? ((win.d.pc.carte || "Carte graphique non identifiée") + " · " + (win.d.pc.probleme || "")) : ""
+                    color: win.amber
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
             }
-            delegate: Rectangle {
-                id: prog
-                required property var modelData
-                width: liste.width
-                height: progCol.implicitHeight + 28
-                radius: 16
-                color: win.surface
+
+            // message
+            Rectangle {
+                Layout.fillWidth: true
+                visible: backend.notice.text !== ""
+                implicitHeight: 40
+                radius: 11
+                color: Qt.rgba(0, 0, 0, 0)
                 border.width: 1
-                border.color: win.hairline
+                border.color: backend.notice.level === "bad" ? win.red : backend.notice.level === "ok" ? win.good : win.accentInk
+                Label { anchors.verticalCenter: parent.verticalCenter; x: 14; width: parent.width - 28; text: backend.notice.text || ""; font.pixelSize: 13 }
+            }
+
+            Label { visible: !!win.d.erreur; text: "Ce rayon n'a pas pu être chargé : " + (win.d.erreur || ""); color: win.red; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Label {
+                visible: backend.rayon === "applications" && win.d.catalogue === false
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Le catalogue des applications n'est pas encore sur ce PC : il arrive avec la première connexion à Internet."
+                color: win.amber
+            }
+
+            // Lanceurs : une grille
+            GridView {
+                id: grid
+                visible: backend.rayon === "lanceurs"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                cellWidth: Math.floor(width / Math.max(1, Math.floor(width / 330)))
+                cellHeight: 194
+                bottomMargin: 84
+                model: backend.rayon === "lanceurs" ? (win.d.fiches || []) : []
+                delegate: AppCard {}
+            }
+
+            // Applications : sections
+            Flickable {
+                visible: backend.rayon === "applications"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentHeight: sectionsCol.implicitHeight + 84
                 ColumnLayout {
-                    id: progCol
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                    anchors.margins: 14
-                    spacing: 8
-                    RowLayout {
-                        spacing: 12
-                        Tile { letter: prog.modelData.nom.charAt(0); implicitWidth: 40; implicitHeight: 40; radius: 10 }
-                        ColumnLayout {
+                    id: sectionsCol
+                    width: parent.width
+                    spacing: 12
+                    Repeater {
+                        model: backend.rayon === "applications" ? (win.d.sections || []) : []
+                        delegate: ColumnLayout {
+                            id: section
+                            required property var modelData
                             Layout.fillWidth: true
-                            spacing: 2
-                            Label { text: prog.modelData.nom; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                            Label {
+                            spacing: 10
+                            Caption { text: section.modelData.titre; Layout.topMargin: 8 }
+                            Label { visible: section.modelData.fiches.length === 0; text: "Aucun résultat."; color: win.inkSoft }
+                            GridView {
+                                id: sgrid
                                 Layout.fillWidth: true
-                                text: "Proton : " + prog.modelData.proton + (prog.modelData.reglages ? " · réglages mémorisés : " + prog.modelData.reglages : "")
-                                color: win.inkSoft; font.pixelSize: 12
+                                interactive: false
+                                cellWidth: Math.floor(width / Math.max(1, Math.floor(width / 330)))
+                                cellHeight: 194
+                                Layout.preferredHeight: Math.ceil(count / Math.max(1, Math.floor(width / cellWidth))) * cellHeight
+                                model: section.modelData.fiches
+                                delegate: AppCard { width: sgrid.cellWidth - 14; height: sgrid.cellHeight - 14 }
                             }
                         }
-                        Repeater {
-                            model: prog.modelData.raccourcis.slice(0, 1)
-                            delegate: Pill { required property var modelData; primary: true; text: "Lancer"; onClicked: backend.launchShortcut(modelData.fichier) }
-                        }
                     }
-                    RowLayout {
+                }
+            }
+
+            // Mes programmes : liste
+            ListView {
+                id: liste
+                visible: backend.rayon === "programmes"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 10
+                bottomMargin: 84
+                model: backend.rayon === "programmes" ? (win.d.fiches || []) : []
+                Column {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -30
+                    visible: liste.count === 0 && !win.loading
+                    spacing: 6
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 56; height: 56; radius: 28
+                        color: win.veil(0.05)
+                        border.width: 1
+                        border.color: Theme.glassEdge
+                        Glyph { anchors.centerIn: parent; tint: win.accentInk; d: win.rayon.glyph }
+                    }
+                    Item { width: 1; height: 6 }
+                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: "Aucun programme Windows pour l'instant"; font.pixelSize: 15; font.weight: Font.DemiBold }
+                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: "Double-cliquez sur un fichier .exe : AetherOS l'installe et le range ici."; color: win.inkSoft; font.pixelSize: 13 }
+                }
+                delegate: Rectangle {
+                    id: prog
+                    required property var modelData
+                    width: liste.width - 14
+                    height: progCol.implicitHeight + 28
+                    radius: 18
+                    color: win.surface
+                    border.width: 1
+                    border.color: Theme.glassEdge
+                    ColumnLayout {
+                        id: progCol
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        anchors.margins: 14
                         spacing: 8
-                        Pill { text: "Réanalyser"; onClicked: backend.reanalyse(prog.modelData.id) }
-                        Pill { text: "Réparer"; onClicked: backend.repair(prog.modelData.id) }
-                        ComboBox {
-                            id: protonChoix
-                            implicitHeight: 32
-                            implicitWidth: 220
-                            model: win.d.protons || []
-                            textRole: "label"
-                            font.family: win.face; font.pixelSize: 12
-                            displayText: "Proton : " + prog.modelData.proton
-                            onActivated: index => backend.setProton(prog.modelData.id, (win.d.protons || [])[index].chemin)
+                        RowLayout {
+                            spacing: 12
+                            Tile { letter: prog.modelData.nom.charAt(0); implicitWidth: 40; implicitHeight: 40; radius: 10 }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label { text: prog.modelData.nom; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: "Proton : " + prog.modelData.proton + (prog.modelData.reglages ? " · réglages mémorisés : " + prog.modelData.reglages : "")
+                                    color: win.inkSoft; font.pixelSize: 12
+                                }
+                            }
+                            Repeater {
+                                model: prog.modelData.raccourcis.slice(0, 1)
+                                delegate: Pill { required property var modelData; primary: true; text: "Lancer"; onClicked: backend.launchShortcut(modelData.fichier) }
+                            }
                         }
-                        Pill { text: "Dossier"; onClicked: backend.openFolder(prog.modelData.id) }
-                        Item { Layout.fillWidth: true }
-                        Pill { text: "Retirer"; danger: true; onClicked: backend.removeProgram(prog.modelData.id) }
+                        RowLayout {
+                            spacing: 8
+                            Pill { text: "Réanalyser"; onClicked: backend.reanalyse(prog.modelData.id) }
+                            Pill { text: "Réparer"; onClicked: backend.repair(prog.modelData.id) }
+                            ComboBox {
+                                id: protonChoix
+                                implicitHeight: 32
+                                implicitWidth: 220
+                                model: win.d.protons || []
+                                textRole: "label"
+                                font.family: win.face; font.pixelSize: 12
+                                displayText: "Proton : " + prog.modelData.proton
+                                onActivated: index => backend.setProton(prog.modelData.id, (win.d.protons || [])[index].chemin)
+                            }
+                            Pill { text: "Dossier"; onClicked: backend.openFolder(prog.modelData.id) }
+                            Item { Layout.fillWidth: true }
+                            Pill { text: "Retirer"; danger: true; onClicked: backend.removeProgram(prog.modelData.id) }
+                        }
                     }
                 }
             }
         }
+
+        // premier chargement : le noyau du logo, au centre du panneau
+        Column {
+            anchors.centerIn: parent
+            visible: win.loading && !win.d.fiches && !win.d.sections
+            spacing: 8
+            Atome { anchors.horizontalCenter: parent.horizontalCenter; vivant: parent.visible }
+            Label { anchors.horizontalCenter: parent.horizontalCenter; text: "Chargement"; color: win.inkSoft; font.pixelSize: 13 }
+        }
+    }
+
+    // ------------------------------------------------------------------ barre flottante des rayons
+    Barre {
+        anchors.horizontalCenter: panel.horizontalCenter
+        anchors.bottom: panel.bottom
+        anchors.bottomMargin: 16
+        z: 10
+        largeurMax: panel.width - 32
+        model: win.rayons
+        current: backend.rayon
+        onChoisi: (key) => backend.open(key)
     }
 }

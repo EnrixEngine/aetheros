@@ -21,6 +21,12 @@ install -d /usr/share/aetheros/exedoctor
 install -m644 /ctx/exedoctor-ui/* /usr/share/aetheros/exedoctor/
 python3 /usr/bin/exedoctor --help > /dev/null
 
+# Système de design partagé par les applis AetherOS (fond en verre, horizon, noyau, barre flottante)
+install -d /usr/share/aetheros/commun/AetherOS
+install -m644 /ctx/commun/*.py /usr/share/aetheros/commun/
+install -m644 /ctx/commun/AetherOS/* /usr/share/aetheros/commun/AetherOS/
+python3 -m py_compile /usr/share/aetheros/commun/aetheros_commun.py
+
 # Application Paramètres
 install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/

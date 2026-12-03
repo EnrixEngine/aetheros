@@ -8,6 +8,8 @@ on:
       - "!distro/live/**"
       - "exedoctor/**"
       - "parametres/**"
+      - "commun/**"
+      - "magasin/**"
       - "branding/*.svg"
       - ".github/workflows/build.yml"
   schedule:

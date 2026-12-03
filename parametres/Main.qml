@@ -6,6 +6,7 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
+import AetherOS
 
 ApplicationWindow {
     id: win
@@ -18,6 +19,7 @@ ApplicationWindow {
     color: dark ? "#0b0d12" : "#e9edf3"
 
     readonly property bool dark: backend.dark
+    Binding { target: Theme; property: "dark"; value: backend.dark }
     readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
     readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
     readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
@@ -36,7 +38,6 @@ ApplicationWindow {
     readonly property string face: "Inter"
     readonly property var d: backend.data
     readonly property bool loading: backend.busy.indexOf(backend.page) >= 0
-    property var hint: null             // nom de la page survolée dans la barre du bas
 
     // ---- recherche : les pages dont le titre, la description ou les mots-clés correspondent
     function plain(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
@@ -420,65 +421,7 @@ ApplicationWindow {
     }
 
     // ------------------------------------------------------------------ fond en verre
-    // Le fond d'écran du bureau, flouté : les panneaux posés dessus ont l'air en verre dépoli.
-    Item {
-        id: backdrop
-        anchors.fill: parent
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0; color: win.dark ? "#10131b" : "#eef1f6" }
-                GradientStop { position: 1; color: win.dark ? "#07090d" : "#dfe4ec" }
-            }
-        }
-        // Sans fond d'écran lisible : deux halos de couleur donnent sa profondeur au verre
-        Image {
-            id: wall
-            anchors.fill: parent
-            source: backend.fond
-            fillMode: Image.PreserveAspectCrop
-            sourceSize.width: 640
-            asynchronous: true
-            visible: false
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: wall
-            visible: wall.status === Image.Ready
-            blurEnabled: true
-            blur: 1
-            blurMax: 64
-            saturation: 0.3
-            brightness: win.dark ? 0.06 : 0
-        }
-        // Deux halos de couleur : ils donnent sa profondeur au verre, même sur un fond d'écran très sombre
-        Shape {
-            anchors.fill: parent
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: backdrop.width * 0.08; centerY: backdrop.height * 0.05
-                    focalX: centerX; focalY: centerY
-                    centerRadius: backdrop.width * 0.55
-                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.26 : 0.34) }
-                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                }
-                PathRectangle { width: backdrop.width; height: backdrop.height }
-            }
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: backdrop.width * 0.95; centerY: backdrop.height
-                    focalX: centerX; focalY: centerY
-                    centerRadius: backdrop.width * 0.55
-                    GradientStop { position: 0; color: Qt.rgba(0.545, 0.486, 1, win.dark ? 0.28 : 0.3) }
-                    GradientStop { position: 1; color: Qt.rgba(0.545, 0.486, 1, 0) }
-                }
-                PathRectangle { width: backdrop.width; height: backdrop.height }
-            }
-        }
-        Rectangle { anchors.fill: parent; color: win.dark ? Qt.rgba(0.03, 0.04, 0.06, 0.3) : Qt.rgba(0.96, 0.97, 0.99, 0.4) }
-    }
+    Fond { anchors.fill: parent; source: backend.fond }
 
     // ------------------------------------------------------------------ panneau principal
     Rectangle {
@@ -611,75 +554,14 @@ ApplicationWindow {
             }
         }
 
-        // ---- l'horizon : la ligne de lumière du fond d'écran AetherOS, à la place d'un filet droit
-        Item {
+        Horizon {
             id: horizon
             anchors.top: topbar.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 1
             anchors.rightMargin: 1
-            height: 22
-            readonly property real bow: 12           // flèche de l'arc
-            // la lueur : comme sur le fond d'écran, une clarté diffuse qui déborde au-dessus de l'arc
-            // et s'éteint sans bord net. Deux nappes aplaties (large et douce, étroite et vive).
-            Repeater {
-                model: [
-                    { large: 0.8, haut: 90, force: 0.26, dy: -2 },
-                    { large: 0.42, haut: 34, force: 0.3, dy: 0 }
-                ]
-                delegate: Item {
-                    id: nappe
-                    required property var modelData
-                    width: horizon.width * modelData.large
-                    height: width
-                    x: (horizon.width - width) / 2
-                    y: modelData.dy - height / 2
-                    transform: Scale { origin.y: nappe.height / 2; yScale: nappe.modelData.haut / nappe.height }
-                    opacity: win.dark ? 1 : 0.7
-                    SequentialAnimation on opacity {
-                        running: win.visible && win.dark
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.78; duration: 3200; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1; duration: 3200; easing.type: Easing.InOutSine }
-                    }
-                    Shape {
-                        anchors.fill: parent
-                        ShapePath {
-                            strokeColor: "transparent"
-                            fillGradient: RadialGradient {
-                                centerX: nappe.width / 2; centerY: nappe.height / 2
-                                focalX: centerX; focalY: centerY
-                                centerRadius: nappe.width / 2
-                                GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, nappe.modelData.force) }
-                                GradientStop { position: 0.25; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, nappe.modelData.force * 0.55) }
-                                GradientStop { position: 0.55; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, nappe.modelData.force * 0.18) }
-                                GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                            }
-                            PathAngleArc { centerX: nappe.width / 2; centerY: nappe.height / 2; radiusX: nappe.width / 2; radiusY: nappe.width / 2; startAngle: 0; sweepAngle: 360 }
-                        }
-                    }
-                }
-            }
-            // l'arc : un croissant très fin, lumineux au centre, qui s'éteint vers les bords
-            Shape {
-                anchors.fill: parent
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    strokeColor: "transparent"
-                    fillGradient: LinearGradient {
-                        x1: 0; y1: 0; x2: horizon.width; y2: 0
-                        GradientStop { position: 0.04; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0) }
-                        GradientStop { position: 0.32; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.6) }
-                        GradientStop { position: 0.5; color: win.dark ? "#eaffff" : win.accentInk }
-                        GradientStop { position: 0.68; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.6) }
-                        GradientStop { position: 0.96; color: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0) }
-                    }
-                    startX: 0; startY: horizon.bow
-                    PathQuad { x: horizon.width; y: horizon.bow; controlX: horizon.width / 2; controlY: -horizon.bow }
-                    PathQuad { x: 0; y: horizon.bow; controlX: horizon.width / 2; controlY: -horizon.bow + 3.6 }
-                }
-            }
+            vivant: win.visible
         }
 
         // ---- titre de la page et ses rubriques
@@ -862,122 +744,15 @@ ApplicationWindow {
     }
 
     // ------------------------------------------------------------------ barre flottante des pages
-    // La même que la barre des tâches d'AetherOS : icônes au trait, trait cyan sous la page ouverte.
-    Rectangle {
-        id: dock
+    Barre {
         anchors.horizontalCenter: panel.horizontalCenter
         anchors.bottom: panel.bottom
         anchors.bottomMargin: 16
         z: 10
-        width: Math.min(panel.width - 32, dockRow.implicitWidth + 16)
-        height: 56
-        radius: 18
-        color: win.dark ? Qt.rgba(0.075, 0.085, 0.115, 0.97) : Qt.rgba(1, 1, 1, 0.96)
-        border.width: 1
-        border.color: win.dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.08)
-        Rectangle {
-            anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width - 2 * parent.radius
-            height: 1
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "transparent" }
-                GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.28) : "transparent" }
-                GradientStop { position: 1; color: "transparent" }
-            }
-        }
-        Flickable {
-            anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            contentWidth: dockRow.implicitWidth
-            clip: contentWidth > width
-            interactive: contentWidth > width
-            boundsBehavior: Flickable.StopAtBounds
-            Row {
-                id: dockRow
-                height: parent.height
-                spacing: 2
-                Repeater {
-                    model: win.pages
-                    delegate: Row {
-                        id: slot
-                        required property var modelData
-                        required property int index
-                        height: dockRow.height
-                        spacing: 2
-                        // filet entre deux familles de pages
-                        Item {
-                            visible: slot.index > 0 && win.pages[slot.index - 1].groupe !== slot.modelData.groupe
-                            width: 11; height: parent.height
-                            Rectangle { anchors.centerIn: parent; width: 1; height: 22; color: win.veil(0.12) }
-                        }
-                        Item {
-                            id: nav
-                            readonly property bool active: backend.page === slot.modelData.key
-                            width: 42; height: 42
-                            anchors.verticalCenter: parent.verticalCenter
-                            activeFocusOnTab: true
-                            Accessible.role: Accessible.PageTab
-                            Accessible.name: slot.modelData.title
-                            Keys.onReturnPressed: backend.open(slot.modelData.key)
-                            Keys.onSpacePressed: backend.open(slot.modelData.key)
-                            function tell(on) { win.hint = on ? { text: slot.modelData.title, x: nav.mapToItem(win.contentItem, 21, 0).x } : null }
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 11
-                                color: nav.active ? win.veil(0.09) : navArea.containsMouse ? win.veil(0.06) : "transparent"
-                                border.width: nav.activeFocus ? 1 : 0
-                                border.color: win.veil(0.4)
-                            }
-                            Glyph {
-                                anchors.centerIn: parent
-                                anchors.verticalCenterOffset: navArea.containsMouse && !nav.active ? -1 : 0
-                                d: slot.modelData.glyph
-                                tint: nav.active ? win.accentInk : navArea.containsMouse ? win.ink : win.inkSoft
-                                weight: nav.active ? 1.7 : 1.5
-                                Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 120 } }
-                            }
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: -4
-                                width: nav.active ? 14 : 0
-                                height: 3
-                                radius: 1.5
-                                color: win.accent
-                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            }
-                            MouseArea {
-                                id: navArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: backend.open(slot.modelData.key)
-                                onContainsMouseChanged: nav.tell(containsMouse)
-                            }
-                            onActiveFocusChanged: tell(activeFocus)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Nom de la page survolée, au-dessus de la barre
-    Rectangle {
-        visible: win.hint !== null
-        x: Math.max(20, Math.min(win.width - width - 20, (win.hint ? win.hint.x : 0) - width / 2))
-        y: dock.y - height - 8
-        z: 20
-        width: hintLabel.implicitWidth + 20
-        height: 28
-        radius: 9
-        color: win.popup
-        border.width: 1
-        border.color: win.veil(0.14)
-        Label { id: hintLabel; anchors.centerIn: parent; text: win.hint ? win.hint.text : ""; font.pixelSize: 12; font.weight: Font.Medium }
+        largeurMax: panel.width - 32
+        model: win.pages
+        current: backend.page
+        onChoisi: (key) => backend.open(key)
     }
 
     // ------------------------------------------------------------------ message
@@ -1008,143 +783,7 @@ ApplicationWindow {
         property var rings: []          // [{ratio, alerte}], de l'extérieur vers l'intérieur
         implicitWidth: 208; implicitHeight: 208
         readonly property real c: width / 2
-        // Le noyau du logo, animé : halo qui respire, trois orbites fines parcourues par un point
-        // de lumière et sa traînée, cœur qui vacille (voir branding/aetheros-symbole-atome.svg).
-        readonly property bool vivant: win.visible
-        Item {
-            id: halo
-            anchors.centerIn: parent
-            width: 104; height: 104
-            SequentialAnimation on scale {
-                running: orb.vivant; loops: Animation.Infinite
-                NumberAnimation { to: 1.1; duration: 2600; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 0.96; duration: 2600; easing.type: Easing.InOutSine }
-            }
-            Shape {
-                anchors.fill: parent
-                ShapePath {
-                    strokeColor: "transparent"
-                    fillGradient: RadialGradient {
-                        centerX: 52; centerY: 52; focalX: 52; focalY: 52
-                        centerRadius: 52
-                        GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.5 : 0.34) }
-                        GradientStop { position: 0.45; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.13 : 0.1) }
-                        GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                    }
-                    PathAngleArc { centerX: 52; centerY: 52; radiusX: 52; radiusY: 52; startAngle: 0; sweepAngle: 360 }
-                }
-            }
-        }
-        Repeater {
-            model: [ { angle: -22, tour: 3400, depart: 0 }, { angle: 38, tour: 4300, depart: 0.3 }, { angle: 98, tour: 5500, depart: 0.56 } ]
-            delegate: Item {
-                id: electron
-                required property var modelData
-                anchors.centerIn: parent
-                width: 76; height: 26
-                rotation: modelData.angle
-                property real t: modelData.depart
-                NumberAnimation on t { running: orb.vivant; loops: Animation.Infinite; from: electron.modelData.depart; to: electron.modelData.depart + 1; duration: electron.modelData.tour }
-                Shape {
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, win.dark ? 0.2 : 0.3)
-                        strokeWidth: 1
-                        fillColor: "transparent"
-                        PathAngleArc { centerX: 38; centerY: 13; radiusX: 37; radiusY: 12; startAngle: 0; sweepAngle: 360 }
-                    }
-                }
-                // traînée puis tête brillante
-                Repeater {
-                    model: 12
-                    delegate: Rectangle {
-                        required property int index
-                        readonly property real a: 2 * Math.PI * (electron.t - index * 0.016)
-                        readonly property real taille: index === 0 ? 4.4 : 3.2 - index * 0.16
-                        x: 38 + 37 * Math.cos(a) - width / 2
-                        y: 13 + 12 * Math.sin(a) - height / 2
-                        width: taille; height: taille; radius: taille / 2
-                        color: index === 0 ? (win.dark ? "#eaffff" : win.accentInk) : win.accent
-                        opacity: index === 0 ? 1 : 0.55 * (1 - index / 12)
-                    }
-                }
-            }
-        }
-        Item {
-            id: coeur
-            anchors.centerIn: parent
-            width: 60; height: 60
-            SequentialAnimation on opacity {
-                running: orb.vivant; loops: Animation.Infinite
-                NumberAnimation { to: 1; duration: 270 }
-                NumberAnimation { to: 0.74; duration: 340 }
-                NumberAnimation { to: 0.97; duration: 360 }
-                NumberAnimation { to: 0.8; duration: 300 }
-                NumberAnimation { to: 1; duration: 440 }
-                NumberAnimation { to: 0.9; duration: 390 }
-            }
-            // deux rayons fins en croix
-            Rectangle {
-                id: rayonH
-                anchors.centerIn: parent
-                width: 34; height: 1.4
-                SequentialAnimation on width {
-                    running: orb.vivant; loops: Animation.Infinite
-                    NumberAnimation { to: 44; duration: 600; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 30; duration: 760; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 40; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 34; duration: 640; easing.type: Easing.InOutSine }
-                }
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                    GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.95) : win.accentInk }
-                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                }
-            }
-            Rectangle {
-                anchors.centerIn: parent
-                width: 1.4; height: 26
-                SequentialAnimation on height {
-                    running: orb.vivant; loops: Animation.Infinite
-                    NumberAnimation { to: 34; duration: 820; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 22; duration: 830; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 30; duration: 920; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 26; duration: 730; easing.type: Easing.InOutSine }
-                }
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                    GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.95) : win.accentInk }
-                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                }
-            }
-            // le cœur de lumière
-            Item {
-                anchors.centerIn: parent
-                width: 30; height: 30
-                SequentialAnimation on scale {
-                    running: orb.vivant; loops: Animation.Infinite
-                    NumberAnimation { to: 1.16; duration: 1200; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 0.96; duration: 1200; easing.type: Easing.InOutSine }
-                }
-                Shape {
-                    anchors.fill: parent
-                    ShapePath {
-                        strokeColor: "transparent"
-                        fillGradient: RadialGradient {
-                            centerX: 15; centerY: 15; focalX: 15; focalY: 15
-                            centerRadius: 15
-                            GradientStop { position: 0; color: "#ffffff" }
-                            GradientStop { position: 0.22; color: win.dark ? "#d9ffff" : "#b9f6f6" }
-                            GradientStop { position: 0.5; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.78) }
-                            GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
-                        }
-                        PathAngleArc { centerX: 15; centerY: 15; radiusX: 15; radiusY: 15; startAngle: 0; sweepAngle: 360 }
-                    }
-                }
-            }
-        }
+        Atome { anchors.centerIn: parent; vivant: win.visible }
         Repeater {
             model: orb.rings
             delegate: Item {

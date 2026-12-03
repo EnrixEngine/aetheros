@@ -32,6 +32,20 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _commun():
+    """Le dossier du système de design partagé (dépôt ou système installé)."""
+    for relatif in ("../commun", "../../commun"):
+        dossier = os.path.normpath(os.path.join(HERE, relatif))
+        if os.path.isdir(os.path.join(dossier, "AetherOS")):
+            return dossier
+    return "/usr/share/aetheros/commun"
+
+
+COMMUN = _commun()
+sys.path.insert(0, COMMUN)
+from aetheros_commun import fond_image  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
@@ -234,7 +248,8 @@ def rayon_lanceurs():
         else:
             f["installe"] = bool(programme_windows(l["fichier"]))
         if badge == "reglages":
-            f["raison"] += " Sur ce PC, " + (pc()["probleme"] or "la carte graphique n'a pas été reconnue") + "."
+            probleme = (pc()["probleme"] or "la carte graphique n'a pas été reconnue").rstrip(".")
+            f["raison"] += " Sur ce PC : " + probleme[:1].lower() + probleme[1:] + "."
         fiches.append(f)
     return {"fiches": fiches, "pc": pc()}
 
@@ -369,6 +384,12 @@ class Backend(QObject):
     def dark(self):
         code, out, _ = sh(["kreadconfig6", "--group", "General", "--key", "ColorScheme"], 5)
         return "clair" not in out.lower()
+
+    @Property(str, constant=True)
+    def fond(self):
+        """Adresse de l'image du fond d'écran, floutée derrière le panneau en verre."""
+        chemin = fond_image(self.dark)
+        return QUrl.fromLocalFile(chemin).toString() if chemin else ""
 
     @Slot(str)
     def open(self, rayon):
@@ -607,6 +628,7 @@ def main():
     server.newConnection.connect(incoming)
 
     engine = QQmlApplicationEngine()
+    engine.addImportPath(COMMUN)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
     if not engine.rootObjects():
