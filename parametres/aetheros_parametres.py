@@ -44,7 +44,7 @@ def _commun():
 
 COMMUN = _commun()
 sys.path.insert(0, COMMUN)
-from aetheros_commun import current_wallpaper, fond_image, utilisateur  # noqa: E402
+from aetheros_commun import current_wallpaper, fond_image, regler_moteur, utilisateur  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
@@ -1429,6 +1429,7 @@ def main():
 
     engine = QQmlApplicationEngine()
     engine.addImportPath(COMMUN)
+    regler_moteur(engine)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
     if not engine.rootObjects():

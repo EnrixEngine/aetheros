@@ -33,7 +33,7 @@ def _commun():
 
 COMMUN = _commun()
 sys.path.insert(0, COMMUN)
-from aetheros_commun import fond_image  # noqa: E402
+from aetheros_commun import fond_image, regler_moteur  # noqa: E402
 
 BRANDING = "/usr/share/aetheros/branding"
 
@@ -318,6 +318,7 @@ def run(core, path, rep):
     backend = Backend(core, path, rep)
     engine = QQmlApplicationEngine()
     engine.addImportPath(COMMUN)
+    regler_moteur(engine)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
     if not engine.rootObjects():

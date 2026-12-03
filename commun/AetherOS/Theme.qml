@@ -4,6 +4,9 @@ import QtQuick
 
 QtObject {
     property bool dark: true
+    // Rendu logiciel (machine virtuelle, mode sans échec) : pas d'animation d'ambiance, qui y occupe
+    // plusieurs cœurs en continu. Réglé par aetheros_commun.regler_moteur().
+    readonly property bool calme: typeof aetherosCalme !== "undefined" && aetherosCalme === true
     readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
     readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
     readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"

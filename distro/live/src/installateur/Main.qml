@@ -949,7 +949,7 @@ ApplicationWindow {
             Item {
                 Layout.alignment: Qt.AlignHCenter
                 implicitWidth: 190; implicitHeight: 190
-                Atome { anchors.centerIn: parent; scale: 1.25; vivant: win.visible }
+                Atome { anchors.centerIn: parent; scale: 1.25; vivant: win.visible && !Theme.calme }
                 QtObject {
                     id: tour
                     property real pct: Math.max(1.5, installation.p.pct || 0)

@@ -26,7 +26,7 @@ Item {
             transform: Scale { origin.y: nappe.height / 2; yScale: nappe.modelData.haut / nappe.height }
             opacity: Theme.dark ? 1 : 0.7
             SequentialAnimation on opacity {
-                running: horizon.vivant && Theme.dark
+                running: horizon.vivant && Theme.dark && !Theme.calme
                 loops: Animation.Infinite
                 NumberAnimation { to: 0.78; duration: 3200; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 1; duration: 3200; easing.type: Easing.InOutSine }

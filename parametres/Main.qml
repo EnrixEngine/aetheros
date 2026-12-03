@@ -783,7 +783,7 @@ ApplicationWindow {
         property var rings: []          // [{ratio, alerte}], de l'extérieur vers l'intérieur
         implicitWidth: 208; implicitHeight: 208
         readonly property real c: width / 2
-        Atome { anchors.centerIn: parent; vivant: win.active }
+        Atome { anchors.centerIn: parent; vivant: win.active && !Theme.calme }
         Repeater {
             model: orb.rings
             delegate: Item {

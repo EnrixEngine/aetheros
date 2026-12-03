@@ -77,16 +77,21 @@ def lire_config():
         return {}
 
 
-def demander_cle():
-    """Fenêtre unique : rend la configuration validée, ou {} si l'utilisateur refuse."""
+def demander_cle(session=False):
+    """Fenêtre unique : rend la configuration validée, ou {} si l'utilisateur refuse.
+
+    À l'ouverture de session, un refus (Annuler) est retenu : la question ne revient plus."""
     texte = ("Cette version d'AetherOS est une version d'essai. Elle peut envoyer toute seule son rapport "
              "d'essai (matériel, journaux, erreurs ; aucun fichier personnel) vers le dépôt privé "
              f"{DEPOT}.\n\nCollez la clé d'envoi GitHub (accès limité à ce dépôt).\n"
-             "Annuler : pas d'envoi automatique (le rapport reste disponible dans le menu).")
+             "Annuler : pas d'envoi automatique, et cette question ne revient plus. Pour donner la clé "
+             "plus tard : menu des applications, « Envoyer le rapport d'essai ».")
     for _ in range(3):
         code, jeton = sh(["kdialog", "--title", "Mode essai d'AetherOS", "--password", texte], 3600)
         jeton = jeton.strip()
         if code != 0 or not jeton:
+            if session:
+                noter_refus()
             return {}
         try:
             depot = appel("GET", f"/repos/{DEPOT}", jeton)
@@ -108,6 +113,16 @@ def demander_cle():
             json.dump({"jeton": jeton, "depot": DEPOT}, f)
         return {"jeton": jeton, "depot": DEPOT}
     return {}
+
+
+def noter_refus():
+    """Question refusée : on ne la repose pas à chaque ouverture de session."""
+    try:
+        os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+        with open(CONFIG, "w", encoding="utf-8") as f:
+            json.dump({"refus": True}, f)
+    except OSError:
+        pass
 
 
 def envoyer(config, annoncer=False):
@@ -144,7 +159,9 @@ def main():
         dire("Mode essai arrêté", "La clé d'envoi est effacée : plus aucun rapport ne part automatiquement.")
         return 0
     if mode == "--envoyer":
-        config = lire_config() or demander_cle()
+        config = lire_config()
+        if not config.get("jeton"):
+            config = demander_cle()
         if not config:
             return 1
         ok = envoyer(config)
@@ -156,6 +173,8 @@ def main():
         return 0
     debut = time.time()
     config = lire_config()
+    if config.get("refus"):
+        return 0
     if not config:
         time.sleep(DELAI_QUESTION)
         # une fenêtre à la fois : la question du réseau (premier démarrage) passe d'abord
@@ -165,8 +184,8 @@ def main():
             time.sleep(5)
         dire("Mode essai d'AetherOS", "Une fenêtre demande la clé d'envoi des rapports d'essai. "
                                       "Si elle est cachée, elle est dans la barre des tâches.")
-        config = demander_cle()
-    if not config:
+        config = demander_cle(session=True)
+    if not config.get("jeton"):
         return 0
     time.sleep(max(0, PREMIER_DELAI - (time.time() - debut)))
     premier = True

@@ -49,3 +49,31 @@ def utilisateur():
     mots = [m for m in re.split(r"[\s._-]+", nom) if m]
     initiales = "".join(m[0] for m in mots[:2]).upper() or "?"
     return {"nom": nom, "prenom": mots[0] if mots else nom, "initiales": initiales}
+
+
+def rendu_logiciel():
+    """Vrai quand l'affichage est calculé par le processeur (machine virtuelle sans accélération,
+    démarrage en mode graphique sans échec) : chaque image animée y coûte plusieurs cœurs.
+    À appeler une fois l'application Qt créée."""
+    if os.environ.get("AETHEROS_CALME"):
+        return os.environ["AETHEROS_CALME"] != "0"
+    try:
+        from PySide6.QtGui import QOffscreenSurface, QOpenGLContext
+        contexte = QOpenGLContext()
+        if not contexte.create():
+            return True
+        surface = QOffscreenSurface()
+        surface.setFormat(contexte.format())
+        surface.create()
+        if not contexte.makeCurrent(surface):
+            return True
+        moteur = str(contexte.functions().glGetString(0x1F01) or "").lower()      # GL_RENDERER
+        contexte.doneCurrent()
+        return any(m in moteur for m in ("llvmpipe", "softpipe", "swrast", "software"))
+    except Exception:
+        return False
+
+
+def regler_moteur(engine):
+    """Dit au thème commun (Theme.calme) de couper les animations d'ambiance en rendu logiciel."""
+    engine.rootContext().setContextProperty("aetherosCalme", rendu_logiciel())
