@@ -158,6 +158,15 @@ cp -n "$VAPOR/contents/plasmoidsetupscripts/org.kde.plasma.systemtray.js" "$LNF/
 sed -i -e 's|^LookAndFeelPackage=.*|LookAndFeelPackage=org.aetheros.desktop|' \
        -e 's|=Noto Sans,|=Inter,|' /etc/xdg/kdeglobals
 grep -q '^LookAndFeelPackage=org.aetheros.desktop' /etc/xdg/kdeglobals
+# AetherOS est silencieux par défaut : pas de sons de notification du bureau (réglage « Sons du
+# système » de Plasma, réactivable dans les Paramètres du système).
+if grep -q '^\[Sounds\]' /etc/xdg/kdeglobals; then
+    sed -i '/^\[Sounds\]/,/^\[/{/^Enable=/d}' /etc/xdg/kdeglobals
+    sed -i 's|^\[Sounds\]$|[Sounds]\nEnable=false|' /etc/xdg/kdeglobals
+else
+    printf '\n[Sounds]\nEnable=false\n' >> /etc/xdg/kdeglobals
+fi
+grep -A3 '^\[Sounds\]' /etc/xdg/kdeglobals | grep -q '^Enable=false'
 if [ -f /etc/xdg/kscreenlockerrc ]; then
     sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
 fi
