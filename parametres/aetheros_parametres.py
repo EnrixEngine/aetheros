@@ -22,6 +22,9 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 # Le cache QML se fie aux dates des fichiers, toutes identiques sur un système en image :
 # sans cela, une mise à jour laisserait affichée l'ancienne interface.
 os.environ.setdefault("QML_DISABLE_DISK_CACHE", "1")
+# Le contenu est rendu dans une couche transparente (panneaux en verre) : le lissage des lettres
+# par sous-pixels y laisserait des franges de couleur, on reste en niveaux de gris.
+os.environ.setdefault("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
@@ -115,6 +118,99 @@ def load_systeme():
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
     return {"name": osr.get("PRETTY_NAME", "AetherOS"), "version": osr.get("VERSION", ""),
             "rows": rows, "disk": disk, "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
+
+
+# --------------------------------------------------------------------------- Tableau de bord
+def fond_image(sombre=True):
+    """Le fichier image du fond d'écran actuel (flouté derrière les panneaux en verre), ou ''."""
+    chemins = [current_wallpaper(), os.path.join(WALLPAPERS, "AetherOS" if sombre else "AetherOS-clair")]
+    for chemin in chemins:
+        if os.path.isfile(chemin):
+            return chemin
+        for sous in (("contents", "images_dark"), ("contents", "images")) if sombre else (("contents", "images"),):
+            dossier = os.path.join(chemin, *sous)
+            try:
+                images = [os.path.join(dossier, f) for f in os.listdir(dossier)
+                          if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".svg"))]
+            except OSError:
+                continue
+            if images:
+                return min(images, key=os.path.getsize)
+    return ""
+
+
+def utilisateur():
+    import pwd
+    try:
+        fiche = pwd.getpwuid(os.getuid())
+        nom = fiche.pw_gecos.split(",")[0].strip() or fiche.pw_name
+    except KeyError:
+        nom = os.environ.get("USER", "")
+    mots = [m for m in re.split(r"[\s._-]+", nom) if m]
+    initiales = "".join(m[0] for m in mots[:2]).upper() or "?"
+    return {"nom": nom, "prenom": mots[0] if mots else nom, "initiales": initiales}
+
+
+def duree(secondes):
+    minutes = int(secondes // 60)
+    if minutes < 60:
+        return f"{minutes} min"
+    heures, minutes = divmod(minutes, 60)
+    if heures < 24:
+        return f"{heures} h {minutes:02d}"
+    return f"{heures // 24} j {heures % 24} h"
+
+
+def temps_processeur():
+    """(temps occupé, temps total) depuis le démarrage, d'après /proc/stat."""
+    try:
+        champs = [int(x) for x in read("/proc/stat").splitlines()[0].split()[1:9]]
+    except (IndexError, ValueError):
+        return 0, 0
+    return sum(champs) - champs[3] - champs[4], sum(champs)
+
+
+def mesures(avant=None):
+    """Les jauges de la page Système. `avant` : le relevé précédent de temps_processeur()."""
+    def pct(r):
+        return f"{round(r * 100)} %"
+
+    try:
+        du = shutil.disk_usage(HOME)
+        r = du.used / du.total if du.total else 0
+        disque = {"ratio": r, "pct": pct(r), "detail": f"{human(du.free)} libres sur {human(du.total)}",
+                  "etat": "Presque plein" if r > 0.9 else "Correct", "alerte": r > 0.9,
+                  "stats": [["Utilisé", human(du.used)], ["Libre", human(du.free)], ["Total", human(du.total)]]}
+    except OSError:
+        disque = {"ratio": 0, "pct": "", "detail": "", "etat": "", "alerte": False, "stats": []}
+
+    mem = {}
+    for line in read("/proc/meminfo").splitlines():
+        cle, _, reste = line.partition(":")
+        try:
+            mem[cle] = int(reste.split()[0]) * 1024
+        except (IndexError, ValueError):
+            pass
+    total, libre = mem.get("MemTotal", 0), mem.get("MemAvailable", 0)
+    r = (total - libre) / total if total else 0
+    memoire = {"ratio": r, "pct": pct(r), "detail": f"{human(libre)} disponibles sur {human(total)}",
+               "etat": "Chargée" if r > 0.9 else "Correct", "alerte": r > 0.9,
+               "stats": [["Utilisée", human(total - libre)], ["Disponible", human(libre)], ["Total", human(total)]]}
+
+    occupe, tout = temps_processeur()
+    if avant and tout > avant[1]:
+        r = (occupe - avant[0]) / (tout - avant[1])
+    else:
+        r = occupe / tout if tout else 0
+    try:
+        charge = read("/proc/loadavg").split()[0].replace(".", ",")
+        allume = duree(float(read("/proc/uptime").split()[0]))
+    except (IndexError, ValueError):
+        charge, allume = "", ""
+    processeur = {"ratio": r, "pct": pct(r), "detail": "Utilisation en ce moment",
+                  "etat": "Très sollicité" if r > 0.9 else "Correct", "alerte": r > 0.9,
+                  "stats": [["Cœurs", str(os.cpu_count() or "")], ["Charge", charge], ["Allumé depuis", allume]]}
+    return {"disque": disque, "memoire": memoire, "processeur": processeur}, (occupe, tout)
 
 
 # --------------------------------------------------------------------------- Affichage
@@ -694,10 +790,28 @@ class Backend(QObject):
     def dark(self):
         return self._dark
 
+    fondChanged = Signal()
+
+    @Property(str, notify=fondChanged)
+    def fond(self):
+        """Adresse de l'image du fond d'écran, floutée derrière les panneaux."""
+        chemin = fond_image(self._dark)
+        return QUrl.fromLocalFile(chemin).toString() if chemin else ""
+
+    @Property("QVariantMap", constant=True)
+    def utilisateur(self):
+        return utilisateur()
+
+    @Slot(result="QVariantMap")
+    def mesures(self):
+        resultat, self._cpu = mesures(getattr(self, "_cpu", None))
+        return resultat
+
     def _on_themed(self, dark):
         if dark != self._dark:
             self._dark = dark
             self.darkChanged.emit()
+            self.fondChanged.emit()
 
     @Property("QVariantMap", constant=True)
     def advanced(self):
@@ -709,6 +823,8 @@ class Backend(QObject):
         self._busy.discard(page)
         self.dataChanged.emit()
         self.busyChanged.emit()
+        if page == "apparence":
+            self.fondChanged.emit()
 
     def _on_said(self, text, level):
         self._notice = {"text": text, "level": level}
