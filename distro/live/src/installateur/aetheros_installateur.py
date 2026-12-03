@@ -413,7 +413,7 @@ class Backend(QObject):
             disque = "Choisissez un disque."
         elif not c["mode"]:
             disque = "Choisissez comment installer AetherOS sur ce disque."
-        elif c["mode"] == "effacer" and not c["confirme"]:
+        elif c["mode"] == "effacer" and not c["confirme"] and not d.get("vide"):
             disque = "Confirmez que le disque peut être effacé."
         elif c["chiffrer"] and len(self._c["phrase"]) < 8:
             disque = "La phrase de chiffrement doit faire au moins 8 caractères."

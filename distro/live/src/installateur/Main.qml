@@ -12,8 +12,10 @@ ApplicationWindow {
     title: "Installer AetherOS"
     width: 1040
     height: 700
-    minimumWidth: 860
-    minimumHeight: 600
+    minimumWidth: 760
+    minimumHeight: 520
+    // Petit écran : la fenêtre prend toute la place, pour que les boutons du bas restent visibles
+    Component.onCompleted: if (Screen.desktopAvailableWidth < 1200 || Screen.desktopAvailableHeight < 800) showMaximized()
     color: "#0e1015"
 
     readonly property color ink: "#f5f5f7"
@@ -127,7 +129,7 @@ ApplicationWindow {
         property bool last: false
         default property alias controls: rowSide.data
         Layout.fillWidth: true
-        implicitHeight: Math.max(60, texts.implicitHeight + 26)
+        implicitHeight: Math.max(60, texts.implicitHeight + 26, rowSide.implicitHeight + 20)
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 20
