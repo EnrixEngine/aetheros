@@ -60,7 +60,12 @@ def installer(dossier):
         os.chmod(os.path.join(ETAT, "migration.json"), 0o600)
     env = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8")
     try:
-        code = subprocess.call(["anaconda", "--liveinst", "--cmdline", f"--kickstart={ks}"], env=env)
+        # Sans --liveinst : avec cette option, Anaconda ignore le kickstart (startup_utils.find_kickstart)
+        # et refuse l'installation automatique. Le système installé vient du registre, pas du support.
+        # systemd-inhibit : pas de mise en veille pendant l'installation.
+        code = subprocess.call(["systemd-inhibit", "--what=sleep:idle:handle-lid-switch", "--who=AetherOS",
+                                "--why=Installation en cours",
+                                "anaconda", "--cmdline", f"--kickstart={ks}"], env=env)
     finally:
         try:
             os.remove(ks)

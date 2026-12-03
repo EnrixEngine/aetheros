@@ -82,6 +82,14 @@ python3 -m py_compile /usr/share/aetheros/installateur/aetheros_installateur.py
 install -Dm644 "$SRC/aetheros-installer.desktop" /etc/xdg/autostart/aetheros-installer.desktop
 install -Dm644 "$SRC/aetheros-installer.desktop" /usr/share/applications/aetheros-installateur.desktop
 
+# Pas de verrouillage d'écran en session live : il masquerait l'installation en cours
+cat >> /etc/xdg/kscreenlockerrc <<'CFG'
+
+[Daemon]
+Autolock=false
+LockOnResume=false
+CFG
+
 # Session en français, clavier français (l'installateur permet d'en choisir d'autres)
 echo 'LANG=fr_FR.UTF-8' > /etc/locale.conf
 echo 'KEYMAP=fr' > /etc/vconsole.conf
