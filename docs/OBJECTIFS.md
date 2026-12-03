@@ -208,6 +208,10 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - Un seul système de design partagé (exedoctor, mode Windows, périphériques, thèmes).
 - Suit le thème actif (clair, sombre, personnalisé).
 - Le prototype kdialog/zenity actuel est temporaire.
+- **Style « tableau de bord en verre » (inspiration du 2026-12-03)**, à décliner dans les applis maison
+  (Paramètres, Compatibilité, Périphériques, Magasin) : fond flouté sombre, barre latérale verticale
+  d'icônes flottante (libellé en info-bulle), cartes arrondies avec jauges circulaires et chiffres clés,
+  barre de recherche / assistant en haut au centre, onglets en bas avec bouton « + ».
 - **Rendu premium : épuré, mais avec du détail.** Planche de référence : `branding/direction-visuelle.png`
   (source `branding/direction-visuelle.html`).
   - Verre sombre : panneaux translucides avec flou d'arrière-plan, coins arrondis (18 px, 11 px pour
