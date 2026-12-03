@@ -56,7 +56,11 @@ for racine in /mnt/sysroot /mnt/sysimage /mnt/sysimage/ostree/deploy/*/deploy/*.
         [ -z "$variante" ] || [ "$variante" = "(unset)" ] || echo "        Option \"XkbVariant\" \"$variante\""
         echo 'EndSection'
     } > "$racine/etc/X11/xorg.conf.d/00-keyboard.conf"
-    echo "écrit dans $racine : langue=$langue disposition=$disposition console=$console"
+    # Le système installé démarre sur le bureau, même après une installation en mode texte
+    # (Anaconda choisit sinon multi-user.target, la console).
+    mkdir -p "$racine/etc/systemd/system"
+    ln -sfn /usr/lib/systemd/system/graphical.target "$racine/etc/systemd/system/default.target"
+    echo "écrit dans $racine : langue=$langue disposition=$disposition console=$console, démarrage sur le bureau"
 done
 %end
 

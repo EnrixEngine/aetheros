@@ -341,6 +341,8 @@ def kickstart(c, mot_de_passe_chiffre):
     l = ["# Installation AetherOS, écrite par l'installateur AetherOS", "cmdline",
          f"lang {langue}", f"keyboard --xlayouts='{xlayout}'", f"timezone {c['fuseau']} --utc",
          f"network --hostname={c['ordinateur']}", "rootpw --lock",
+         # sans cela, une installation en mode texte fait démarrer le système installé en console
+         "xconfig --startxonboot",
          f"ignoredisk --only-use={disque}"]
     if c["mode"] == "effacer":
         l += ["zerombr", f"clearpart --all --initlabel --drives={disque}"]
