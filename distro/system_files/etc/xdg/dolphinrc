@@ -2,7 +2,10 @@
 [General]
 GlobalViewProps=false
 ShowFullPath=false
-ShowStatusBar=FullWidth
+# Petite barre d'état : la grande affiche la place libre, que Dolphin lit mal sur ce système
+# (racine en lecture seule, données sous /var : « 0 o libre » partout, défaut connu de KDE).
+# La vraie place libre est dans Paramètres > Système.
+ShowStatusBar=Small
 RememberOpenedTabs=false
 ShowSpaceInfo=false
 
