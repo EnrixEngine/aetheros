@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Envoyer le rapport d'essai
+Comment=Envoie tout de suite le rapport d'essai vers le dépôt privé des essais
+Exec=/usr/libexec/aetheros-essai --envoyer
+Icon=document-send
+Terminal=false
+Categories=System;
+Keywords=rapport;essai;envoyer;diagnostic;

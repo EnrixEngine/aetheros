@@ -78,6 +78,12 @@ Sous Windows, `preparer.ps1` laisse aussi son journal sur le bureau (`AetherOS-p
 ## Version d'essai
 
 Une ISO construite avec l'option « essai » installe la version en cours d'essai, pas la version publiée.
+Sur cette version seulement, le rapport d'essai part tout seul vers un dépôt GitHub **privé**
+(`EnrixEngine/aetheros-essais`) trois minutes après l'ouverture de session, puis toutes les heures.
+La clé d'envoi (clé GitHub limitée à ce dépôt, permission « Contents » en écriture) est demandée une
+seule fois dans une fenêtre et reste sur l'ordinateur ; elle n'est ni dans le code ni sur la clé USB.
+Menu > « Envoyer le rapport d'essai » l'envoie tout de suite ; `/usr/libexec/aetheros-essai --oublier`
+efface la clé. Sur la version publiée, rien n'est jamais envoyé.
 Une fois l'essai fini, pour revenir à la version publiée :
 `sudo bootc switch ghcr.io/enrixengine/aetheros:latest` puis redémarrer.
 
