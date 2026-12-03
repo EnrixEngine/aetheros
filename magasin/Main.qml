@@ -51,7 +51,7 @@ ApplicationWindow {
         function onNoticeChanged() { if (backend.notice.text) noticeTimer.restart() }
     }
     Timer { id: reopen; interval: 60; onTriggered: { win.show(); win.raise(); win.requestActivate() } }
-    Timer { id: noticeTimer; interval: 6000; onTriggered: backend.clearNotice() }
+    Timer { id: noticeTimer; interval: 9000; onTriggered: backend.clearNotice() }
     Shortcut { sequence: "Ctrl+F"; onActivated: { backend.open("applications"); recherche.forceActiveFocus() } }
     Shortcut { sequence: "F5"; onActivated: backend.refresh(backend.rayon) }
 
@@ -425,8 +425,9 @@ ApplicationWindow {
                     placeholderText: "Rechercher une application, un jeu, un lanceur"
                     placeholderTextColor: win.inkFaint
                     Accessible.name: "Rechercher dans le magasin"
-                    onAccepted: { backend.open("applications"); backend.search(text) }
-                    onTextChanged: if (text === "" && backend.rayon === "applications") backend.search("")
+                    onAccepted: { frappe.stop(); backend.search(text) }
+                    onTextChanged: if (text !== "" || backend.rayon === "applications") frappe.restart()
+                    Timer { id: frappe; interval: 350; onTriggered: backend.search(recherche.text) }
                 }
             }
             Item {
@@ -461,7 +462,7 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.leftMargin: 1
             anchors.rightMargin: 1
-            vivant: win.visible
+            vivant: win.active
         }
 
         // ---- contenu
@@ -519,18 +520,6 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
                 }
-            }
-
-            // message
-            Rectangle {
-                Layout.fillWidth: true
-                visible: backend.notice.text !== ""
-                implicitHeight: 40
-                radius: 11
-                color: Qt.rgba(0, 0, 0, 0)
-                border.width: 1
-                border.color: backend.notice.level === "bad" ? win.red : backend.notice.level === "ok" ? win.good : win.accentInk
-                Label { anchors.verticalCenter: parent.verticalCenter; x: 14; width: parent.width - 28; text: backend.notice.text || ""; font.pixelSize: 13 }
             }
 
             Label { visible: !!win.d.erreur; text: "Ce rayon n'a pas pu être chargé : " + (win.d.erreur || ""); color: win.red; wrapMode: Text.WordWrap; Layout.fillWidth: true }
@@ -680,6 +669,38 @@ ApplicationWindow {
             spacing: 8
             Atome { anchors.horizontalCenter: parent.horizontalCenter; vivant: parent.visible }
             Label { anchors.horizontalCenter: parent.horizontalCenter; text: "Chargement"; color: win.inkSoft; font.pixelSize: 13 }
+        }
+    }
+
+    // ------------------------------------------------------------------ message : au-dessus de la barre,
+    // toujours visible (une installation se termine souvent quand on a fait défiler la page)
+    Rectangle {
+        id: bandeau
+        anchors.horizontalCenter: panel.horizontalCenter
+        anchors.bottom: panel.bottom
+        anchors.bottomMargin: 86
+        z: 11
+        property bool montre: backend.notice.text !== ""
+        property color teinte: backend.notice.level === "bad" ? win.red : backend.notice.level === "ok" ? win.good : win.accentInk
+        width: Math.min(panel.width - 64, bandeauTexte.implicitWidth + 58)
+        height: Math.max(44, bandeauTexte.height + 22)
+        radius: 14
+        color: Theme.dark ? Qt.rgba(0.06, 0.08, 0.11, 0.94) : Qt.rgba(1, 1, 1, 0.96)
+        border.width: 1
+        border.color: Qt.rgba(teinte.r, teinte.g, teinte.b, 0.75)
+        opacity: montre ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Rectangle { x: 16; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: bandeau.teinte }
+        Label {
+            id: bandeauTexte
+            x: 34
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, panel.width - 64 - 58)
+            text: backend.notice.text || ""
+            color: win.ink
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
         }
     }
 

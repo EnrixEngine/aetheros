@@ -561,7 +561,7 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.leftMargin: 1
             anchors.rightMargin: 1
-            vivant: win.visible
+            vivant: win.active
         }
 
         // ---- titre de la page et ses rubriques
@@ -783,7 +783,7 @@ ApplicationWindow {
         property var rings: []          // [{ratio, alerte}], de l'extérieur vers l'intérieur
         implicitWidth: 208; implicitHeight: 208
         readonly property real c: width / 2
-        Atome { anchors.centerIn: parent; vivant: win.visible }
+        Atome { anchors.centerIn: parent; vivant: win.active }
         Repeater {
             model: orb.rings
             delegate: Item {

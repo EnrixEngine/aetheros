@@ -353,8 +353,10 @@ def kickstart(c, mot_de_passe_chiffre):
         auto += " --encrypted --luks-version=luks2 --passphrase=" + json.dumps(c["phrase"])
     l.append(auto)
     gecos = c["nom"].replace('"', "").replace(":", "")
+    # Dossier personnel sous /var/home, son vrai emplacement (/home n'est qu'un lien) : sinon le
+    # gestionnaire de fichiers lit la place libre de la racine en lecture seule, « 0 o libre ».
     l.append(f'user --name={c["identifiant"]} --gecos="{gecos}" --groups=wheel --iscrypted '
-             f"--password={mot_de_passe_chiffre}")
+             f'--homedir=/var/home/{c["identifiant"]} --password={mot_de_passe_chiffre}')
     l += ["", "%include /usr/share/aetheros/installateur/commun.ks", ""]
     if c["autologin"]:
         l += ["%post --log=/var/log/aetheros-autologin.log",

@@ -260,7 +260,7 @@ ApplicationWindow {
             Layout.topMargin: 18
             Layout.leftMargin: -27
             Layout.rightMargin: -27
-            vivant: win.visible
+            vivant: win.active
         }
 
         // --- Bandeau de verdict ou d'état

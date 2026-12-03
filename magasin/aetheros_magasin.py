@@ -211,30 +211,45 @@ def lire_appstream(chemin, base):
     apps = {}
     langue = "{http://www.w3.org/XML/1998/namespace}lang"
     with ouvrir(chemin, "rb") as f:
-        for _, el in ET.iterparse(f, events=("end",)):
+        racine = None
+        for evenement, el in ET.iterparse(f, events=("start", "end")):
+            if evenement == "start":
+                if racine is None:
+                    racine = el
+                continue
             if el.tag != "component":
                 continue
-            if el.get("type") not in ("desktop-application", "desktop", "console-application"):
-                el.clear()
-                continue
-            app_id = (el.findtext("id") or "").removesuffix(".desktop")
+            if el.get("type") in ("desktop-application", "desktop", "console-application"):
+                app_id = (el.findtext("id") or "").removesuffix(".desktop")
 
-            def texte(tag):
-                fr = [e.text for e in el.findall(tag) if e.get(langue) in ("fr", "fr_FR") and e.text]
-                if fr:
-                    return fr[0].strip()
-                std = [e.text for e in el.findall(tag) if not e.get(langue) and e.text]
-                return std[0].strip() if std else ""
-            icone = ""
-            for taille in ("128x128", "64x64"):
-                f128 = os.path.join(base, "icons", taille, app_id + ".png")
-                if os.path.isfile(f128):
-                    icone = f128
-                    break
-            apps[app_id] = {"id": app_id, "nom": texte("name"), "resume": texte("summary"),
-                            "icone": icone, "editeur": texte("developer_name") or texte("developer/name")}
-            el.clear()
+                def texte(tag):
+                    fr = [e.text for e in el.findall(tag) if e.get(langue) in ("fr", "fr_FR") and e.text]
+                    if fr:
+                        return fr[0].strip()
+                    std = [e.text for e in el.findall(tag) if not e.get(langue) and e.text]
+                    return std[0].strip() if std else ""
+                # icônes : les fichiers gardés par flatpak (cherchés à l'affichage), sinon l'adresse Flathub
+                fichiers = [app_id + ".png"] + [e.text.strip() for e in el.findall("icon")
+                                               if e.get("type") == "cached" and e.text]
+                distantes = sorted(((int(e.get("width") or 0), e.text.strip()) for e in el.findall("icon")
+                                    if e.get("type") == "remote" and e.text), reverse=True)
+                distante = next((u for t, u in distantes if t <= 128), distantes[0][1] if distantes else "")
+                apps[app_id] = {"id": app_id, "nom": texte("name"), "resume": texte("summary"), "icone": "",
+                                "_icones": (base, tuple(dict.fromkeys(fichiers)), distante),
+                                "editeur": texte("developer_name") or texte("developer/name")}
+            racine.clear()      # sans cela tout le catalogue reste en mémoire
     return apps
+
+
+def icone_app(a):
+    """Adresse de l'icône d'une fiche du catalogue : fichier local s'il existe, sinon celle de Flathub."""
+    base, fichiers, distante = a.get("_icones") or ("", (), "")
+    for taille in ("128x128", "64x64"):
+        for nom in fichiers:
+            chemin = os.path.join(base, "icons", taille, nom)
+            if os.path.isfile(chemin):
+                return QUrl.fromLocalFile(chemin).toString()
+    return distante if distante.startswith("https://") else ""
 
 
 def installes():
@@ -247,8 +262,8 @@ def fiche_app(app_id, deja, nom=""):
     badge, libelle = compat("natif")
     a.update({"badge": badge, "badgeTexte": libelle, "installe": app_id in deja,
               "raison": "Logiciel Linux, installé depuis Flathub.", "type": "flatpak"})
-    if a["icone"]:
-        a["icone"] = QUrl.fromLocalFile(a["icone"]).toString()
+    a["icone"] = icone_app(a)
+    a.pop("_icones", None)
     return a
 
 
@@ -275,8 +290,8 @@ def rayon_lanceurs():
             f["flatpak"] = l["flatpak"]
             f["installe"] = l["flatpak"] in deja or bool(l.get("systeme") and shutil.which(l["systeme"]))
             info = catalogue().get(l["flatpak"])
-            if info and info.get("icone") and not f["logo"]:
-                f["icone"] = QUrl.fromLocalFile(info["icone"]).toString()
+            if info and not f["logo"]:
+                f["icone"] = icone_app(info)
         else:
             f["installe"] = bool(programme_windows(l["fichier"]))
         if badge == "reglages":
@@ -350,7 +365,7 @@ class Backend(QObject):
     noticeChanged = Signal()
     progressChanged = Signal()
     raiseRequested = Signal()
-    _loaded = Signal(str, object)
+    _loaded = Signal(str, object, int)
     _said = Signal(str, str)
     _progress = Signal(str, str, int)
     _catalogue_arrive = Signal()
@@ -362,12 +377,16 @@ class Backend(QObject):
         self._busy = set()
         self._notice = {"text": "", "level": "info"}
         self._prog = {}                        # id -> {texte, pourcent}
+        self._recherche = ""                   # filtre du rayon Applications
+        self._serie = {}                       # rayon -> numéro du dernier chargement demandé
         self._loaded.connect(self._on_loaded)
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
         self._catalogue_arrive.connect(lambda: self.refresh("applications"))
 
-    def _on_loaded(self, rayon, value):
+    def _on_loaded(self, rayon, value, serie):
+        if serie != self._serie.get(rayon):
+            return                              # un chargement plus récent est en route
         self._data[rayon] = value
         self._busy.discard(rayon)
         self.dataChanged.emit()
@@ -394,12 +413,23 @@ class Backend(QObject):
     def _thread(self, fn, *args):
         threading.Thread(target=fn, args=args, daemon=True).start()
 
-    def _load(self, rayon, *args):
+    def _charger(self, rayon):
+        """Lance le chargement d'un rayon ; seul le dernier demandé sera affiché."""
+        serie = self._serie[rayon] = self._serie.get(rayon, 0) + 1
+        args = (self._recherche,) if rayon == "applications" else ()
+        self._busy.add(rayon)
+        self.busyChanged.emit()
+        self._thread(self._load, rayon, serie, *args)
+
+    def _load(self, rayon, serie=None, *args):
+        if serie is None:                       # rechargement après une action (installer, retirer)
+            serie = self._serie[rayon] = self._serie.get(rayon, 0) + 1
+            args = (self._recherche,) if rayon == "applications" else ()
         try:
             value = CHARGEURS[rayon](*args)
         except Exception as err:
             value = {"erreur": str(err)}
-        self._loaded.emit(rayon, value)
+        self._loaded.emit(rayon, value, serie)
 
     @Property(str, notify=rayonChanged)
     def rayon(self):
@@ -442,15 +472,15 @@ class Backend(QObject):
     @Slot(str)
     def refresh(self, rayon):
         if rayon in CHARGEURS and rayon not in self._busy:
-            self._busy.add(rayon)
-            self.busyChanged.emit()
-            self._thread(self._load, rayon)
+            self._charger(rayon)
 
     @Slot(str)
     def search(self, texte):
-        self._busy.add("applications")
-        self.busyChanged.emit()
-        self._thread(self._load, "applications", texte.strip())
+        self._recherche = texte.strip()
+        if self._rayon != "applications":
+            self._rayon = "applications"
+            self.rayonChanged.emit()
+        self._charger("applications")
 
     @Slot()
     def clearNotice(self):
@@ -489,9 +519,12 @@ class Backend(QObject):
             self._progress.emit(app_id, "", -1)
             nom = nom_app(app_id)
             if code == 0:
-                self._said.emit(f"{nom} est installé. Il est dans le menu des applications.", "ok")
+                texte, niveau = f"{nom} est installé. Il est dans le menu des applications.", "ok"
             else:
-                self._said.emit(f"{nom} n'a pas pu être installé. Vérifiez la connexion à Internet.", "bad")
+                texte, niveau = f"{nom} n'a pas pu être installé. Vérifiez la connexion à Internet.", "bad"
+            self._said.emit(texte, niveau)
+            # une installation dure : on a souvent changé de fenêtre entre-temps
+            sh(["notify-send", "-a", "Magasin", "-i", "aetheros-magasin", "Magasin", texte], 10)
             self._load(self._rayon)
         self._thread(job)
 
