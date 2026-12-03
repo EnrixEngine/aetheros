@@ -136,8 +136,8 @@ ApplicationWindow {
     }
 
     // Icône de l'application (catalogue Flathub), ou logo du lanceur, au centre d'une orbite.
-    // À défaut des deux : l'initiale. Pendant un téléchargement, une bille de lumière tourne sur
-    // l'orbite et sa traînée s'allonge avec l'avancement.
+    // À défaut des deux : l'initiale. Pendant un téléchargement, l'orbite se remplit (trait fixe)
+    // et une étoile filante en fait le tour.
     component Tile: Item {
         id: tile
         property string source: ""
@@ -146,7 +146,7 @@ ApplicationWindow {
         property var prog: null             // téléchargement en cours : { texte, pourcent }
         readonly property bool image: tileImage.status === Image.Ready
         readonly property bool actif: !!prog
-        readonly property real part: actif ? Math.max(0.12, Math.min(1, prog.pourcent / 100)) : 0
+        readonly property real part: actif ? Math.max(0, Math.min(1, prog.pourcent / 100)) : 0
         implicitWidth: 52; implicitHeight: 52
         Image {
             id: tileImage
@@ -171,26 +171,53 @@ ApplicationWindow {
                     PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: 0; sweepAngle: 360 }
                 }
             }
+            // avancement : un trait fixe qui se remplit depuis le haut
+            Shape {
+                anchors.fill: parent
+                visible: tile.actif
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeColor: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.42); strokeWidth: 1.4; fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: -90; sweepAngle: 360 * trainee.part }
+                }
+            }
+            QtObject { id: trainee; property real part: tile.part; Behavior on part { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
+            // l'étoile filante : une tête brillante avec son halo, et une traînée qui s'affine en pointe
             Item {
                 id: bille
                 anchors.fill: parent
                 visible: tile.actif
-                RotationAnimation on rotation { running: tile.actif; loops: Animation.Infinite; from: 0; to: 360; duration: 1700 }
-                Shape {
-                    anchors.fill: parent
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: win.accentInk; strokeWidth: 1.6; fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
-                        PathAngleArc {
-                            centerX: 26; centerY: 26; radiusX: 25; radiusY: 25
-                            startAngle: -90 - sweepAngle
-                            sweepAngle: 352 * trainee.part
-                        }
+                RotationAnimation on rotation { running: tile.actif; loops: Animation.Infinite; from: 0; to: 360; duration: 1500 }
+                Repeater {
+                    model: 44
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property real recul: (index + 1) / 44                 // 0 : tête, 1 : pointe
+                        readonly property real a: (-90 - 125 * recul) * Math.PI / 180
+                        readonly property real taille: 3.8 * (1 - recul) + 0.4
+                        width: taille; height: taille; radius: taille / 2
+                        x: 26 + 25 * Math.cos(a) - taille / 2
+                        y: 26 + 25 * Math.sin(a) - taille / 2
+                        color: win.dark ? Qt.rgba(0.24 + 0.7 * (1 - recul) * (1 - recul), 0.88 + 0.12 * (1 - recul), 0.88 + 0.12 * (1 - recul), 1) : win.accentInk
+                        opacity: (1 - recul) * (1 - recul)
                     }
                 }
-                QtObject { id: trainee; property real part: tile.part; Behavior on part { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
-                Rectangle { x: 26 - 2.75; y: 1 - 2.75; width: 5.5; height: 5.5; radius: 2.75; color: win.dark ? "#eaffff" : win.accentInk }
+                Shape {
+                    x: 26 - 11; y: 1 - 11; width: 22; height: 22
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillGradient: RadialGradient {
+                            centerX: 11; centerY: 11; focalX: 11; focalY: 11
+                            centerRadius: 11
+                            GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.7 : 0.5) }
+                            GradientStop { position: 0.4; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.2) }
+                            GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                        }
+                        PathAngleArc { centerX: 11; centerY: 11; radiusX: 11; radiusY: 11; startAngle: 0; sweepAngle: 360 }
+                    }
+                }
+                Rectangle { x: 26 - 2.4; y: 1 - 2.4; width: 4.8; height: 4.8; radius: 2.4; color: win.dark ? "#f2ffff" : win.accentInk }
             }
             Label { anchors.centerIn: parent; visible: !tile.image && tile.logo === ""; text: tile.letter; font.pixelSize: 18; font.weight: Font.DemiBold }
             Shape {
