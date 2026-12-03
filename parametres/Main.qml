@@ -1543,10 +1543,11 @@ ApplicationWindow {
                 }
             }
             Card {
+                visible: j.gamemode === true
                 SettingRow {
                     last: true
                     title: "Mode jeu"
-                    sub: j.gamemode ? "Processeur en performances pendant les jeux Windows" : "GameMode n'est pas installé"
+                    sub: "Processeur en performances pendant les jeux Windows"
                     glyph: "M10 2.800l2 4.200 4.600.6-3.400 3.200.9 4.600L10 13.200 5.900 15.400l.9-4.600L3.400 7.600 8 7z"
                 }
             }

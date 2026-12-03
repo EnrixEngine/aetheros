@@ -538,7 +538,7 @@ ApplicationWindow {
                 visible: backend.rayon === "applications" && win.d.catalogue === false
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Le catalogue des applications n'est pas encore sur ce PC : il arrive avec la première connexion à Internet."
+                text: "Le catalogue des applications arrive (quelques instants, avec une connexion à Internet). En attendant, voici une sélection : elle s'installe déjà."
                 color: win.amber
             }
 

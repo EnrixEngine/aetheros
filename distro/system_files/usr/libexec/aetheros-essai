@@ -3,7 +3,7 @@
 
 Sur une version installée depuis l'image « essai », ce service de session envoie le rapport d'essai
 (aetheros-rapport) vers un dépôt GitHub privé : trois minutes après l'ouverture de session, puis
-toutes les heures. Il ne fait rien du tout sur la version normale (image « latest »).
+toutes les heures. La clé est demandée dès l'arrivée sur le bureau, avant qu'autre chose soit ouvert. Il ne fait rien du tout sur la version normale (image « latest »).
 
 La clé d'envoi n'est jamais dans le code ni sur la clé USB : elle est demandée une seule fois, dans une
 fenêtre, et rangée dans ~/.config/aetheros/essai.json (lisible par ce seul compte). Une clé GitHub
@@ -28,7 +28,8 @@ import urllib.request
 CONFIG = os.path.expanduser("~/.config/aetheros/essai.json")
 DEPOT = "EnrixEngine/aetheros-essais"
 API = "https://api.github.com"
-PREMIER_DELAI = 180
+PREMIER_DELAI = 180     # premier envoi, après l'ouverture de session
+DELAI_QUESTION = 25     # la question de la clé : dès que le bureau est là
 INTERVALLE = 3600
 
 
@@ -153,10 +154,21 @@ def main():
     # --session : rien sur la version normale
     if not version_essai():
         return 0
-    time.sleep(PREMIER_DELAI)
-    config = lire_config() or demander_cle()
+    debut = time.time()
+    config = lire_config()
+    if not config:
+        time.sleep(DELAI_QUESTION)
+        # une fenêtre à la fois : la question du réseau (premier démarrage) passe d'abord
+        for _ in range(120):
+            if sh(["pgrep", "-u", str(os.getuid()), "-x", "kdialog"], 5)[0] != 0:
+                break
+            time.sleep(5)
+        dire("Mode essai d'AetherOS", "Une fenêtre demande la clé d'envoi des rapports d'essai. "
+                                      "Si elle est cachée, elle est dans la barre des tâches.")
+        config = demander_cle()
     if not config:
         return 0
+    time.sleep(max(0, PREMIER_DELAI - (time.time() - debut)))
     premier = True
     while True:
         if envoyer(config, annoncer=premier):

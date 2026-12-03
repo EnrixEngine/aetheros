@@ -182,6 +182,28 @@ def catalogue():
         return _catalogue
 
 
+def chercher_catalogue():
+    """Va chercher le catalogue Flathub pour ce compte (sans mot de passe). Rend True s'il est arrivé."""
+    global _catalogue
+    if catalogue():
+        return False
+    sh(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+        "https://dl.flathub.org/repo/flathub.flatpakrepo"], 120)
+    sh(["flatpak", "update", "--user", "--appstream", "flathub"], 600)
+    with _catalogue_lock:
+        _catalogue = None
+    return bool(catalogue())
+
+
+NOMS = {}       # noms de la sélection, quand le catalogue n'est pas encore là
+
+
+def nom_app(app_id):
+    if not NOMS:
+        NOMS.update({i: n for _, ids in SELECTION for i, n in ids})
+    return (catalogue().get(app_id) or {}).get("nom") or NOMS.get(app_id) or app_id.split(".")[-1]
+
+
 def lire_appstream(chemin, base):
     import gzip
     import xml.etree.ElementTree as ET
@@ -331,6 +353,7 @@ class Backend(QObject):
     _loaded = Signal(str, object)
     _said = Signal(str, str)
     _progress = Signal(str, str, int)
+    _catalogue_arrive = Signal()
 
     def __init__(self, rayon=""):
         super().__init__()
@@ -342,6 +365,7 @@ class Backend(QObject):
         self._loaded.connect(self._on_loaded)
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
+        self._catalogue_arrive.connect(lambda: self.refresh("applications"))
 
     def _on_loaded(self, rayon, value):
         self._data[rayon] = value
@@ -359,6 +383,13 @@ class Backend(QObject):
         else:
             self._prog[ident] = {"texte": texte, "pourcent": pourcent}
         self.progressChanged.emit()
+
+    def preparer_catalogue(self):
+        """Au lancement : lit le catalogue, et va le chercher s'il n'est pas encore sur ce PC."""
+        def job():
+            if chercher_catalogue():
+                self._catalogue_arrive.emit()
+        self._thread(job)
 
     def _thread(self, fn, *args):
         threading.Thread(target=fn, args=args, daemon=True).start()
@@ -456,7 +487,7 @@ class Backend(QObject):
             except OSError:
                 code = 1
             self._progress.emit(app_id, "", -1)
-            nom = (catalogue().get(app_id) or {}).get("nom") or app_id
+            nom = nom_app(app_id)
             if code == 0:
                 self._said.emit(f"{nom} est installé. Il est dans le menu des applications.", "ok")
             else:
@@ -644,7 +675,7 @@ def main():
     if not engine.rootObjects():
         return 1
     backend.refresh(backend.rayon)
-    threading.Thread(target=catalogue, daemon=True).start()     # lecture du catalogue en avance
+    backend.preparer_catalogue()
     return app.exec()
 
 
