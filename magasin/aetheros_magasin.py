@@ -84,7 +84,7 @@ LANCEURS = [
 # Sélection : les équivalents des logiciels qu'on cherche en venant de Windows
 SELECTION = [
     ("Communiquer", [("dev.vencord.Vesktop", "Vesktop"), ("com.discordapp.Discord", "Discord"),
-                     ("org.telegram.desktop", "Telegram"), ("com.github.IsmaelMartinez.teams_for_linux", "Teams")]),
+                     ("com.github.IsmaelMartinez.teams_for_linux", "Teams")]),
     ("Créer et diffuser", [("com.obsproject.Studio", "OBS Studio"), ("org.kde.kdenlive", "Kdenlive"),
                            ("org.gimp.GIMP", "GIMP"), ("org.blender.Blender", "Blender"),
                            ("org.audacityteam.Audacity", "Audacity")]),
