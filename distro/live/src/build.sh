@@ -102,12 +102,18 @@ install -Dm644 "$SRC/aetheros-installer.desktop" /usr/share/applications/aethero
 # (le dossier personnel de la session live y tient) : essai en machine virtuelle, Steam ouvert par
 # mégarde y a écrit 1,3 Go, la mémoire était pleine et plus rien ne s'installait.
 install -Dm755 "$SRC/aetheros-apres-installation" /usr/libexec/aetheros-apres-installation
-for bureau in steam net.lutris.Lutris com.heroicgameslauncher.hgl aetheros-magasin; do
-    fichier="/usr/share/applications/$bureau.desktop"
-    [ -f "$fichier" ] || continue
+# Par nom de fichier, et par commande : Bazzite ajoute d'autres entrées qui lancent Steam (« Mode Big
+# Picture », bazzite-steam-bpm) ou Lutris (ouverture d'un fichier d'installation).
+lanceurs='^Exec=(env +([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*)?([^ ]*/)?(steam|steam-runtime|bazzite-steam[a-z-]*|lutris|heroic)( |$)'
+for fichier in /usr/share/applications/*.desktop; do
+    case "$(basename "$fichier" .desktop)" in
+        steam|net.lutris.Lutris|com.heroicgameslauncher.hgl|aetheros-magasin) ;;
+        *) grep -Eq "$lanceurs" "$fichier" || continue ;;
+    esac
     nom="$(sed -n 's/^Name=//p' "$fichier" | head -n1 | tr -d '|&"\\')"
     sed -i -e "s|^Exec=.*|Exec=/usr/libexec/aetheros-apres-installation \"${nom:-Cette application}\"|" \
            -e '/^DBusActivatable=/d' -e '/^TryExec=/d' "$fichier"
+    echo "session live, lanceur neutralisé : $fichier"
 done
 grep -H '^Exec=' /usr/share/applications/steam.desktop /usr/share/applications/aetheros-magasin.desktop || :
 
