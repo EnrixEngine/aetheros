@@ -28,7 +28,7 @@ done
 [ "$(id -u)" -eq 0 ] || { echo "à lancer en root (sudo)" >&2; exit 1; }
 [ -b "$disque" ] || { echo "$disque n'est pas un disque" >&2; exit 1; }
 case "$(lsblk -dnro TYPE "$disque")" in disk|loop) ;; *) echo "$disque n'est pas un disque entier" >&2; exit 1 ;; esac
-for outil in sgdisk mkfs.vfat mkfs.ntfs partprobe python3; do
+for outil in sfdisk wipefs mkfs.vfat mkfs.ntfs partprobe python3; do
     command -v "$outil" >/dev/null || { echo "outil manquant : $outil" >&2; exit 1; }
 done
 if lsblk -nro MOUNTPOINTS "$disque" | grep -q .; then
@@ -40,10 +40,13 @@ fi
 
 attendre() { if command -v udevadm >/dev/null; then udevadm settle; else sleep 2; fi; }
 
-sgdisk --zap-all "$disque" >/dev/null
-sgdisk -n1:0:+260M -t1:ef00 -c1:"EFI system partition" \
-       -n2:0:+16M  -t2:0c01 -c2:"Microsoft reserved partition" \
-       -n3:0:+"${taille}"G -t3:0700 -c3:"Basic data partition" "$disque" >/dev/null
+wipefs -a "$disque" >/dev/null
+sfdisk --quiet "$disque" <<TABLE
+label: gpt
+size=260MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name="EFI system partition"
+size=16MiB, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, name="Microsoft reserved partition"
+size=${taille}GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Basic data partition"
+TABLE
 partprobe "$disque"
 attendre
 mapfile -t parts < <(lsblk -nrpo PATH,TYPE "$disque" | awk '$2 == "part" { print $1 }')

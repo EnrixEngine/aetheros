@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# Session live (clé d'installation) : ce qui télécharge beaucoup ne s'y lance pas.
+# Le dossier personnel de la session live tient dans la mémoire vive : un lanceur de jeux y écrit
+# plus d'un gigaoctet à son premier lancement, la mémoire se remplit, et l'installation échoue ensuite.
+nom="${1:-Cette application}"
+exec kdialog --title "AetherOS" --icon aetheros-symbol --msgbox "$nom s'utilise une fois AetherOS installé.
+
+Ici, vous êtes sur la clé d'installation : ce qui se télécharge irait dans la mémoire de l'ordinateur, et il n'en resterait plus assez pour installer."

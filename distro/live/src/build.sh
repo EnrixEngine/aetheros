@@ -98,6 +98,19 @@ python3 -m py_compile /usr/share/aetheros/installateur/aetheros_installateur.py
 install -Dm644 "$SRC/aetheros-installer.desktop" /etc/xdg/autostart/aetheros-installer.desktop
 install -Dm644 "$SRC/aetheros-installer.desktop" /usr/share/applications/aetheros-installateur.desktop
 
+# Session live : ni lanceur de jeux ni magasin. Leur contenu se téléchargerait dans la mémoire vive
+# (le dossier personnel de la session live y tient) : essai en machine virtuelle, Steam ouvert par
+# mégarde y a écrit 1,3 Go, la mémoire était pleine et plus rien ne s'installait.
+install -Dm755 "$SRC/aetheros-apres-installation" /usr/libexec/aetheros-apres-installation
+for bureau in steam net.lutris.Lutris com.heroicgameslauncher.hgl aetheros-magasin; do
+    fichier="/usr/share/applications/$bureau.desktop"
+    [ -f "$fichier" ] || continue
+    nom="$(sed -n 's/^Name=//p' "$fichier" | head -n1 | tr -d '|&"\\')"
+    sed -i -e "s|^Exec=.*|Exec=/usr/libexec/aetheros-apres-installation \"${nom:-Cette application}\"|" \
+           -e '/^DBusActivatable=/d' -e '/^TryExec=/d' "$fichier"
+done
+grep -H '^Exec=' /usr/share/applications/steam.desktop /usr/share/applications/aetheros-magasin.desktop || :
+
 # Pas de verrouillage d'écran en session live : il masquerait l'installation en cours
 cat >> /etc/xdg/kscreenlockerrc <<'CFG'
 
