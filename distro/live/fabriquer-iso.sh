@@ -29,18 +29,24 @@ cp -avT /rootfs/boot/efi/EFI /work/EFI
 # Thème du menu : copié sur le support, chargé seulement si ses polices sont lisibles
 theme=/rootfs/usr/share/aetheros/grub
 bloc_theme=""
-if [ -f "$theme/theme.txt" ] && [ -f "$theme/inter-20.pf2" ]; then
+if [ -f "$theme/theme.txt" ] && [ -f "$theme/inter-20.pf2" ] && [ -f "$theme/terminal.pf2" ]; then
     mkdir -p /work/iso-root/boot/grub2/themes
     cp -aT "$theme" /work/iso-root/boot/grub2/themes/aetheros
     { bloc_theme="$(</dev/stdin)"; } <<'CFG'
 # AetherOS : menu de démarrage
-if loadfont /boot/grub2/themes/aetheros/inter-20.pf2 ; then
-  loadfont /boot/grub2/themes/aetheros/inter-16.pf2
-  loadfont /boot/grub2/themes/aetheros/inter-32.pf2
+# Le terminal graphique prend la dernière police chargée et refuse de démarrer s'il n'y tient pas
+# 40 colonnes (« glyphs too large to fit on screen ») : on l'ouvre donc avec la police du terminal
+# seule, et les polices Inter du thème ne sont chargées qu'ensuite.
+if loadfont /boot/grub2/themes/aetheros/terminal.pf2 ; then
+  insmod all_video
   insmod gfxterm
-  insmod png
   set gfxmode=auto
   terminal_output gfxterm
+  insmod gfxmenu
+  insmod png
+  loadfont /boot/grub2/themes/aetheros/inter-16.pf2
+  loadfont /boot/grub2/themes/aetheros/inter-20.pf2
+  loadfont /boot/grub2/themes/aetheros/inter-32.pf2
   set theme=/boot/grub2/themes/aetheros/theme.txt
   export theme
 fi

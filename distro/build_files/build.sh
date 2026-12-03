@@ -136,24 +136,34 @@ magick -background none -density 300 /ctx/branding/aetheros-symbole-atome.svg -r
 install -Dm644 /ctx/branding/aetheros-symbole.svg /usr/share/icons/hicolor/scalable/apps/aetheros-symbol.svg
 # menu de démarrage (GRUB) : fond assombri, logo, sélection arrondie, police Inter en .pf2
 GT=/usr/share/aetheros/grub
+# Toutes les images en PNG RVBA 8 bits (« PNG32: ») : le lecteur PNG de GRUB ne lit pas tous les formats.
 magick "$WP/3840x2160.jpg" -resize 1920x1080^ -gravity center -extent 1920x1080 \
-    -fill '#05070b' -colorize 45% -depth 8 "$GT/fond.png"
-magick -background none -density 300 /ctx/branding/aetheros-symbole.svg -resize 88x110 "$GT/logo.png"
+    -fill '#05070b' -colorize 45% -depth 8 "PNG32:$GT/fond.png"
+magick -background none -density 300 /ctx/branding/aetheros-symbole.svg -resize 88x110 \
+    -gravity center -extent 88x110 -depth 8 "PNG32:$GT/logo.png"
 magick -size 24x46 xc:none -fill 'rgba(255,255,255,0.10)' -draw 'roundrectangle 0,0 47,45 12,12' \
-    -crop 12x46+0+0 +repage "$GT/choix_w.png"
-magick "$GT/choix_w.png" -flop "$GT/choix_e.png"
-magick -size 8x46 xc:'rgba(255,255,255,0.10)' "$GT/choix_c.png"
-magick -size 8x8 xc:'rgba(5,7,11,0.85)' "$GT/terminal_c.png"
+    -crop 12x46+0+0 +repage -depth 8 "PNG32:$GT/choix_w.png"
+magick "$GT/choix_w.png" -flop -depth 8 "PNG32:$GT/choix_e.png"
+magick -size 8x46 xc:'rgba(255,255,255,0.10)' -depth 8 "PNG32:$GT/choix_c.png"
+magick -size 8x8 xc:'rgba(5,7,11,0.85)' -depth 8 "PNG32:$GT/terminal_c.png"
 dnf5 -y install --setopt=install_weak_deps=False grub2-tools-extra || true
 police=$(find /usr/share/fonts -iname 'Inter*.[ot]tf' | grep -iv italic | sort | head -n1)
+# Police du terminal graphique de GRUB, chargée avant celles du thème (voir aetheros-demarrage)
+unicode=$(find /usr/share/grub /usr/lib/grub /boot -name unicode.pf2 2>/dev/null | head -n1)
+if [ -n "$unicode" ]; then
+    cp "$unicode" "$GT/terminal.pf2"
+elif command -v grub2-mkfont >/dev/null && [ -n "$police" ]; then
+    grub2-mkfont -s 14 -o "$GT/terminal.pf2" "$police"
+fi
 if command -v grub2-mkfont >/dev/null && [ -n "$police" ]; then
     for taille in 16 20 32; do
         grub2-mkfont -n Inter -s "$taille" -o "$GT/inter-$taille.pf2" "$police"
     done
 else
-    for taille in 16 20 32; do cp /usr/share/grub/unicode.pf2 "$GT/inter-$taille.pf2"; done
+    for taille in 16 20 32; do cp "$unicode" "$GT/inter-$taille.pf2"; done
 fi
-ls "$GT"/inter-20.pf2 "$GT"/fond.png "$GT"/logo.png
+ls "$GT"/inter-20.pf2 "$GT"/terminal.pf2 "$GT"/fond.png "$GT"/logo.png
+magick identify "$GT"/*.png
 cp -n "$VAPOR/contents/plasmoidsetupscripts/org.kde.plasma.systemtray.js" "$LNF/contents/plasmoidsetupscripts/" || true
 sed -i -e 's|^LookAndFeelPackage=.*|LookAndFeelPackage=org.aetheros.desktop|' \
        -e 's|=Noto Sans,|=Inter,|' /etc/xdg/kdeglobals

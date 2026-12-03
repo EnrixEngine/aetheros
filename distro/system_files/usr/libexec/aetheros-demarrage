@@ -20,20 +20,35 @@ if ! diff -rq "$SRC" "$DEST" >/dev/null 2>&1; then
     cp -a "$SRC/." "$DEST/"
 fi
 
-marque="# AetherOS : menu de démarrage"
-if ! grep -qF "$marque" "$GRUB/console.cfg" 2>/dev/null; then
-    cat >> "$GRUB/console.cfg" <<'CFG'
-# AetherOS : menu de démarrage
-if loadfont $prefix/themes/aetheros/inter-20.pf2 ; then
-    loadfont $prefix/themes/aetheros/inter-16.pf2
-    loadfont $prefix/themes/aetheros/inter-32.pf2
+# Le bloc de console.cfg est remplacé quand il change (d'une version d'AetherOS à l'autre).
+# Le terminal graphique prend la dernière police chargée et refuse de démarrer s'il n'y tient pas
+# 40 colonnes (« glyphs too large to fit on screen ») : on l'ouvre donc avec la police du terminal
+# seule, et les polices Inter du thème ne sont chargées qu'ensuite.
+debut="# AetherOS : menu de démarrage (début)"
+fin="# AetherOS : menu de démarrage (fin)"
+bloc=$(cat <<'CFG'
+# AetherOS : menu de démarrage (début)
+if loadfont $prefix/themes/aetheros/terminal.pf2 ; then
     insmod all_video
     insmod gfxterm
-    insmod png
     set gfxmode=auto
     terminal_output gfxterm
+    insmod gfxmenu
+    insmod png
+    loadfont $prefix/themes/aetheros/inter-16.pf2
+    loadfont $prefix/themes/aetheros/inter-20.pf2
+    loadfont $prefix/themes/aetheros/inter-32.pf2
     set theme=$prefix/themes/aetheros/theme.txt
     export theme
 fi
+# AetherOS : menu de démarrage (fin)
 CFG
+)
+actuel=$(sed -n "/^$debut\$/,/^$fin\$/p" "$GRUB/console.cfg" 2>/dev/null || true)
+if [ "$actuel" != "$bloc" ]; then
+    if [ -f "$GRUB/console.cfg" ]; then
+        # l'ancien bloc, avec ou sans marque de fin
+        sed -i -e "/^$debut\$/,/^$fin\$/d" -e '/^# AetherOS : menu de démarrage$/,/^fi$/d' "$GRUB/console.cfg"
+    fi
+    printf '%s\n' "$bloc" >> "$GRUB/console.cfg"
 fi
