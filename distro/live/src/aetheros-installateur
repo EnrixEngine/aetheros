@@ -1,2 +1,18 @@
 #!/usr/bin/bash
-exec python3 /usr/share/aetheros/installateur/aetheros_installateur.py "$@"
+# Lance l'installateur AetherOS. Ses messages vont dans un journal ; s'il ne peut pas s'ouvrir,
+# on le dit et on propose l'installateur Anaconda à la place, au lieu de ne rien afficher.
+journal="${XDG_CACHE_HOME:-$HOME/.cache}/aetheros-installateur.log"
+mkdir -p "$(dirname "$journal")"
+{ echo "=== $(date -Is) $*"; } >>"$journal"
+python3 /usr/share/aetheros/installateur/aetheros_installateur.py "$@" 2>>"$journal"
+code=$?
+if [ "$code" -ne 0 ]; then
+    echo "=== code de sortie $code" >>"$journal"
+    cp -f "$journal" "$HOME/Bureau/aetheros-installateur.log" 2>/dev/null \
+        || cp -f "$journal" "$HOME/Desktop/aetheros-installateur.log" 2>/dev/null || :
+    if command -v kdialog >/dev/null && kdialog --title "Installer AetherOS" --yesno \
+        "L'installateur AetherOS n'a pas pu s'ouvrir (le détail est dans aetheros-installateur.log sur le bureau).\n\nOuvrir l'installateur avancé à la place ?"; then
+        exec liveinst
+    fi
+fi
+exit "$code"
