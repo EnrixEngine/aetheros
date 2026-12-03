@@ -8,10 +8,12 @@ personnalisable, sécurité qui prévient sans restreindre, installation simple.
 
 | Dossier | Contenu |
 |---|---|
-| `docs/` | Documents du projet. `OBJECTIFS.md` : vision, objectifs validés, feuille de route. `ENVIRONNEMENT.md` : PC de développement, VM de test, emplacement des gros fichiers. |
+| `docs/` | Documents du projet. `OBJECTIFS.md` : vision, objectifs validés, feuille de route. |
 | `exedoctor/` | L'outil de compatibilité : analyse un `.exe` avant lancement, propose et applique la bonne configuration. |
 | `branding/` | Logo AetherOS en SVG : symbole, icône, logo complet, versions fond clair et une couleur. `apercu.png` montre le rendu. |
-| `distro/` | Définition de l'OS (image, paquets, réglages système). Vide pour l'instant, prévu pour la v0.1. |
+| `distro/` | Définition de l'OS (image, paquets, réglages système) et de l'ISO d'installation (`distro/live/`). |
+| `migration/` | Outils à lancer sous Windows pour passer à AetherOS sans clé USB en gardant ses dossiers. |
+| `parametres/` | L'application Paramètres d'AetherOS. |
 
 ## État actuel
 
@@ -24,29 +26,30 @@ Version en cours : **0.1** (début de la feuille de route).
   applications des programmes installés. Fenêtre « Compatibilité » conforme à la direction
   visuelle : identité du programme, estimation, verdict, lignes Carte graphique / Moteur /
   Dépendances / Sécurité, volet Détails.
-- **Interface** (cible : `branding/direction-visuelle.png`) : barre flottante en pastille de verre
-  avec icônes au trait, menu en pastille, filets de séparation et court trait cyan sous
-  l'application active ; heure et date en texte seul en haut à droite ; application Paramètres maison (`parametres/` : écran,
-  son, réseau, Bluetooth, thème sombre ou clair, fond d'écran, programmes Windows, mises à jour) ;
-  sécurité qui prévient sans bloquer (antivirus ClamAV et vérification de la signature à l'ouverture d'un
-  programme Windows, page Sécurité, détection des anti-triche incompatibles) ;
-  bouton « Redémarrer sous Windows » pour les jeux dont l'anti-triche refuse Linux (double démarrage) ;
-  thème clair complet (`org.aetheros.desktop.clair`) ; son et appels d'un téléphone Bluetooth sur le PC ; explorateur de fichiers façon Windows (barre de commandes, Accueil en
-  tuiles, liste détaillée ailleurs, dossiers en couleur par type, réseau et disques séparés) ; fond d'écran AetherOS (bureau, connexion, verrouillage), couleurs AETHER, police Inter,
-  écran de chargement de session avec le logo à l'atome.
-- **Vérifié en machine virtuelle** : ouverture d'un `.exe` et d'un `.msi` depuis l'explorateur de
-  fichiers avec une seule fenêtre de confirmation ; installation complète de Notepad++ (`.exe`) et
-  de 7-Zip (`.msi`), raccourcis créés dans le menu, relance du programme installé ; les six
-  extensions Firefox installées et actives ; habillage appliqué à un nouveau compte.
-- **Pas encore testé** : jeux (la machine virtuelle n'a pas de carte graphique), installation des
-  dépendances Windows.
-- **Limites connues** : l'estimation de compatibilité est un calcul simple à partir des
-  vérifications, pas une mesure ; la ligne Sécurité indique seulement si le programme est signé
-  (pas encore d'analyse antivirus) ; l'écran de démarrage de la machine et l'assistant de premier
-  lancement sont encore ceux de Bazzite ; un compte créé avant cette version garde son ancien
-  habillage ; seules six applications ont une icône au trait.
-- **Pas encore fait** : écran de démarrage animé, explorateur et paramètres façon Windows,
-  magasin, module sécurité, installateur et ISO, et le reste de `docs/OBJECTIFS.md`.
+- **Interface** (cible : `branding/direction-visuelle.png`) : une seule barre flottante très arrondie
+  (menu, applications, lecteur de musique, réseau / son / batterie / notifications, heure et date,
+  paramètres) ; lecteur de musique maison (pochette et pause dans la barre, carte en verre au clic avec
+  progression en vague cyan) ; application Paramètres maison (`parametres/`) ; thème clair complet ;
+  explorateur de fichiers façon Windows ; fond d'écran, couleurs AETHER, police Inter ; écran de
+  démarrage (Plymouth) et de chargement de session avec le logo à l'atome.
+- **Sécurité** qui prévient sans bloquer : antivirus ClamAV et vérification de la signature à
+  l'ouverture d'un programme Windows, réputation en ligne par empreinte, pare-feu (appareil invisible
+  hors réseau de confiance, alertes), détection des anti-triche incompatibles et bouton « Redémarrer
+  sous Windows ».
+- **Installation** : ISO avec session d'essai et installateur (Anaconda, en français), Secure Boot,
+  langue et clavier reportés, applications de base installées au premier démarrage. Guide :
+  `docs/INSTALLATION.md`.
+- **Passage depuis Windows** (`migration/`) : analyse du PC, préparation sans clé USB, écran de rappel
+  dans l'installateur, import des dossiers et réinstallation des logiciels reconnus au premier démarrage.
+- **Rapport d'essai** : menu « Rapport d'essai », un fichier texte sur le bureau, rien n'est envoyé.
+- **Vérifié en machine virtuelle** : `.exe` et `.msi` (Notepad++, 7-Zip), extensions Firefox,
+  installation depuis l'ISO sur disque vierge, pare-feu, import des dossiers depuis une fausse
+  partition Windows.
+- **Pas encore essayé** : jeux (la machine virtuelle n'a pas de carte graphique), installation à
+  côté d'un vrai Windows, Secure Boot sur un vrai PC, préparation réelle sous Windows, le lecteur de
+  musique et la nouvelle barre.
+- **Pas encore fait** : installateur à l'apparence d'AetherOS, magasin maison, diagnostic après
+  plantage, bac à sable, gestionnaire de thèmes, et le reste de `docs/OBJECTIFS.md`.
 
 Captures d'écran : `docs/captures/`.
 

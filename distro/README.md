@@ -20,7 +20,10 @@ arrière possible.
 | Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
 | Fond d'écran | `/usr/share/wallpapers/AetherOS`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
-| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | barre flottante centrée (menu, applications, paramètres) ; heure et date en haut à droite, zone de notification repliée derrière sa flèche |
+| Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | une seule barre flottante très arrondie, centrée : menu, applications, lecteur de musique, réseau / son / batterie / notifications, heure et date, paramètres |
+| Lecteur de musique | `/usr/share/plasma/plasmoids/org.aetheros.musique`, `/usr/libexec/aetheros-lancer` | pochette et pause dans la barre pendant l'écoute (n'importe quel lecteur MPRIS) ; carte en verre au clic : raccourcis, titre, artiste, précédent / lecture / suivant, progression en vague cyan |
+| Rapport d'essai | `/usr/bin/aetheros-rapport`, `aetheros-rapport.desktop` | fichier texte sur le bureau avec matériel, démarrage, installation, import, applications et erreurs ; rien n'est envoyé |
+| Reprise de Windows | `aetheros-import`, `aetheros-import.service`, `aetheros-import-avis`, `aetheros-applications` | au premier démarrage : copie des dossiers choisis depuis la partition Windows (lecture seule), installation des logiciels reconnus ; choix déposés par l'installateur (`distro/live/src/aetheros-rappel`) |
 | Paramètres | `/usr/bin/aetheros-parametres`, `/usr/share/aetheros/parametres/` | fenêtre unique pour les réglages courants ; « Réglages avancés » ouvre le module KDE correspondant |
 | Thème clair | `color-schemes/AETHERClair.colors`, `icons/AETHER-clair`, `desktoptheme/AETHER-clair`, `look-and-feel/org.aetheros.desktop.clair`, `wallpapers/AetherOS-clair` | généré par `distro/outils/theme_clair.py` et `theme_plasma.py` ; se choisit dans Paramètres > Apparence |
 | Téléphone en Bluetooth | `/usr/share/wireplumber/wireplumber.conf.d/60-aetheros-telephone.conf` | le PC reçoit la musique et les appels du téléphone (rôles A2DP et mains-libres) ; non testé sur matériel réel |
@@ -28,7 +31,7 @@ arrière possible.
 | Sécurité | `clamav`, `clamav-freshclam.service`, `osslsigncode`, `/usr/lib/tmpfiles.d/aetheros-clamav.conf` | exedoctor vérifie la signature puis lance l'antivirus en arrière-plan ; résultats mémorisés dans `~/.local/state/aetheros/securite.json` ; réglage dans `~/.config/aetheros/securite.json` |
 | Double démarrage | `/usr/libexec/aetheros-windows`, `polkit-1/actions/org.aetheros.windows.policy`, `aetheros-windows.desktop` | démarre Windows une seule fois (UEFI BootNext) puis redémarre, sans mot de passe pour la session ouverte ; proposé dans Paramètres > Système et dans la fenêtre de compatibilité quand un anti-triche bloque |
 | Retour depuis Windows | `/usr/share/aetheros/windows/Revenir sur AetherOS.cmd` (généré par `distro/outils/retour_windows.py`) | à poser sur le bureau de Windows : démarre AetherOS une seule fois (`bcdedit ... bootsequence`) puis redémarre |
-| Widgets de la barre | `/usr/share/plasma/plasmoids/org.aetheros.separateur`, `org.aetheros.reglages` | filet de séparation et bouton des paramètres |
+| Widgets de la barre | `/usr/share/plasma/plasmoids/org.aetheros.separateur`, `org.aetheros.reglages`, `org.aetheros.musique` | filet de séparation, bouton des paramètres, lecteur de musique |
 | Panneaux | `/usr/share/plasma/desktoptheme/AETHER/` | pastilles de verre sombre, trait cyan sous l'application active |
 | Icônes | `/usr/share/icons/AETHER/` | applications principales au trait ; dossiers en couleur, une teinte par type (hérite de Breeze sombre) |
 | Explorateur de fichiers | `/etc/xdg/dolphinrc`, `/etc/skel/.local/share/kxmlgui5/dolphin/dolphinui.rc` | barre de commandes façon Windows, barre d'état, liste détaillée par défaut |
