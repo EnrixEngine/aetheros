@@ -1,0 +1,11 @@
+[Unit]
+Description=Menu de démarrage aux couleurs d'AetherOS
+ConditionPathExists=/boot/grub2
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aetheros-demarrage
+
+[Install]
+WantedBy=multi-user.target

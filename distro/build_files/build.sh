@@ -65,6 +65,8 @@ systemctl enable aetheros-applications.service
 # Venue de Windows : import des dossiers personnels au premier démarrage (voir migration/)
 chmod 755 /usr/libexec/aetheros-import /usr/libexec/aetheros-import-avis
 systemctl enable aetheros-import.service
+# Menu de démarrage : thème GRUB (fond, logo, police Inter), posé dans /boot à chaque démarrage s'il a changé
+systemctl enable aetheros-demarrage.service
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
 chmod 755 /usr/libexec/aetheros-yara
 systemctl enable aetheros-yara.timer
@@ -124,6 +126,26 @@ cp -a "$LNF/contents/splash" "$LNFC/contents/" 2>/dev/null || true
 # logo de l'écran de chargement : rendu en image fixe (les filtres du SVG ne sont pas gérés par Qt)
 magick -background none -density 300 /ctx/branding/aetheros-symbole-atome.svg -resize 720x720 "$LNF/contents/splash/images/aetheros.png"
 install -Dm644 /ctx/branding/aetheros-symbole.svg /usr/share/icons/hicolor/scalable/apps/aetheros-symbol.svg
+# menu de démarrage (GRUB) : fond assombri, logo, sélection arrondie, police Inter en .pf2
+GT=/usr/share/aetheros/grub
+magick "$WP/3840x2160.jpg" -resize 1920x1080^ -gravity center -extent 1920x1080 \
+    -fill '#05070b' -colorize 45% -depth 8 "$GT/fond.png"
+magick -background none -density 300 /ctx/branding/aetheros-symbole.svg -resize 88x110 "$GT/logo.png"
+magick -size 24x46 xc:none -fill 'rgba(255,255,255,0.10)' -draw 'roundrectangle 0,0 47,45 12,12' \
+    -crop 12x46+0+0 +repage "$GT/choix_w.png"
+magick "$GT/choix_w.png" -flop "$GT/choix_e.png"
+magick -size 8x46 xc:'rgba(255,255,255,0.10)' "$GT/choix_c.png"
+magick -size 8x8 xc:'rgba(5,7,11,0.85)' "$GT/terminal_c.png"
+dnf5 -y install --setopt=install_weak_deps=False grub2-tools-extra || true
+police=$(find /usr/share/fonts -iname 'Inter*.[ot]tf' | grep -iv italic | sort | head -n1)
+if command -v grub2-mkfont >/dev/null && [ -n "$police" ]; then
+    for taille in 16 20 32; do
+        grub2-mkfont -n Inter -s "$taille" -o "$GT/inter-$taille.pf2" "$police"
+    done
+else
+    for taille in 16 20 32; do cp /usr/share/grub/unicode.pf2 "$GT/inter-$taille.pf2"; done
+fi
+ls "$GT"/inter-20.pf2 "$GT"/fond.png "$GT"/logo.png
 cp -n "$VAPOR/contents/plasmoidsetupscripts/org.kde.plasma.systemtray.js" "$LNF/contents/plasmoidsetupscripts/" || true
 sed -i -e 's|^LookAndFeelPackage=.*|LookAndFeelPackage=org.aetheros.desktop|' \
        -e 's|=Noto Sans,|=Inter,|' /etc/xdg/kdeglobals
