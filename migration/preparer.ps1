@@ -83,12 +83,22 @@ if ($Annuler) {
     if (-not (Test-Path $ETAT)) { Arret "aucune préparation enregistrée sur ce PC ($ETAT introuvable)." }
     $e = Get-Content -Raw -Encoding UTF8 $ETAT | ConvertFrom-Json
     Dire 'Retour en arrière'
-    if ($e.entree) { & bcdedit /delete $e.entree /f | Out-Null; Etape "entrée de démarrage retirée" }
+    $installe = $false
+    if ($e.entree) { & bcdedit /delete $e.entree /f | Out-Null; Etape "entrée de démarrage de l'installateur retirée" }
     if ($e.dossierEfi) {
         $esp = Get-Partition -DiskNumber $e.disque | Where-Object GptType -eq $TYPE_EFI | Select-Object -First 1
         $lettre = (69..90 | ForEach-Object { [char]$_ } | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -Last 1)
         $esp | Add-PartitionAccessPath -AccessPath "${lettre}:\"
-        try { Remove-Item -LiteralPath "${lettre}:\$($e.dossierEfi)" -Recurse -Force; Etape "chargeur de démarrage retiré" }
+        try {
+            # Une fois AetherOS installé, ce dossier contient SON chargeur de démarrage : on n'y touche plus.
+            # Celui de l'installateur se reconnaît à son menu, qui démarre le système d'installation.
+            $menu = "${lettre}:\$($e.dossierEfi)\grub.cfg"
+            $installe = (Test-Path -LiteralPath $menu) -and -not (Select-String -LiteralPath $menu -SimpleMatch 'root=live:' -Quiet)
+            if ($installe) { Etape 'AetherOS est installé : son chargeur de démarrage est laissé en place' }
+            elseif (Test-Path -LiteralPath "${lettre}:\$($e.dossierEfi)") {
+                Remove-Item -LiteralPath "${lettre}:\$($e.dossierEfi)" -Recurse -Force; Etape "chargeur de démarrage retiré"
+            }
+        }
         finally { $esp | Remove-PartitionAccessPath -AccessPath "${lettre}:\" }
     }
     $p = if ($e.partition) { Get-Partition -DiskNumber $e.disque | Where-Object { $_.Guid -eq $e.partition } }
@@ -104,12 +114,15 @@ if ($Annuler) {
         Resize-Partition -DriveLetter $e.lettre -Size $max
         Etape "espace rendu à Windows ($(Taille ($max - $actuelle)))"
     }
-    if ($e.demarrageRapide) {
+    if ($e.demarrageRapide -and $installe) {
+        Etape 'démarrage rapide de Windows laissé désactivé (nécessaire tant qu''AetherOS est installé à côté)'
+    } elseif ($e.demarrageRapide) {
         Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' HiberbootEnabled 1
         Etape 'démarrage rapide de Windows réactivé'
     }
     Remove-Item -LiteralPath $ETAT -Force
-    Dire 'Terminé : le PC est revenu à son état d''avant la préparation.'
+    Dire $(if ($installe) { 'Terminé : la place de l''installateur est rendue à Windows. AetherOS reste installé.' }
+           else { 'Terminé : le PC est revenu à son état d''avant la préparation.' })
     exit 0
 }
 
@@ -135,6 +148,14 @@ $esp = Get-Partition -DiskNumber $disque.Number | Where-Object GptType -eq $TYPE
 if (-not $esp) { Arret 'partition système EFI introuvable sur le disque de Windows.' }
 $chiffre = (New-Object -ComObject Shell.Application).NameSpace("${lettre}:").Self.ExtendedProperty('System.Volume.BitLockerProtection')
 if ($chiffre -in 1, 3, 5) { Arret 'le disque de Windows est chiffré par BitLocker. Désactivez BitLocker, attendez la fin du déchiffrement, puis relancez.' }
+# Le « chiffrement de l'appareil » de Windows 11 chiffre aussi le disque sans que la protection soit
+# active : seul l'état du volume le dit (lecture réservée à l'administrateur).
+if (EstAdmin) {
+    $etatChiffre = try { [string](Get-BitLockerVolume -MountPoint "${lettre}:" -ErrorAction Stop).VolumeStatus } catch { '' }
+    if ($etatChiffre -and $etatChiffre -ne 'FullyDecrypted') {
+        Arret "le disque de Windows est chiffré (état : $etatChiffre). Désactivez le chiffrement de l'appareil (Paramètres, Confidentialité et sécurité), attendez la fin du déchiffrement, puis relancez."
+    }
+}
 
 # l'empreinte publiée à côté de l'ISO, si elle est là, doit correspondre
 $fichierEmpreinte = "$Iso.sha256"
@@ -156,17 +177,23 @@ if ($Choix) {
     if (-not (Test-Path -LiteralPath $Choix)) { Arret "fichier des choix introuvable : $Choix" }
     $aImporter = [long](Get-Content -Raw -Encoding UTF8 -LiteralPath $Choix | ConvertFrom-Json).aTransferer
 }
+if ($EspaceGo -gt 0 -and $EspaceGo -lt 32) { Arret '-EspaceGo : 32 au minimum pour AetherOS (ou 0 pour ne rien réserver).' }
 $voulu = if ($EspaceGo -ge 0) { [long]$EspaceGo * 1GB } else { [long](64GB + $aImporter * 1.1) }
 $possible = $volume.SizeRemaining - $besoin - 20GB
 $espace = if ($voulu -le $possible) { $voulu } else { 0 }
 $espace = [long]([Math]::Floor($espace / 1MB) * 1MB)
 $reduction = $besoin + $espace
+if ($espace -eq 0 -and $EspaceGo -ne 0) {
+    Arret "pas assez de place libre sur ${lettre}: pour installer AetherOS à côté de Windows (il faudrait $(Taille ($besoin + $voulu + 20GB)) libres, il reste $(Taille $volume.SizeRemaining)). Libérez de la place, demandez moins avec -EspaceGo (32 au minimum), ou utilisez une clé USB."
+}
 if ($volume.SizeRemaining -lt $besoin + 20GB) { Arret "pas assez de place libre sur ${lettre}: (il faut $(Taille ($besoin + 20GB)), il reste $(Taille $volume.SizeRemaining))." }
 $reductible = $null
 if (EstAdmin) {
     $reductible = $windows.Size - (Get-PartitionSupportedSize -DriveLetter $lettre).SizeMin
     if ($reductible -lt $besoin) { Arret "Windows ne peut réduire sa partition que de $(Taille $reductible) (fichiers inamovibles en fin de disque). Il en faut $(Taille $besoin)." }
-    if ($reductible -lt $reduction) { $espace = 0; $reduction = $besoin }
+    if ($reductible -lt $reduction -and $EspaceGo -ne 0) {
+        Arret "Windows ne peut réduire sa partition que de $(Taille $reductible) (fichiers inamovibles en fin de disque) : il en faut $(Taille $reduction) pour l'installateur et AetherOS. Demandez moins avec -EspaceGo (32 au minimum), ou utilisez une clé USB."
+    }
 }
 $libreEsp = (Get-Volume -Partition $esp).SizeRemaining
 $rapide = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -ErrorAction SilentlyContinue).HiberbootEnabled -eq 1
@@ -184,7 +211,7 @@ Etape "réduire ${lettre}: de $(Taille $reduction) (il restera $(Taille ($volume
 if ($null -eq $reductible) { Etape '  (possibilité de réduction non vérifiée : relancez en administrateur pour la vérifier)' }
 Etape "créer une partition de $(Taille $besoin) et y écrire l'installateur"
 if ($espace -gt 0) { Etape "laisser $(Taille $espace) libres pour AetherOS à côté de Windows$(if ($aImporter) { " (dont $(Taille $aImporter) de dossiers à importer)" })" }
-else { Etape "aucune place réservée pour AetherOS : pas assez d'espace libre pour l'installer à côté de Windows$(if ($voulu) { " (il faudrait $(Taille $voulu))" })" }
+else { Etape 'aucune place réservée pour AetherOS (-EspaceGo 0) : il faudra l''installer sur un autre disque' }
 Etape 'copier le chargeur de démarrage d''AetherOS sur la partition système EFI (environ 7 Mo)'
 if ($libreEsp -and $libreEsp -lt 12MB) { Arret 'la partition système EFI n''a pas 12 Mo libres pour le chargeur de démarrage.' }
 if ($rapide) { Etape 'désactiver le démarrage rapide de Windows (sinon AetherOS ne peut pas lire le disque de Windows)' }
@@ -239,11 +266,22 @@ try {
         $tampon = New-Object byte[] (4MB)
         $reste = $tailleIso
         while ($reste -gt 0) {
-            $lu = $source.Read($tampon, 0, [int][Math]::Min([long]$tampon.Length, [long]$reste))
-            if ($lu -le 0) { throw 'lecture de l''ISO interrompue' }
-            $cible.Write($tampon, 0, $lu)
+            $part = [int][Math]::Min([long]$tampon.Length, [long]$reste)
+            $lu = 0
+            while ($lu -lt $part) {
+                $n = $source.Read($tampon, $lu, $part - $lu)
+                if ($n -le 0) { throw 'lecture de l''ISO interrompue' }
+                $lu += $n
+            }
+            # Un disque s'écrit par secteurs entiers (512 ou 4096 octets) : le dernier bloc est complété de zéros
+            $bloc = [int]([Math]::Ceiling($lu / 4096) * 4096)
+            if ($bloc -gt $lu) { [Array]::Clear($tampon, $lu, $bloc - $lu) }
+            $cible.Write($tampon, 0, $bloc)
             $reste -= $lu
+            $fait = $tailleIso - $reste
+            Write-Progress -Activity 'Écriture de l''installateur' -Status "$(Taille $fait) sur $(Taille $tailleIso)" -PercentComplete ([int](100 * $fait / $tailleIso))
         }
+        Write-Progress -Activity 'Écriture de l''installateur' -Completed
         $cible.Flush()
     } finally { $cible.Dispose(); $source.Dispose() }
 
@@ -257,7 +295,14 @@ try {
 
     # Chargeur de démarrage : celui de l'ISO, signé, copié tel quel dans son dossier d'origine
     $image = Mount-DiskImage -ImagePath $Iso -PassThru
-    $lettreIso = ($image | Get-Volume).DriveLetter
+    $lettreIso = $null
+    foreach ($essai in 1..10) {
+        $lettreIso = ($image | Get-Volume).DriveLetter
+        if ($lettreIso) { break }
+        Start-Sleep -Seconds 1
+    }
+    if (-not $lettreIso) { Dismount-DiskImage -ImagePath $Iso | Out-Null; throw 'Windows n''a pas donné de lettre à l''ISO montée' }
+    if (-not (Test-Path "${lettreIso}:\EFI\fedora\shimx64.efi")) { Dismount-DiskImage -ImagePath $Iso | Out-Null; throw 'chargeur de démarrage introuvable dans l''ISO (EFI\fedora\shimx64.efi)' }
     $lettreEsp = (69..90 | ForEach-Object { [char]$_ } | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -Last 1)
     $esp | Add-PartitionAccessPath -AccessPath "${lettreEsp}:\"
     try {
@@ -276,8 +321,10 @@ try {
     $guid = [regex]::Match(($sortie -join ' '), '\{[0-9a-fA-F-]{36}\}').Value
     if (-not $guid) { throw "bcdedit n'a pas créé l'entrée : $sortie" }
     $etat.entree = $guid; NoterEtat
-    & bcdedit /set $guid path '\EFI\fedora\shimx64.efi' | Out-Null
-    & bcdedit /set '{fwbootmgr}' bootsequence $guid | Out-Null
+    $sortie = & bcdedit /set $guid path '\EFI\fedora\shimx64.efi'
+    if ($LASTEXITCODE -ne 0) { throw "bcdedit n'a pas réglé le chemin du chargeur : $sortie" }
+    $sortie = & bcdedit /set '{fwbootmgr}' bootsequence $guid
+    if ($LASTEXITCODE -ne 0) { throw "bcdedit n'a pas programmé le prochain démarrage : $sortie" }
     Etape "entrée de démarrage ajoutée ($guid)"
 }
 catch {

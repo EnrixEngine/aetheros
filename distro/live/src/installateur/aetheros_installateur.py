@@ -229,6 +229,12 @@ def fuseaux():
 
 
 # --------------------------------------------------------------------------- disques
+def porte_installateur(x):
+    """Vrai si ce disque ou cette partition (une entrée de lsblk) contient l'installateur en cours."""
+    return ((x.get("label") or "") == "AetherOS-Live" or (x.get("fstype") or "") == "iso9660" or
+            any((m or "").startswith(("/run/initramfs", "/run/rootfsbase")) for m in x.get("mountpoints") or []))
+
+
 def disques():
     """Les disques où installer, avec ce qu'on peut y faire. Lit lsblk (aucun droit nécessaire)."""
     code, sortie, _ = sh(["lsblk", "-J", "-b", "-o",
@@ -244,11 +250,12 @@ def disques():
         if d.get("type") != "disk" or d.get("ro") or (d.get("name") or "").startswith(("zram", "loop", "sr")):
             continue
         parts = [p for p in d.get("children") or [] if p.get("type") == "part"]
-        tout = [d] + parts
-        if any((x.get("label") or "") == "AetherOS-Live" or (x.get("fstype") or "") == "iso9660" or
-               any((m or "").startswith(("/run/initramfs", "/run/rootfsbase")) for m in x.get("mountpoints") or [])
-               for x in tout):
+        amovible = (d.get("tran") or "").lower() == "usb" or bool(d.get("rm"))
+        if porte_installateur(d) or (amovible and any(porte_installateur(p) for p in parts)):
             continue                                       # la clé USB d'installation elle-même
+        # PC préparé depuis Windows (preparer.ps1) : l'installateur tourne depuis une partition de ce
+        # disque. On peut installer dans l'espace libre, pas effacer le disque d'où l'on tourne.
+        prepare = any(porte_installateur(p) for p in parts)
         total = int(d.get("size") or 0)
         if total < 8 * GO:
             continue
@@ -266,7 +273,7 @@ def disques():
         bitlocker = "BitLocker" in fs
         nom = " ".join(x for x in ((d.get("vendor") or "").strip(), (d.get("model") or "").strip()) if x)
         tran = (d.get("tran") or "").lower()
-        genre = ("Disque USB" if tran == "usb" or d.get("rm") else "SSD NVMe" if tran == "nvme"
+        genre = ("Disque USB" if amovible else "SSD NVMe" if tran == "nvme"
                  else "Disque virtuel" if tran == "virtio" else "Disque")
         contenu = []
         if windows:
@@ -289,9 +296,12 @@ def disques():
             "path": d.get("path"), "nom": nom or genre, "genre": genre, "taille": taille(total),
             "octets": total, "libre": taille(libre), "libreOctets": libre, "windows": windows,
             "linux": linux, "bitlocker": bitlocker, "vide": not parts, "contenu": ", ".join(contenu) or "Vide",
-            "cote": bool(cote), "raisonCote": raison_cote, "effacer": total >= MINIMUM,
-            "raisonEffacer": "" if total >= MINIMUM else f"Disque trop petit ({taille(MINIMUM)} au minimum).",
-            "usb": tran == "usb" or bool(d.get("rm")),
+            "cote": bool(cote), "raisonCote": raison_cote, "effacer": total >= MINIMUM and not prepare,
+            "raisonEffacer": ("L'installateur tourne depuis ce disque (PC préparé depuis Windows) : il ne peut pas "
+                              "l'effacer en entier. Installez AetherOS à côté de Windows, ou utilisez une clé USB."
+                              if prepare else
+                              "" if total >= MINIMUM else f"Disque trop petit ({taille(MINIMUM)} au minimum)."),
+            "usb": amovible, "prepare": prepare,
         })
     # Le disque interne d'abord, celui qui a de la place en tête
     rendu.sort(key=lambda x: (x["usb"], not x["cote"], -x["octets"]))
