@@ -25,6 +25,8 @@ param(
     [int]$EspaceGo = -1       # place libérée d'avance pour AetherOS à côté de Windows ; -1 = calculée, 0 = aucune
 )
 $ErrorActionPreference = 'Stop'
+# Journal de la préparation, à joindre au rapport d'essai : tout ce qui s'affiche est aussi écrit ici
+try { Start-Transcript -Append -LiteralPath (Join-Path ([Environment]::GetFolderPath('Desktop')) 'AetherOS-preparation.log') | Out-Null } catch { }
 # Sans -Choix, on reprend le rapport qu'analyse.ps1 laisse sur le bureau, s'il existe
 if (-not $Choix) {
     $parDefaut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AetherOS-analyse.json'

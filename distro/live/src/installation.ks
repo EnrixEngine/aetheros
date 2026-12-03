@@ -31,6 +31,10 @@ rm -rf /mnt/sysroot/boot/efi/EFI/fedora
 %end
 
 %onerror
+# Rapport d'essai sur le bureau de la session live, à transmettre (rien n'est envoyé)
+bureau=/home/liveuser/Bureau; [ -d "$bureau" ] || bureau=/home/liveuser/Desktop; mkdir -p "$bureau"
+/usr/bin/aetheros-rapport --sortie "$bureau/AetherOS-rapport-installation.txt" || :
+chown -R liveuser: "$bureau" || :
 run0 --user=liveuser yad --center --text-info --width=700 --height=420 --title="AetherOS" \
     --text="L'installation a rencontré une erreur. Voici le journal :" --button="Fermer":0 < /tmp/anaconda.log
 %end

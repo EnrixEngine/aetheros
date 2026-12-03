@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rapport d'essai
+Comment=Rassemble dans un fichier du bureau ce qu'il faut pour comprendre un problème (rien n'est envoyé)
+Exec=aetheros-rapport
+Icon=document-save
+Terminal=false
+Categories=System;
+Keywords=rapport;diagnostic;journal;essai;bug;problème;

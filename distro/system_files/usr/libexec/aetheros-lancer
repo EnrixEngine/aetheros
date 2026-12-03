@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Ouvre une application par le nom de son fichier .desktop (com.exemple.App), qu'elle soit fournie
+# par le système ou par Flatpak. Utilisé par les widgets de la barre.
+id="${1%.desktop}"
+IFS=: read -ra dossiers <<< "${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:/var/lib/flatpak/exports/share"
+for d in "${dossiers[@]}"; do
+    f="$d/applications/$id.desktop"
+    [ -f "$f" ] && exec gio launch "$f"
+done
+exit 1

@@ -1,4 +1,6 @@
-// Disposition du bureau AetherOS : une barre flottante centrée en bas, l'heure en haut à droite.
+// Disposition du bureau AetherOS : une seule barre flottante et arrondie, centrée en bas.
+// De gauche à droite : menu, applications, lecteur de musique (visible seulement pendant l'écoute),
+// réseau / son / batterie / notifications, heure et date, paramètres.
 var panel = new Panel
 panel.location = "bottom"
 panel.height = 2 * Math.ceil(gridUnit * 2.9 / 2)
@@ -28,34 +30,30 @@ tasks.writeConfig("launchers", [
 tasks.reloadConfig()
 
 panel.addWidget("org.aetheros.separateur")
-panel.addWidget("org.aetheros.reglages")
 
-// Heure et date : texte seul en haut à droite, sans fond, qui s'efface sous les fenêtres.
-// La zone de notification se réduit à sa flèche : son, réseau et le reste s'ouvrent d'un clic.
-var status = new Panel
-status.location = "top"
-status.height = 2 * Math.ceil(gridUnit * 3.0 / 2)
-status.alignment = "right"
-status.lengthMode = "fit"
-status.hiding = "dodgewindows"
-status.floating = true
+// Lecteur de musique : pochette et pause, carte en verre au clic. Ne prend aucune place sans musique.
+panel.addWidget("org.aetheros.musique")
 
-var tray = status.addWidget("org.kde.plasma.systemtray")
+// Zone de notification : réseau, son, batterie et notifications visibles, le reste derrière la flèche.
+var tray = panel.addWidget("org.kde.plasma.systemtray")
 // Selon la version de Plasma, les réglages sont portés par le widget ou par son conteneur interne.
 var trayId = tray.readConfig("SystrayContainmentId")
 if (trayId && desktopById(trayId)) {
     tray = desktopById(trayId)
 }
 tray.currentConfigGroup = ["General"]
-tray.writeConfig("hiddenItems", [
-    "org.kde.plasma.volume",
+tray.writeConfig("shownItems", [
     "org.kde.plasma.networkmanagement",
+    "org.kde.plasma.volume",
+    "org.kde.plasma.battery",
+    "org.kde.plasma.notifications"
+])
+tray.writeConfig("hiddenItems", [
     "org.kde.plasma.bluetooth",
     "org.kde.plasma.brightness",
     "org.kde.plasma.clipboard",
-    "org.kde.plasma.notifications",
     "org.kde.plasma.devicenotifier",
-    "org.kde.plasma.mediacontroller",
+    "org.kde.plasma.mediacontroller",   // remplacé par le lecteur AetherOS
     "org.kde.plasma.keyboardlayout",
     "org.kde.plasma.keyboardindicator",
     "org.kde.plasma.manage-inputmethod",
@@ -69,17 +67,21 @@ tray.writeConfig("hiddenItems", [
 ])
 tray.reloadConfig()
 
-var clock = status.addWidget("org.kde.plasma.digitalclock")
+// Heure et date l'une sous l'autre, dans la barre
+var clock = panel.addWidget("org.kde.plasma.digitalclock")
 clock.currentConfigGroup = ["Appearance"]
 clock.writeConfig("showDate", true)
 clock.writeConfig("autoFontAndSize", false)
 clock.writeConfig("fontFamily", "Inter")
 clock.writeConfig("fontWeight", 500)
-clock.writeConfig("fontSize", 14)
+clock.writeConfig("fontSize", 11)
 clock.writeConfig("dateDisplayFormat", "BelowTime")
 clock.writeConfig("dateFormat", "custom")
-clock.writeConfig("customDateFormat", "dddd d MMMM")
+clock.writeConfig("customDateFormat", "dd/MM/yyyy")
 clock.reloadConfig()
+
+panel.addWidget("org.aetheros.separateur")
+panel.addWidget("org.aetheros.reglages")
 
 var desktopsArray = desktopsForActivity(currentActivity());
 for (var j = 0; j < desktopsArray.length; j++) {
