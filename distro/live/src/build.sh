@@ -47,6 +47,14 @@ grep -q 'successful_return_codes=(0, 65)' "$tmpfiles_py"
 sed -i 's/successful_return_codes=(0, 65)/successful_return_codes=(0, 65, 73)/' "$tmpfiles_py"
 python3 -m py_compile "$tmpfiles_py"
 
+# D'origine, « anaconda --liveinst » ignore le fichier donné par --kickstart et n'installe pas de
+# façon automatique : notre installateur, qui écrit ce fichier d'après les choix faits à l'écran,
+# n'aurait aucun effet (disque et compte « non renseignés »). On retire cette exception.
+demarrage_py=$(find /usr/lib64/python3*/site-packages/pyanaconda -maxdepth 1 -name startup_utils.py)
+grep -q 'if options.ksfile and not options.liveinst:' "$demarrage_py"
+sed -i 's/if options.ksfile and not options.liveinst:/if options.ksfile:/' "$demarrage_py"
+python3 -m py_compile "$demarrage_py"
+
 # En français, certains libellés des formulaires (« Confirmez la phrase secrète ») sont plus larges
 # que leur colonne et passent sous le champ voisin : on élargit la colonne des libellés.
 css=/usr/share/cockpit/anaconda-webui/index.css

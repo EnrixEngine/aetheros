@@ -621,21 +621,44 @@ ApplicationWindow {
             anchors.rightMargin: 1
             height: 22
             readonly property real bow: 12           // flèche de l'arc
-            Shape {
-                anchors.fill: parent
-                ShapePath {
-                    strokeColor: "transparent"
-                    fillGradient: RadialGradient {
-                        centerX: horizon.width / 2; centerY: 2
-                        focalX: centerX; focalY: centerY
-                        centerRadius: horizon.width * 0.32
-                        GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.16 : 0.12) }
-                        GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+            // la lueur : comme sur le fond d'écran, une clarté diffuse qui déborde au-dessus de l'arc
+            // et s'éteint sans bord net. Deux nappes aplaties (large et douce, étroite et vive).
+            Repeater {
+                model: [
+                    { large: 0.8, haut: 90, force: 0.26, dy: -2 },
+                    { large: 0.42, haut: 34, force: 0.3, dy: 0 }
+                ]
+                delegate: Item {
+                    id: nappe
+                    required property var modelData
+                    width: horizon.width * modelData.large
+                    height: width
+                    x: (horizon.width - width) / 2
+                    y: modelData.dy - height / 2
+                    transform: Scale { origin.y: nappe.height / 2; yScale: nappe.modelData.haut / nappe.height }
+                    opacity: win.dark ? 1 : 0.7
+                    SequentialAnimation on opacity {
+                        running: win.visible && win.dark
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.78; duration: 3200; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1; duration: 3200; easing.type: Easing.InOutSine }
                     }
-                    startX: 0; startY: horizon.bow
-                    PathQuad { x: horizon.width; y: horizon.bow; controlX: horizon.width / 2; controlY: -horizon.bow }
-                    PathLine { x: horizon.width; y: horizon.height }
-                    PathLine { x: 0; y: horizon.height }
+                    Shape {
+                        anchors.fill: parent
+                        ShapePath {
+                            strokeColor: "transparent"
+                            fillGradient: RadialGradient {
+                                centerX: nappe.width / 2; centerY: nappe.height / 2
+                                focalX: centerX; focalY: centerY
+                                centerRadius: nappe.width / 2
+                                GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, nappe.modelData.force) }
+                                GradientStop { position: 0.25; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, nappe.modelData.force * 0.55) }
+                                GradientStop { position: 0.55; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, nappe.modelData.force * 0.18) }
+                                GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                            }
+                            PathAngleArc { centerX: nappe.width / 2; centerY: nappe.height / 2; radiusX: nappe.width / 2; radiusY: nappe.width / 2; startAngle: 0; sweepAngle: 360 }
+                        }
+                    }
                 }
             }
             // l'arc : un croissant très fin, lumineux au centre, qui s'éteint vers les bords
@@ -985,22 +1008,143 @@ ApplicationWindow {
         property var rings: []          // [{ratio, alerte}], de l'extérieur vers l'intérieur
         implicitWidth: 208; implicitHeight: 208
         readonly property real c: width / 2
-        // halo du cœur
-        Shape {
-            anchors.fill: parent
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: orb.c; centerY: orb.c; focalX: orb.c; focalY: orb.c
-                    centerRadius: 46
-                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.42 : 0.3) }
-                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+        // Le noyau du logo, animé : halo qui respire, trois orbites fines parcourues par un point
+        // de lumière et sa traînée, cœur qui vacille (voir branding/aetheros-symbole-atome.svg).
+        readonly property bool vivant: win.visible
+        Item {
+            id: halo
+            anchors.centerIn: parent
+            width: 104; height: 104
+            SequentialAnimation on scale {
+                running: orb.vivant; loops: Animation.Infinite
+                NumberAnimation { to: 1.1; duration: 2600; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.96; duration: 2600; easing.type: Easing.InOutSine }
+            }
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillGradient: RadialGradient {
+                        centerX: 52; centerY: 52; focalX: 52; focalY: 52
+                        centerRadius: 52
+                        GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.5 : 0.34) }
+                        GradientStop { position: 0.45; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, win.dark ? 0.13 : 0.1) }
+                        GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                    }
+                    PathAngleArc { centerX: 52; centerY: 52; radiusX: 52; radiusY: 52; startAngle: 0; sweepAngle: 360 }
                 }
-                PathAngleArc { centerX: orb.c; centerY: orb.c; radiusX: 46; radiusY: 46; startAngle: 0; sweepAngle: 360 }
             }
         }
-        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: win.accent }
-        Rectangle { x: orb.c - 4; y: orb.c - 4.5; width: 4; height: 4; radius: 2; color: "#ffffff"; opacity: 0.75 }
+        Repeater {
+            model: [ { angle: -22, tour: 3400, depart: 0 }, { angle: 38, tour: 4300, depart: 0.3 }, { angle: 98, tour: 5500, depart: 0.56 } ]
+            delegate: Item {
+                id: electron
+                required property var modelData
+                anchors.centerIn: parent
+                width: 76; height: 26
+                rotation: modelData.angle
+                property real t: modelData.depart
+                NumberAnimation on t { running: orb.vivant; loops: Animation.Infinite; from: electron.modelData.depart; to: electron.modelData.depart + 1; duration: electron.modelData.tour }
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, win.dark ? 0.2 : 0.3)
+                        strokeWidth: 1
+                        fillColor: "transparent"
+                        PathAngleArc { centerX: 38; centerY: 13; radiusX: 37; radiusY: 12; startAngle: 0; sweepAngle: 360 }
+                    }
+                }
+                // traînée puis tête brillante
+                Repeater {
+                    model: 12
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property real a: 2 * Math.PI * (electron.t - index * 0.016)
+                        readonly property real taille: index === 0 ? 4.4 : 3.2 - index * 0.16
+                        x: 38 + 37 * Math.cos(a) - width / 2
+                        y: 13 + 12 * Math.sin(a) - height / 2
+                        width: taille; height: taille; radius: taille / 2
+                        color: index === 0 ? (win.dark ? "#eaffff" : win.accentInk) : win.accent
+                        opacity: index === 0 ? 1 : 0.55 * (1 - index / 12)
+                    }
+                }
+            }
+        }
+        Item {
+            id: coeur
+            anchors.centerIn: parent
+            width: 60; height: 60
+            SequentialAnimation on opacity {
+                running: orb.vivant; loops: Animation.Infinite
+                NumberAnimation { to: 1; duration: 270 }
+                NumberAnimation { to: 0.74; duration: 340 }
+                NumberAnimation { to: 0.97; duration: 360 }
+                NumberAnimation { to: 0.8; duration: 300 }
+                NumberAnimation { to: 1; duration: 440 }
+                NumberAnimation { to: 0.9; duration: 390 }
+            }
+            // deux rayons fins en croix
+            Rectangle {
+                id: rayonH
+                anchors.centerIn: parent
+                width: 34; height: 1.4
+                SequentialAnimation on width {
+                    running: orb.vivant; loops: Animation.Infinite
+                    NumberAnimation { to: 44; duration: 600; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 30; duration: 760; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 40; duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 34; duration: 640; easing.type: Easing.InOutSine }
+                }
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                    GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.95) : win.accentInk }
+                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                }
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: 1.4; height: 26
+                SequentialAnimation on height {
+                    running: orb.vivant; loops: Animation.Infinite
+                    NumberAnimation { to: 34; duration: 820; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 22; duration: 830; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 30; duration: 920; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 26; duration: 730; easing.type: Easing.InOutSine }
+                }
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                    GradientStop { position: 0.5; color: win.dark ? Qt.rgba(1, 1, 1, 0.95) : win.accentInk }
+                    GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                }
+            }
+            // le cœur de lumière
+            Item {
+                anchors.centerIn: parent
+                width: 30; height: 30
+                SequentialAnimation on scale {
+                    running: orb.vivant; loops: Animation.Infinite
+                    NumberAnimation { to: 1.16; duration: 1200; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0.96; duration: 1200; easing.type: Easing.InOutSine }
+                }
+                Shape {
+                    anchors.fill: parent
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillGradient: RadialGradient {
+                            centerX: 15; centerY: 15; focalX: 15; focalY: 15
+                            centerRadius: 15
+                            GradientStop { position: 0; color: "#ffffff" }
+                            GradientStop { position: 0.22; color: win.dark ? "#d9ffff" : "#b9f6f6" }
+                            GradientStop { position: 0.5; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.78) }
+                            GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                        }
+                        PathAngleArc { centerX: 15; centerY: 15; radiusX: 15; radiusY: 15; startAngle: 0; sweepAngle: 360 }
+                    }
+                }
+            }
+        }
         Repeater {
             model: orb.rings
             delegate: Item {
