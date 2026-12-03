@@ -10,3 +10,4 @@ Terminal=false
 StartupWMClass=aetheros-parametres
 Categories=Settings;System;
 Keywords=paramètres;réglages;configuration;écran;son;wifi;bluetooth;fond d'écran;mise à jour;
+X-KDE-Shortcuts=Meta+I

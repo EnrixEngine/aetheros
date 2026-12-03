@@ -70,6 +70,23 @@ systemctl enable aetheros-import.service
 sed -i 's/^X-KDE-Shortcuts=Print,Meta+Shift+S$/X-KDE-Shortcuts=/' /usr/share/applications/org.kde.spectacle.desktop
 grep -q '^X-KDE-Shortcuts=$' /usr/share/applications/org.kde.spectacle.desktop
 ln -sf ../applications/aetheros-capture.desktop /usr/share/kglobalaccel/aetheros-capture.desktop
+# Autres raccourcis façon Windows : Win+I (Paramètres), Win+E (Explorateur), Win+R (Exécuter),
+# Ctrl+Maj+Échap (Gestionnaire des tâches). Win+L, Win+D, Win+V, Win+P, Alt+Tab sont ceux de Plasma ;
+# Win+Tab (vue d'ensemble) est réglé dans /etc/xdg/kglobalshortcutsrc.
+ln -sf ../applications/aetheros-parametres.desktop /usr/share/kglobalaccel/aetheros-parametres.desktop
+ajouter_raccourci() {   # fichier .desktop, raccourci : ajoute le raccourci s'il manque
+    [ -f "$1" ] || return 0
+    if grep -q '^X-KDE-Shortcuts=' "$1"; then
+        grep -q "^X-KDE-Shortcuts=.*$2" "$1" || sed -i "s/^X-KDE-Shortcuts=\(.\+\)$/X-KDE-Shortcuts=\1,$2/; s/^X-KDE-Shortcuts=$/X-KDE-Shortcuts=$2/" "$1"
+    else
+        sed -i "0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nX-KDE-Shortcuts=$2/" "$1"
+    fi
+    ln -sf "../applications/$(basename "$1")" "/usr/share/kglobalaccel/$(basename "$1")"
+    grep "^X-KDE-Shortcuts=" "$1"
+}
+ajouter_raccourci /usr/share/applications/org.kde.dolphin.desktop Meta+E
+ajouter_raccourci /usr/share/applications/org.kde.krunner.desktop Meta+R
+ajouter_raccourci /usr/share/applications/org.kde.plasma-systemmonitor.desktop Ctrl+Shift+Esc
 # L'outil de capture porte un nom parlant, dans le menu comme dans ses notifications
 for f in /usr/share/applications/org.kde.spectacle.desktop /usr/share/knotifications6/spectacle.notifyrc; do
     sed -i -e "s/^Name=Spectacle$/Name=Capture d'écran/" -e "s/^Name\[fr\]=Spectacle$/Name[fr]=Capture d'écran/" "$f"
