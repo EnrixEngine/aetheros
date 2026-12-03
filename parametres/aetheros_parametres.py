@@ -32,10 +32,10 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
-            "apparence": "kcm_lookandfeel"}
+            "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
 
 def sh(cmd, timeout=15):
     """Lance une commande ; renvoie (code, sortie, erreur) sans jamais lever d'exception."""
@@ -378,6 +378,25 @@ def load_apparence():
             "theme": "sombre" if is_dark() else "clair"}
 
 
+# --------------------------------------------------------------------------- Comptes
+COMPTES = "/usr/libexec/aetheros-comptes"
+
+
+def load_comptes():
+    import pwd
+    _, out, _ = sh(["getent", "group", "wheel"])
+    admins = set(out.split(":")[3].split(",")) if out.count(":") >= 3 else set()
+    me = pwd.getpwuid(os.getuid()).pw_name
+    users = []
+    for u in pwd.getpwall():
+        if not 1000 <= u.pw_uid < 60000 or u.pw_shell.endswith(("nologin", "false")):
+            continue
+        users.append({"login": u.pw_name, "name": u.pw_gecos.split(",")[0] or u.pw_name,
+                      "admin": u.pw_name in admins, "me": u.pw_name == me})
+    users.sort(key=lambda x: (not x["me"], x["name"].lower()))
+    return {"users": users, "admins": sum(1 for x in users if x["admin"])}
+
+
 # --------------------------------------------------------------------------- Programmes Windows
 def load_windows():
     items = []
@@ -476,7 +495,7 @@ def load_maj():
 
 
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
-           "bluetooth": load_bluetooth, "apparence": load_apparence, "windows": load_windows,
+           "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "windows": load_windows,
            "securite": load_securite, "maj": load_maj}
 
 
@@ -752,6 +771,44 @@ class Backend(QObject):
             return
         self._act("windows", ["gio", "trash", real], ok="Le programme a été placé dans la corbeille.",
                   fail="Le programme n'a pas pu être retiré.", timeout=120)
+
+    # ---- comptes
+    def _compte(self, args, ok, entree=None):
+        def job():
+            try:
+                p = subprocess.run(["pkexec", COMPTES, *args], capture_output=True, text=True, timeout=300,
+                                   input=entree, stdin=None if entree is not None else subprocess.DEVNULL)
+                code, err = p.returncode, p.stderr.strip()
+            except (OSError, subprocess.SubprocessError) as e:
+                code, err = 1, str(e)
+            if code == 0:
+                self._said.emit(ok, "ok")
+            elif code not in (126, 127):          # 126 : fenêtre d'autorisation fermée
+                self._said.emit("Le changement n'a pas été fait" + (f" : {err.splitlines()[-1]}." if err else "."), "bad")
+            self._load("comptes")
+        self._thread(job)
+
+    @Slot(str, str, str, bool)
+    def addAccount(self, name, login, password, admin):
+        self._compte(["ajouter", login, name, "oui" if admin else "non"],
+                     f"Le compte « {name} » est créé. Il apparaît à l'écran de connexion.", entree=password + "\n")
+
+    @Slot(str, bool)
+    def setAdmin(self, login, admin):
+        self._compte(["admin", login, "oui" if admin else "non"],
+                     "Ce compte peut maintenant tout régler." if admin else "Ce compte est maintenant un compte standard.")
+
+    @Slot(str)
+    def removeAccount(self, login):
+        self._compte(["supprimer", login], "Le compte et ses fichiers ont été supprimés.")
+
+    @Slot(str, result=str)
+    def loginFor(self, name):
+        import unicodedata
+        t = unicodedata.normalize("NFKD", name)
+        t = "".join(c for c in t if not unicodedata.combining(c)).lower().split()
+        t = "".join(ch for ch in (t[0] if t else "") if ch.isalnum() or ch in "-_")
+        return ("u" + t if t and not t[0].isalpha() else t)[:32]
 
     # ---- Windows en double démarrage
     @Slot()

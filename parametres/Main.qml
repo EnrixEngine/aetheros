@@ -47,6 +47,8 @@ ApplicationWindow {
           glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7" },
         { key: "apparence", title: "Apparence", sub: "Thème sombre ou clair, fond d'écran",
           glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
+        { key: "comptes", title: "Comptes", sub: "Les personnes qui utilisent ce PC",
+          glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
         { key: "windows", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
         { key: "securite", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
@@ -328,6 +330,25 @@ ApplicationWindow {
         }
     }
 
+    component Field: TextField {
+        id: field
+        implicitWidth: 240
+        implicitHeight: 36
+        leftPadding: 12
+        font.family: win.face
+        font.pixelSize: 13
+        color: win.ink
+        placeholderTextColor: win.inkFaint
+        selectionColor: win.accent
+        selectedTextColor: "#04181a"
+        background: Rectangle {
+            radius: 10
+            color: win.veil(0.045)
+            border.width: 1
+            border.color: field.activeFocus ? win.accentInk : win.hairline
+        }
+    }
+
     component Empty: Item {
         property string text: ""
         Layout.fillWidth: true
@@ -452,6 +473,7 @@ ApplicationWindow {
                                : backend.page === "reseau" ? pageReseau
                                : backend.page === "bluetooth" ? pageBluetooth
                                : backend.page === "apparence" ? pageApparence
+                               : backend.page === "comptes" ? pageComptes
                                : backend.page === "windows" ? pageWindows
                                : backend.page === "securite" ? pageSecurite : pageMaj
             }
@@ -921,6 +943,100 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                         }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setWallpaper(tile.modelData.path) }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pageComptes
+        ColumnLayout {
+            spacing: 18
+            readonly property var users: win.d.comptes.users || []
+            property string asking: ""
+            property bool adding: false
+            Caption { text: "Comptes de ce PC"; Layout.leftMargin: 4 }
+            Card {
+                Repeater {
+                    model: users
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.name + (modelData.me ? " (vous)" : "")
+                        sub: asking === modelData.login ? "Le compte et tous ses fichiers seront supprimés définitivement."
+                             : modelData.login + " · " + (modelData.admin ? "Administrateur : peut installer et tout régler" : "Standard : ses propres fichiers et réglages")
+                        glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0"
+                        glyphTint: modelData.admin ? win.accentInk : win.inkSoft
+                        last: index === users.length - 1
+                        Label { visible: asking !== modelData.login; text: "Administrateur"; color: win.inkSoft; font.pixelSize: 12 }
+                        Toggle {
+                            visible: asking !== modelData.login
+                            enabled: !(modelData.admin && (win.d.comptes.admins || 0) <= 1)
+                            opacity: enabled ? 1 : 0.5
+                            on: modelData.admin
+                            onToggled: value => backend.setAdmin(modelData.login, value)
+                        }
+                        IconButton { visible: !modelData.me && asking !== modelData.login; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer ce compte"; onClicked: asking = modelData.login }
+                        Pill { visible: asking === modelData.login; text: "Annuler"; onClicked: asking = "" }
+                        Pill { visible: asking === modelData.login; text: "Supprimer"; danger: true; onClicked: { asking = ""; backend.removeAccount(modelData.login) } }
+                    }
+                }
+                Empty { visible: users.length === 0; text: win.loading ? "Lecture des comptes…" : "Aucun compte trouvé." }
+            }
+            Card {
+                SettingRow {
+                    last: !adding
+                    title: "Ajouter un compte"
+                    sub: "Chacun a sa session, ses fichiers et ses réglages"
+                    glyph: "M10 4.500v11M4.500 10h11"
+                    glyphTint: win.accentInk
+                    Pill { visible: !adding; text: "Ajouter"; onClicked: adding = true }
+                }
+                ColumnLayout {
+                    visible: adding
+                    Layout.fillWidth: true
+                    Layout.margins: 20
+                    Layout.topMargin: 6
+                    spacing: 10
+                    property bool loginEdited: false
+                    GridLayout {
+                        columns: 2
+                        columnSpacing: 14
+                        rowSpacing: 10
+                        Label { text: "Nom"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newName; placeholderText: "Prénom Nom"; onTextEdited: if (!newLogin.edited) newLogin.text = backend.loginFor(text) }
+                        Label { text: "Identifiant"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newLogin; property bool edited: false; placeholderText: "prenom"; onTextEdited: edited = true
+                                validator: RegularExpressionValidator { regularExpression: /[a-z_][a-z0-9_-]{0,31}/ } }
+                        Label { text: "Mot de passe"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newPass; echoMode: TextInput.Password; placeholderText: "Au moins 4 caractères" }
+                        Label { text: "Confirmation"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newPass2; echoMode: TextInput.Password }
+                        Label { text: "Administrateur"; color: win.inkSoft; font.pixelSize: 13 }
+                        Toggle { id: newAdmin; on: false; onToggled: value => on = value }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                        color: newPass2.text !== "" && newPass.text !== newPass2.text ? win.amber : win.inkFaint
+                        text: newPass2.text !== "" && newPass.text !== newPass2.text ? "Les deux mots de passe ne correspondent pas."
+                            : "Un compte standard ne peut pas installer de logiciels pour tout le monde ni changer les réglages du système. Le mot de passe d'un administrateur sera demandé pour créer le compte."
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: 10
+                        Pill { text: "Annuler"; onClicked: { adding = false; newName.text = ""; newLogin.text = ""; newLogin.edited = false; newPass.text = ""; newPass2.text = "" } }
+                        Pill {
+                            text: "Créer le compte"
+                            primary: true
+                            enabled: newName.text.trim() !== "" && newLogin.acceptableInput && newPass.text.length >= 4 && newPass.text === newPass2.text
+                            onClicked: {
+                                backend.addAccount(newName.text.trim(), newLogin.text, newPass.text, newAdmin.on)
+                                adding = false; newName.text = ""; newLogin.text = ""; newLogin.edited = false; newPass.text = ""; newPass2.text = ""
+                            }
+                        }
                     }
                 }
             }

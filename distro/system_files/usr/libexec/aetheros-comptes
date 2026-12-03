@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# Comptes d'AetherOS : ce que la page « Comptes » des Paramètres fait en administrateur (via pkexec).
+#
+#   aetheros-comptes ajouter <identifiant> <nom> <admin:oui|non>   (mot de passe lu sur l'entrée)
+#   aetheros-comptes admin <identifiant> <oui|non>
+#   aetheros-comptes supprimer <identifiant>                        (le dossier personnel va avec)
+set -euo pipefail
+
+valide() { [[ "$1" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] && id -u "$1" >/dev/null 2>&1; }
+ordinaire() { local uid; uid=$(id -u "$1"); [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ]; }
+
+# Sur un système en image, wheel est décrit dans /usr/lib/group : /etc/group doit le connaître pour
+# qu'on puisse y ajouter quelqu'un.
+wheel_local() { grep -q '^wheel:' /etc/group || grep '^wheel:' /usr/lib/group >> /etc/group; }
+
+admins() { getent group wheel | cut -d: -f4 | tr ',' '\n' | grep -c . || :; }
+
+case "${1:-}" in
+ajouter)
+    ident="$2"; nom="$3"; admin="${4:-non}"
+    [[ "$ident" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "identifiant invalide" >&2; exit 2; }
+    ! id -u "$ident" >/dev/null 2>&1 || { echo "ce compte existe déjà" >&2; exit 3; }
+    IFS= read -r mdp || :
+    [ "${#mdp}" -ge 4 ] || { echo "mot de passe trop court" >&2; exit 2; }
+    useradd -m -c "${nom//:/}" "$ident"
+    printf '%s:%s\n' "$ident" "$mdp" | chpasswd
+    if [ "$admin" = oui ]; then wheel_local; usermod -aG wheel "$ident"; fi
+    ;;
+admin)
+    ident="$2"
+    valide "$ident" && ordinaire "$ident" || { echo "compte inconnu" >&2; exit 2; }
+    wheel_local
+    if [ "$3" = oui ]; then
+        usermod -aG wheel "$ident"
+    else
+        [ "$(admins)" -gt 1 ] || { echo "il faut garder au moins un administrateur" >&2; exit 4; }
+        gpasswd -d "$ident" wheel >/dev/null
+    fi
+    ;;
+supprimer)
+    ident="$2"
+    valide "$ident" && ordinaire "$ident" || { echo "compte inconnu" >&2; exit 2; }
+    [ "$ident" != "${PKEXEC_UID:+$(id -nu "$PKEXEC_UID")}" ] || { echo "on ne supprime pas son propre compte" >&2; exit 4; }
+    if id -nG "$ident" | grep -qw wheel; then
+        [ "$(admins)" -gt 1 ] || { echo "il faut garder au moins un administrateur" >&2; exit 4; }
+    fi
+    loginctl terminate-user "$ident" 2>/dev/null || :
+    userdel -r "$ident"
+    ;;
+*)
+    sed -n '2,7p' "$0" >&2; exit 2 ;;
+esac

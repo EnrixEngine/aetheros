@@ -691,7 +691,7 @@ ApplicationWindow {
                     selected: c.mode === "cote"
                     glyph: "M3 4.5h6.5v11H3zM10.5 4.5H17v11h-6.5z"
                     title: disque && disque.windows ? "À côté de Windows (conseillé)" : "Dans l'espace libre"
-                    sub: disque ? (disque.cote ? "AetherOS utilise les " + disque.libre + " libres. Ce qui est déjà sur le disque est gardé" + (disque.windows ? " : au démarrage, un menu permet de choisir Windows ou AetherOS." : ".") : disque.raisonCote) : ""
+                    sub: disque ? (disque.cote ? "AetherOS utilise les " + disque.libre + " libres. Ce qui est déjà sur le disque est gardé" + (disque.windows ? ". Pour passer sur Windows : « Redémarrer sous Windows » dans les Paramètres, ou le menu de démarrage du PC." : ".") : disque.raisonCote) : ""
                     note: disque && disque.bitlocker && disque.cote ? "Windows est chiffré par BitLocker : gardez votre clé de récupération à portée de main, Windows peut la demander au prochain démarrage." : ""
                     onClicked: backend.regler("mode", "cote")
                 }
