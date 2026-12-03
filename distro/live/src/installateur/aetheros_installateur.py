@@ -36,6 +36,21 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _commun():
+    """Le dossier du système de design partagé (dépôt ou système installé)."""
+    for relatif in ("../commun", "../../../../commun"):
+        dossier = os.path.normpath(os.path.join(HERE, relatif))
+        if os.path.isdir(os.path.join(dossier, "AetherOS")):
+            return dossier
+    return "/usr/share/aetheros/commun"
+
+
+COMMUN = _commun()
+sys.path.insert(0, COMMUN)
+from aetheros_commun import fond_image  # noqa: E402
+
 RACINE = "/usr/libexec/aetheros-installateur-racine"
 TRAVAIL = "/tmp/aetheros-installateur"           # dossier de liveuser : choix, kickstart, journal
 # Nom distinct du dossier de travail : Qt crée ce socket dans /tmp, au même endroit
@@ -399,6 +414,12 @@ class Backend(QObject):
         p["journal"] = "\n".join(self._journal[-14:])
         return p
 
+    @Property(str, constant=True)
+    def fond(self):
+        """Adresse de l'image du fond d'écran, floutée derrière le panneau en verre."""
+        chemin = fond_image(True)
+        return QUrl.fromLocalFile(chemin).toString() if chemin else ""
+
     @Property(bool, constant=True)
     def modeEssai(self):
         return self.essai
@@ -753,6 +774,7 @@ def main():
     server.newConnection.connect(lambda: (server.nextPendingConnection(), backend.raiseRequested.emit()))
 
     engine = QQmlApplicationEngine()
+    engine.addImportPath(COMMUN)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
     if not engine.rootObjects():

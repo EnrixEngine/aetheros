@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
+import AetherOS
 
 ApplicationWindow {
     id: win
@@ -16,20 +17,21 @@ ApplicationWindow {
     minimumHeight: 520
     // Petit écran : la fenêtre prend toute la place, pour que les boutons du bas restent visibles
     Component.onCompleted: if (Screen.desktopAvailableWidth < 1200 || Screen.desktopAvailableHeight < 800) showMaximized()
-    color: "#0e1015"
+    color: Theme.window
 
-    readonly property color ink: "#f5f5f7"
-    readonly property color inkSoft: "#a1a1a6"
-    readonly property color inkFaint: "#6e6e73"
-    readonly property color accent: "#3ee0e0"
-    readonly property color good: "#4ade9c"
-    readonly property color amber: "#f5c56b"
-    readonly property color red: "#ff6b6b"
-    readonly property color hairline: veil(0.07)
-    readonly property color surface: Qt.rgba(1, 1, 1, 0.04)
-    readonly property color popup: "#1a1d24"
-    function veil(a) { return Qt.rgba(1, 1, 1, a) }
-    readonly property string face: "Inter"
+    // Même système de design que les Paramètres et le Magasin (dossier commun/AetherOS), en sombre.
+    readonly property color ink: Theme.ink
+    readonly property color inkSoft: Theme.inkSoft
+    readonly property color inkFaint: Theme.inkFaint
+    readonly property color accent: Theme.accent
+    readonly property color good: Theme.good
+    readonly property color amber: Theme.amber
+    readonly property color red: Theme.red
+    readonly property color hairline: Theme.hairline
+    readonly property color surface: Theme.surface
+    readonly property color popup: Theme.popup
+    function veil(a) { return Theme.veil(a) }
+    readonly property string face: Theme.face
 
     readonly property var c: backend.choix
     readonly property var mig: backend.migration
@@ -114,6 +116,8 @@ ApplicationWindow {
         implicitHeight: cardColumn.implicitHeight
         radius: 16
         color: win.surface
+        border.width: 1
+        border.color: win.veil(0.045)
         ColumnLayout {
             id: cardColumn
             anchors.left: parent.left
@@ -375,171 +379,231 @@ ApplicationWindow {
         MouseArea { id: optArea; anchors.fill: parent; hoverEnabled: true; enabled: opt.enabled; cursorShape: Qt.PointingHandCursor; onClicked: opt.clicked() }
     }
 
-    // ------------------------------------------------------------------ mise en page
-    RowLayout {
-        anchors.fill: parent
-        spacing: 0
+    // ------------------------------------------------------------------ fond en verre
+    Fond { anchors.fill: parent; source: backend.fond }
 
-        // Colonne des étapes
+    // ------------------------------------------------------------------ panneau principal
+    Rectangle {
+        id: panel
+        anchors.fill: parent
+        anchors.margins: 14
+        radius: 18
+        color: Theme.glass
+        border.width: 1
+        border.color: Theme.glassEdge
         Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: 260
-            color: "#0a0c10"
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 28
-                spacing: 6
-                RowLayout {
-                    spacing: 12
-                    Layout.bottomMargin: 30
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * parent.radius
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.3) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+
+        // ---- barre de titre
+        Item {
+            id: topbar
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 56
+            RowLayout {
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 10
+                Shape {
+                    implicitWidth: 22; implicitHeight: 22
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath { strokeColor: "transparent"; fillColor: win.ink; PathSvg { path: "M11 3.4L19.6 17.8h-2.8L11 8.1 5.2 17.8H2.4z" } }
+                    Rectangle { x: 9.8; y: 13.6; width: 2.4; height: 2.4; radius: 1.2; color: win.accent }
+                }
+                Label { text: "Installer AetherOS"; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.inkSoft }
+                Label { visible: backend.modeEssai; text: "·  démonstration"; font.pixelSize: 13; color: win.inkFaint }
+            }
+            Lien {
+                id: avance
+                visible: backend.page !== "installation" && backend.page !== "fin"
+                anchors.right: parent.right
+                anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Options avancées (Anaconda)"
+                onClicked: backend.avance()
+                HoverHandler { id: avanceSurvol }
+                ToolTip.visible: avanceSurvol.hovered
+                ToolTip.delay: 400
+                ToolTip.text: "Partitions à la main, plusieurs disques, réduction de Windows…"
+            }
+        }
+
+        // ---- l'horizon : les étapes sont posées dessus, la bille de lumière avance de l'une à l'autre
+        Horizon {
+            id: horizon
+            anchors.top: topbar.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 1
+            anchors.rightMargin: 1
+            vivant: win.visible
+        }
+        Item {
+            id: chemin
+            anchors.top: horizon.top
+            anchors.left: horizon.left
+            anchors.right: horizon.right
+            height: 50
+            readonly property int ici: win.indexEtape(backend.page)
+            readonly property bool fini: backend.page === "fin"
+            function part(i) { return (i + 1) / (win.etapes.length + 1) }
+            function haut(t) { return horizon.bow * (1 - 2 * t) * (1 - 2 * t) + 1 }     // l'arc de l'horizon
+            Repeater {
+                model: win.etapes
+                delegate: Item {
+                    id: etape
+                    required property int index
+                    required property var modelData
+                    readonly property bool fait: index < chemin.ici || chemin.fini
+                    readonly property bool courant: index === chemin.ici && !chemin.fini
+                    x: chemin.width * chemin.part(index)
+                    y: chemin.haut(chemin.part(index))
                     Rectangle {
-                        implicitWidth: 38; implicitHeight: 38; radius: 12
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: "#3ee0e0" }
-                            GradientStop { position: 1; color: "#6c7bff" }
-                        }
-                        Label { anchors.centerIn: parent; text: "A"; color: "#04181a"; font.pixelSize: 19; font.weight: Font.Black }
+                        x: -3.5; y: -3.5; width: 7; height: 7; radius: 3.5
+                        color: etape.fait ? win.accent : Theme.window
+                        border.width: etape.fait ? 0 : 1.2
+                        border.color: win.veil(0.34)
                     }
-                    ColumnLayout {
-                        spacing: 0
-                        Label { text: "AetherOS"; font.pixelSize: 17; font.weight: Font.Bold }
-                        Label { text: backend.modeEssai ? "Installateur · démonstration" : "Installateur"; color: win.inkSoft; font.pixelSize: 12 }
-                    }
-                }
-                Repeater {
-                    model: win.etapes
-                    delegate: RowLayout {
-                        required property int index
-                        required property var modelData
-                        readonly property int ici: win.indexEtape(backend.page)
-                        readonly property bool fait: index < ici || backend.page === "fin"
-                        spacing: 12
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 40
-                        Rectangle {
-                            implicitWidth: 26; implicitHeight: 26; radius: 13
-                            color: fait ? win.accent : index === ici ? Qt.rgba(0.24, 0.88, 0.88, 0.15) : "transparent"
-                            border.width: fait ? 0 : 1.5
-                            border.color: index === ici ? win.accent : win.veil(0.2)
-                            Label { visible: !fait; anchors.centerIn: parent; text: index + 1; font.pixelSize: 12; font.weight: Font.DemiBold; color: index === ici ? win.accent : win.inkFaint }
-                            Glyph { visible: fait; anchors.centerIn: parent; width: 14; height: 14; d: "M2.5 7.5l3 3 6-7"; tint: "#04181a"; weight: 2 }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: modelData.title
-                            color: index === ici ? win.ink : fait ? win.inkSoft : win.inkFaint
-                            font.weight: index === ici ? Font.DemiBold : Font.Normal
-                        }
+                    Label {
+                        y: 13
+                        x: -width / 2
+                        text: etape.modelData.title
+                        font.pixelSize: 12
+                        font.weight: etape.courant ? Font.DemiBold : Font.Normal
+                        color: etape.courant ? win.ink : etape.fait ? win.inkSoft : win.inkFaint
                     }
                 }
-                Item { Layout.fillHeight: true }
-                Lien {
-                    visible: backend.page !== "installation" && backend.page !== "fin"
-                    text: "Options avancées (Anaconda)"
-                    onClicked: backend.avance()
+            }
+            Item {
+                id: bille
+                visible: !chemin.fini
+                property real t: chemin.part(chemin.ici)
+                Behavior on t { NumberAnimation { duration: 520; easing.type: Easing.InOutCubic } }
+                x: chemin.width * t
+                y: chemin.haut(t)
+                Shape {
+                    x: -16; y: -16; width: 32; height: 32
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillGradient: RadialGradient {
+                            centerX: 16; centerY: 16; focalX: 16; focalY: 16
+                            centerRadius: 16
+                            GradientStop { position: 0; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.55) }
+                            GradientStop { position: 0.4; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.14) }
+                            GradientStop { position: 1; color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0) }
+                        }
+                        PathAngleArc { centerX: 16; centerY: 16; radiusX: 16; radiusY: 16; startAngle: 0; sweepAngle: 360 }
+                    }
                 }
-                Label {
-                    visible: backend.page !== "installation" && backend.page !== "fin"
-                    Layout.fillWidth: true
-                    text: "Partitions à la main, plusieurs disques, réduction de Windows…"
-                    color: win.inkFaint
-                    font.pixelSize: 12
+                Rectangle { x: -4.5; y: -4.5; width: 9; height: 9; radius: 4.5; color: "#eaffff" }
+            }
+        }
+
+        // ---- contenu de l'étape
+        ScrollView {
+            id: scroll
+            anchors.top: chemin.bottom
+            anchors.bottom: actions.visible ? actions.top : parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 2
+            anchors.rightMargin: 2
+            anchors.bottomMargin: actions.visible ? 0 : 14
+            contentWidth: availableWidth
+            clip: true
+            Loader {
+                width: Math.min(scroll.availableWidth, 880)
+                x: (scroll.availableWidth - width) / 2
+                sourceComponent: {
+                    switch (backend.page) {
+                    case "windows": return pageWindows
+                    case "disque": return pageDisque
+                    case "compte": return pageCompte
+                    case "resume": return pageResume
+                    case "installation": return pageInstallation
+                    case "fin": return pageFin
+                    case "erreur": return pageErreur
+                    default: return pageBienvenue
+                    }
                 }
             }
         }
 
-        // Contenu de l'étape
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
-
-            ScrollView {
-                id: scroll
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                contentWidth: availableWidth
-                clip: true
-                Loader {
-                    width: scroll.availableWidth
-                    sourceComponent: {
-                        switch (backend.page) {
-                        case "windows": return pageWindows
-                        case "disque": return pageDisque
-                        case "compte": return pageCompte
-                        case "resume": return pageResume
-                        case "installation": return pageInstallation
-                        case "fin": return pageFin
-                        case "erreur": return pageErreur
-                        default: return pageBienvenue
-                        }
-                    }
+        // ---- boutons du bas
+        Item {
+            id: actions
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 72
+            visible: backend.page !== "installation"
+            Rectangle { anchors.top: parent.top; x: 18; width: parent.width - 36; height: 1; color: win.hairline }
+            RowLayout {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width, 880) - 80
+                spacing: 12
+                Label {
+                    id: manque
+                    Layout.fillWidth: true
+                    color: win.amber
+                    font.pixelSize: 13
+                    text: backend.page === "disque" ? backend.verification.disque
+                        : backend.page === "compte" ? backend.verification.compte : ""
                 }
-            }
-
-            // Boutons du bas
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 76
-                visible: backend.page !== "installation"
-                color: "transparent"
-                Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: win.hairline }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 40
-                    anchors.rightMargin: 40
-                    spacing: 12
-                    Label {
-                        id: manque
-                        Layout.fillWidth: true
-                        color: win.amber
-                        font.pixelSize: 13
-                        text: backend.page === "disque" ? backend.verification.disque
-                            : backend.page === "compte" ? backend.verification.compte : ""
-                    }
-                    Pill {
-                        visible: backend.page === "bienvenue"
-                        text: "Essayer d'abord"
-                        onClicked: backend.quitter()
-                    }
-                    Pill {
-                        visible: ["windows", "disque", "compte", "resume"].indexOf(backend.page) >= 0
-                        text: "Retour"
-                        onClicked: win.precedent()
-                    }
-                    Pill {
-                        visible: ["bienvenue", "windows", "disque", "compte"].indexOf(backend.page) >= 0
-                        primary: true
-                        text: "Continuer"
-                        enabled: manque.text === ""
-                        onClicked: win.suivant()
-                    }
-                    Pill {
-                        visible: backend.page === "resume"
-                        primary: true
-                        danger: c.mode === "effacer"
-                        enabled: backend.reseau && backend.verification.disque === "" && backend.verification.compte === ""
-                        text: c.mode === "effacer" ? "Effacer et installer" : "Installer"
-                        onClicked: backend.installer()
-                    }
-                    Pill {
-                        visible: backend.page === "erreur"
-                        text: "Voir le journal"
-                        onClicked: backend.ouvrirJournal()
-                    }
-                    Pill {
-                        visible: backend.page === "erreur"
-                        primary: true
-                        text: "Réessayer"
-                        onClicked: backend.aller("disque")
-                    }
-                    Pill {
-                        visible: backend.page === "fin"
-                        primary: true
-                        text: "Redémarrer"
-                        onClicked: backend.redemarrer()
-                    }
+                Pill {
+                    visible: backend.page === "bienvenue"
+                    text: "Essayer d'abord"
+                    onClicked: backend.quitter()
+                }
+                Pill {
+                    visible: ["windows", "disque", "compte", "resume"].indexOf(backend.page) >= 0
+                    text: "Retour"
+                    onClicked: win.precedent()
+                }
+                Pill {
+                    visible: ["bienvenue", "windows", "disque", "compte"].indexOf(backend.page) >= 0
+                    primary: true
+                    text: "Continuer"
+                    enabled: manque.text === ""
+                    onClicked: win.suivant()
+                }
+                Pill {
+                    visible: backend.page === "resume"
+                    primary: true
+                    danger: c.mode === "effacer"
+                    enabled: backend.reseau && backend.verification.disque === "" && backend.verification.compte === ""
+                    text: c.mode === "effacer" ? "Effacer et installer" : "Installer"
+                    onClicked: backend.installer()
+                }
+                Pill {
+                    visible: backend.page === "erreur"
+                    text: "Voir le journal"
+                    onClicked: backend.ouvrirJournal()
+                }
+                Pill {
+                    visible: backend.page === "erreur"
+                    primary: true
+                    text: "Réessayer"
+                    onClicked: backend.aller("disque")
+                }
+                Pill {
+                    visible: backend.page === "fin"
+                    primary: true
+                    text: "Redémarrer"
+                    onClicked: backend.redemarrer()
                 }
             }
         }
@@ -878,42 +942,60 @@ ApplicationWindow {
     Component {
         id: pageInstallation
         ColumnLayout {
+            id: installation
             readonly property var p: backend.progression
-            spacing: 16
-            Item { Layout.preferredHeight: 70 }
-            Titre { Layout.leftMargin: 60; Layout.rightMargin: 60; text: "Installation d'AetherOS" }
-            Sous { Layout.leftMargin: 60; Layout.rightMargin: 60; text: p.etape || "Préparation…" }
+            spacing: 12
+            Item { Layout.preferredHeight: 16 }
             Item {
-                Layout.leftMargin: 60; Layout.rightMargin: 60
-                Layout.fillWidth: true
-                Layout.preferredHeight: 10
-                Rectangle { anchors.fill: parent; radius: 5; color: win.veil(0.08) }
-                Rectangle {
-                    width: parent.width * Math.max(0.02, p.pct / 100)
-                    height: parent.height
-                    radius: 5
-                    Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: "#3ee0e0" }
-                        GradientStop { position: 1; color: "#6c7bff" }
+                Layout.alignment: Qt.AlignHCenter
+                implicitWidth: 190; implicitHeight: 190
+                Atome { anchors.centerIn: parent; scale: 1.25; vivant: win.visible }
+                QtObject {
+                    id: tour
+                    property real pct: Math.max(1.5, installation.p.pct || 0)
+                    Behavior on pct { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                }
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: win.veil(0.1); strokeWidth: 3; fillColor: "transparent"
+                        PathAngleArc { centerX: 95; centerY: 95; radiusX: 88; radiusY: 88; startAngle: 0; sweepAngle: 360 }
+                    }
+                    ShapePath {
+                        strokeColor: win.accent; strokeWidth: 3; fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc { centerX: 95; centerY: 95; radiusX: 88; radiusY: 88; startAngle: -90; sweepAngle: 3.6 * tour.pct }
                     }
                 }
+                Rectangle {
+                    width: 9; height: 9; radius: 4.5
+                    color: "#eaffff"
+                    x: 95 + 88 * Math.cos((3.6 * tour.pct - 90) * Math.PI / 180) - 4.5
+                    y: 95 + 88 * Math.sin((3.6 * tour.pct - 90) * Math.PI / 180) - 4.5
+                }
             }
-            RowLayout {
+            Titre { Layout.leftMargin: 60; Layout.rightMargin: 60; Layout.topMargin: 6; horizontalAlignment: Text.AlignHCenter; text: "Installation d'AetherOS" }
+            Sous {
                 Layout.leftMargin: 60; Layout.rightMargin: 60
-                Label { text: Math.floor(p.pct) + " %"; color: win.inkSoft; font.pixelSize: 13 }
-                Item { Layout.fillWidth: true }
-                Lien { text: details.visible ? "Masquer les détails" : "Afficher les détails"; onClicked: details.visible = !details.visible }
+                horizontalAlignment: Text.AlignHCenter
+                text: (p.etape || "Préparation…").replace(/…$/, "") + "  ·  " + Math.floor(p.pct || 0) + " %"
+            }
+            Lien {
+                Layout.alignment: Qt.AlignHCenter
+                text: details.visible ? "Masquer les détails" : "Afficher les détails"
+                onClicked: details.visible = !details.visible
             }
             Rectangle {
                 id: details
                 visible: false
                 Layout.leftMargin: 60; Layout.rightMargin: 60
                 Layout.fillWidth: true
-                Layout.preferredHeight: 230
+                Layout.preferredHeight: 190
                 radius: 12
-                color: "#07080b"
+                color: Qt.rgba(0, 0, 0, 0.3)
+                border.width: 1
+                border.color: win.hairline
                 Text {
                     anchors.fill: parent
                     anchors.margins: 14
@@ -930,7 +1012,8 @@ ApplicationWindow {
                 visible: !details.visible
                 Layout.leftMargin: 60; Layout.rightMargin: 60
                 Layout.fillWidth: true
-                Layout.topMargin: 30
+                Layout.topMargin: 14
+                horizontalAlignment: Text.AlignHCenter
                 color: win.inkFaint
                 font.pixelSize: 13
                 text: "Laissez le PC allumé et branché. Vous pouvez continuer à utiliser la session en attendant : cette fenêtre restera ouverte jusqu'à la fin."
@@ -987,7 +1070,9 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 implicitHeight: raison.implicitHeight + 28
                 radius: 12
-                color: "#07080b"
+                color: Qt.rgba(0, 0, 0, 0.3)
+                border.width: 1
+                border.color: win.hairline
                 Text {
                     id: raison
                     anchors.fill: parent
@@ -1004,7 +1089,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 color: win.inkFaint
                 font.pixelSize: 13
-                text: "Vous pouvez réessayer après avoir vérifié la connexion, ou passer par les options avancées (colonne de gauche)."
+                text: "Vous pouvez réessayer après avoir vérifié la connexion, ou passer par les options avancées (en haut à droite)."
             }
         }
     }
