@@ -49,6 +49,8 @@ ApplicationWindow {
           glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
         { key: "comptes", title: "Comptes", sub: "Les personnes qui utilisent ce PC",
           glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
+        { key: "jeux", title: "Jeux", sub: "Performances, enregistrement et carte graphique",
+          glyph: "M6.500 6h7a3.500 3.500 0 0 1 3.400 4.300l-.8 3.500a1.800 1.800 0 0 1-3.100.8L11.600 13H8.400l-1.400 1.600a1.800 1.800 0 0 1-3.100-.8l-.8-3.500A3.500 3.500 0 0 1 6.500 6zM6.500 8.500v2M5.500 9.500h2M13.500 9.300v.2" },
         { key: "windows", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
         { key: "securite", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
@@ -474,6 +476,7 @@ ApplicationWindow {
                                : backend.page === "bluetooth" ? pageBluetooth
                                : backend.page === "apparence" ? pageApparence
                                : backend.page === "comptes" ? pageComptes
+                               : backend.page === "jeux" ? pageJeux
                                : backend.page === "windows" ? pageWindows
                                : backend.page === "securite" ? pageSecurite : pageMaj
             }
@@ -1038,6 +1041,59 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pageJeux
+        ColumnLayout {
+            spacing: 18
+            readonly property var j: win.d.jeux
+            Caption { text: "Pendant le jeu"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Indicateur de performances"
+                    sub: j.mangohud === false ? "MangoHud n'est pas installé sur ce système"
+                       : "Images/s, températures, processeur. En jeu : Maj droite + F12"
+                    glyph: "M3.500 14.500l4-5 3 3 6-7.500M13 5h3.500v3.500"
+                    glyphTint: j.performances ? win.accentInk : win.inkSoft
+                    Toggle { visible: j.mangohud === true; on: j.performances === true; onToggled: value => backend.setPerformances(value) }
+                }
+                SettingRow {
+                    last: true
+                    title: "Enregistrer et revoir les dernières secondes"
+                    sub: j.enregistreur ? "GPU Screen Recorder. En jeu : Alt + Z ouvre son menu"
+                                        : "GPU Screen Recorder, l'équivalent de la Game Bar"
+                    glyph: "M10 6.200a3.800 3.800 0 1 0 0 7.600a3.800 3.800 0 1 0 0-7.600zM10 2.800a7.200 7.200 0 1 0 0 14.400a7.200 7.200 0 1 0 0-14.400z"
+                    glyphTint: j.enregistreur ? win.accentInk : win.inkSoft
+                    Pill { text: j.enregistreur ? "Ouvrir" : "Installer"; primary: !j.enregistreur; onClicked: backend.openRecorder() }
+                }
+            }
+            Caption { text: "Carte graphique"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: (j.cartes || []).length > 1 ? "Deux cartes graphiques" : "Carte graphique"
+                    sub: (j.cartes || []).join("\n") || "Lecture…"
+                    glyph: "M3 6h14v8H3zM6 14v2.500M14 14v2.500M7.500 10a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0"
+                    last: !j.deuxCartes
+                }
+                SettingRow {
+                    visible: j.deuxCartes === true
+                    last: true
+                    title: "Jeux sur la carte dédiée"
+                    sub: "Pour les jeux Windows. Ailleurs : clic droit, « Utiliser la carte dédiée »"
+                    glyph: "M11 2.500L5 11h4.500L8.500 17.500 15 9h-4.500z"
+                    Toggle { on: j.carteDediee === true; onToggled: value => backend.setDedicatedGpu(value) }
+                }
+            }
+            Card {
+                SettingRow {
+                    last: true
+                    title: "Mode jeu"
+                    sub: j.gamemode ? "Processeur en performances pendant les jeux Windows" : "GameMode n'est pas installé"
+                    glyph: "M10 2.800l2 4.200 4.600.6-3.400 3.200.9 4.600L10 13.200 5.900 15.400l.9-4.600L3.400 7.600 8 7z"
                 }
             }
         }

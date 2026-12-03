@@ -900,6 +900,11 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None, sandbox=Fa
         else:
             print(c("33", "winetricks absent : dépendances non installées : " + " ".join(sorted(rep.verbs))))
     launcher = ["gamemoderun"] if shutil.which("gamemoderun") and rep.runner == "proton" else []
+    if rep.sys.get("uses_3d") and carte_dediee_voulue():
+        # PC à deux cartes graphiques (portables) : le jeu part sur la carte dédiée
+        launcher = ["switcherooctl", "launch"] + launcher
+        if log:
+            log("Jeu lancé sur la carte graphique dédiée.")
     target = [os.path.abspath(path)]
     if is_msi(path):
         target = ["msiexec", "/i", os.path.basename(path)]    # le dossier courant est celui du fichier
@@ -1272,6 +1277,16 @@ def worst(items):
 # ---------------------------------------------------------------------------
 SEC_STATE = os.path.expanduser("~/.local/state/aetheros/securite.json")
 SEC_CONF = os.path.expanduser("~/.config/aetheros/securite.json")
+JEUX_CONF = os.path.expanduser("~/.config/aetheros/jeux.json")
+
+
+def deux_cartes():
+    """Vrai sur un PC à deux cartes graphiques (intégrée + dédiée), comme la plupart des portables de jeu."""
+    return len(glob.glob("/sys/class/drm/card[0-9]")) > 1 and bool(shutil.which("switcherooctl"))
+
+
+def carte_dediee_voulue():
+    return deux_cartes() and sec_load(JEUX_CONF, {}).get("carte_dediee", True) is not False
 CODE_CA = "/etc/pki/ca-trust/extracted/pem/objsign-ca-bundle.pem"
 CLAM_DB = "/var/lib/clamav"
 # Réputation : base publique d'empreintes de fichiers (CIRCL hashlookup, sans compte).

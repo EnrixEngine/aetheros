@@ -32,7 +32,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "jeux", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
             "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
@@ -397,6 +397,31 @@ def load_comptes():
     return {"users": users, "admins": sum(1 for x in users if x["admin"])}
 
 
+# --------------------------------------------------------------------------- Jeux
+JEUX_CONF = os.path.join(HOME, ".config/aetheros/jeux.json")
+MANGOHUD_ENV = os.path.join(HOME, ".config/environment.d/90-aetheros-performances.conf")
+MANGOHUD_CONF = os.path.join(HOME, ".config/MangoHud/MangoHud.conf")
+ENREGISTREUR = "com.dec05eba.gpu_screen_recorder"
+
+
+def jeux_conf():
+    try:
+        with open(JEUX_CONF, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def load_jeux():
+    cartes = gpus()
+    return {"mangohud": bool(shutil.which("mangohud")),
+            "performances": "MANGOHUD=1" in read(MANGOHUD_ENV),
+            "enregistreur": sh(["flatpak", "info", ENREGISTREUR], 10)[0] == 0,
+            "gamemode": bool(shutil.which("gamemoderun")),
+            "cartes": cartes, "deuxCartes": len(cartes) > 1 and bool(shutil.which("switcherooctl")),
+            "carteDediee": jeux_conf().get("carte_dediee", True) is not False}
+
+
 # --------------------------------------------------------------------------- Programmes Windows
 def load_windows():
     items = []
@@ -504,7 +529,8 @@ BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc"
 
 
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
-           "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "windows": load_windows,
+           "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
+           "windows": load_windows,
            "securite": load_securite, "maj": load_maj}
 
 
@@ -818,6 +844,47 @@ class Backend(QObject):
         t = "".join(c for c in t if not unicodedata.combining(c)).lower().split()
         t = "".join(ch for ch in (t[0] if t else "") if ch.isalnum() or ch in "-_")
         return ("u" + t if t and not t[0].isalpha() else t)[:32]
+
+    # ---- jeux
+    @Slot(bool)
+    def setPerformances(self, on):
+        """Indicateur MangoHud : chargé dans tous les jeux (caché tant qu'on n'appuie pas sur le raccourci)."""
+        try:
+            if on:
+                if not os.path.exists(MANGOHUD_CONF):
+                    os.makedirs(os.path.dirname(MANGOHUD_CONF), exist_ok=True)
+                    shutil.copyfile("/usr/share/aetheros/MangoHud.conf", MANGOHUD_CONF)
+                os.makedirs(os.path.dirname(MANGOHUD_ENV), exist_ok=True)
+                with open(MANGOHUD_ENV, "w", encoding="utf-8") as f:
+                    f.write("# Indicateur de performances dans les jeux (Paramètres > Jeux)\nMANGOHUD=1\n")
+            elif os.path.exists(MANGOHUD_ENV):
+                os.remove(MANGOHUD_ENV)
+        except OSError:
+            self._on_said("Le réglage n'a pas pu être enregistré.", "bad")
+        else:
+            self._on_said("Actif à la prochaine ouverture de session." if on else
+                          "Désactivé à la prochaine ouverture de session.", "ok")
+        self.refresh("jeux")
+
+    @Slot(bool)
+    def setDedicatedGpu(self, on):
+        conf = jeux_conf()
+        conf["carte_dediee"] = bool(on)
+        os.makedirs(os.path.dirname(JEUX_CONF), exist_ok=True)
+        with open(JEUX_CONF, "w", encoding="utf-8") as f:
+            json.dump(conf, f, indent=1)
+        self.refresh("jeux")
+
+    @Slot()
+    def openRecorder(self):
+        if self._data["jeux"].get("enregistreur"):
+            self._thread(sh, ["flatpak", "run", ENREGISTREUR])
+            return
+        self._on_said("Installation de l'enregistreur…", "info")
+        self._act("jeux", ["sh", "-c", "flatpak remote-add --user --if-not-exists flathub "
+                           "https://dl.flathub.org/repo/flathub.flatpakrepo && "
+                           f"flatpak install --user --noninteractive -y flathub {ENREGISTREUR}"],
+                  ok="Enregistreur installé.", fail="L'enregistreur n'a pas pu être installé.", timeout=900)
 
     # ---- Windows en double démarrage
     @Slot()
