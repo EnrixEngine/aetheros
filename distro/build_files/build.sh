@@ -9,7 +9,8 @@ VERSION="0.1"
 # python3-pyside6 : interface Qt des outils AetherOS. rsms-inter-fonts : police de l'identité.
 # clamav : analyse antivirus des programmes Windows. osslsigncode : vérification de leur signature.
 # freerdp : fenêtres des programmes du mode Windows intégré (aetheros-mode-windows).
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp
+# xcb-util-cursor : sans elle, les outils AetherOS ne peuvent pas s'ouvrir en session X11.
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
 dnf5 clean all

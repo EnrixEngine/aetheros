@@ -38,7 +38,8 @@ from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 RACINE = "/usr/libexec/aetheros-installateur-racine"
 TRAVAIL = "/tmp/aetheros-installateur"           # dossier de liveuser : choix, kickstart, journal
-SOCKET = "aetheros-installateur"
+# Nom distinct du dossier de travail : Qt crée ce socket dans /tmp, au même endroit
+SOCKET = "aetheros-installateur-instance"
 GO = 1024 ** 3
 MINIMUM = 30 * GO                                  # place nécessaire pour AetherOS et ses mises à jour
 CONSEILLE = 60 * GO

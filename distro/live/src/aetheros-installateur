@@ -4,6 +4,12 @@
 journal="${XDG_CACHE_HOME:-$HOME/.cache}/aetheros-installateur.log"
 mkdir -p "$(dirname "$journal")"
 { echo "=== $(date -Is) $*"; } >>"$journal"
+# Sur le bureau : notre installateur à la place du raccourci Fedora posé par la session live
+bureau="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
+rm -f "$HOME/Desktop/liveinst.desktop" "$bureau/liveinst.desktop"
+if [ -d "$bureau" ] && [ ! -e "$bureau/aetheros-installateur.desktop" ]; then
+    install -m755 /usr/share/applications/aetheros-installateur.desktop "$bureau/" 2>/dev/null || :
+fi
 python3 /usr/share/aetheros/installateur/aetheros_installateur.py "$@" 2>>"$journal"
 code=$?
 if [ "$code" -ne 0 ]; then
