@@ -1021,6 +1021,12 @@ def autre_proton(actuel):
     return ""
 
 
+def mode_windows_pret():
+    """Le mode Windows intégré (machine virtuelle) est installé sur ce compte."""
+    conf = os.path.expanduser("~/.local/share/aetheros/mode-windows/config.json")
+    return bool(shutil.which("aetheros-mode-windows")) and sec_load(conf, {}).get("installe") is True
+
+
 def diagnose(path, rep, code, deja_essaye=()):
     """Lit le journal du dernier lancement. Rend un dict :
     titre, explication (français clair), changements (env / verbs / proton) à essayer, liens d'aide."""
@@ -1039,8 +1045,8 @@ def diagnose(path, rep, code, deja_essaye=()):
     # Anti-triche : rien à corriger côté Linux
     if re.search(r"easyanticheat|battleye|vanguard|vgk\.sys|faceit|nprotect|xigncode", bas):
         return proposer("anticheat", "Le programme est protégé par un anti-triche qui refuse de démarrer sous "
-                        "Linux. Si l'éditeur n'a pas activé la compatibilité Linux, il faut le lancer sous Windows "
-                        "(bouton « Redémarrer sous Windows »).", "")
+                        "Linux. Si l'éditeur n'a pas activé la compatibilité Linux, il faut le lancer sous Windows : "
+                        "le mode Windows intégré (Paramètres > Programmes Windows) ou « Redémarrer sous Windows ».", "")
 
     # DLL Windows manquante
     manquantes = re.findall(r"library ([\w.\-]+\.dll) .*?not found", bas) + \
@@ -1654,6 +1660,7 @@ def summary(path, rep, sec=None):
     return {"name": title or os.path.splitext(name)[0], "file": name, "size": size, "kind": kind,
             "score": score, "level": level, "banner": banner, "rows": rows,
             "windows": bool(rep.blocking) and windows_installed(),
+            "modeWindows": mode_windows_pret(),
             "sandbox": sandbox_available() and (danger or rows[-1]["state"] in ("warn", "bad")
                                                  or sec["sig"]["state"] in ("none", "invalid"))}
 

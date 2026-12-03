@@ -1175,6 +1175,7 @@ ApplicationWindow {
         ColumnLayout {
             spacing: 18
             readonly property var items: win.d.windows.items || []
+            readonly property var mode: win.d.windows.mode || {}
             property string asking: ""
             Card {
                 SettingRow {
@@ -1183,6 +1184,34 @@ ApplicationWindow {
                     sub: "Double-cliquez sur un fichier .exe ou .msi : AetherOS prépare ce qu'il faut et le lance"
                     glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14"
                     glyphTint: win.accentInk
+                }
+            }
+            Caption { text: "Mode Windows intégré"; Layout.leftMargin: 4; visible: mode.etat !== undefined }
+            Card {
+                visible: mode.etat !== undefined
+                SettingRow {
+                    last: asking !== "mode"
+                    title: mode.etat === "pret" ? "Windows est prêt" : mode.etat === "arrete" ? "Windows est arrêté"
+                         : mode.etat === "installation" ? "Windows s'installe" : "Pour ce qui refuse Linux"
+                    sub: mode.etat === "pret" ? "Ses programmes s'ouvrent en fenêtres, avec vos fichiers"
+                       : mode.etat === "arrete" ? "Il démarre tout seul quand on ouvre un programme en mode Windows"
+                       : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
+                       : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire, 64 Go de disque)")
+                    glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
+                    glyphTint: mode.etat === "pret" ? win.good : win.inkSoft
+                    Pill { visible: mode.etat === "absent" && !mode.manque; text: "Installer"; primary: true; onClicked: asking = "mode" }
+                    Pill { visible: mode.etat === "installation"; text: "Voir l'écran"; onClicked: backend.openFolder(mode.ecran) }
+                    Pill { visible: mode.etat === "pret" || mode.etat === "arrete"; text: "Bureau Windows"; onClicked: backend.windowsMode("bureau") }
+                    Pill { visible: mode.etat === "pret"; text: "Arrêter"; onClicked: backend.windowsMode("arreter") }
+                    IconButton { visible: mode.etat === "arrete"; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer le mode Windows"; onClicked: backend.windowsMode("supprimer") }
+                }
+                SettingRow {
+                    visible: asking === "mode"
+                    last: true
+                    title: "Licence et conditions de Microsoft"
+                    sub: "Windows 11 est téléchargé depuis Microsoft. Son activation (clé de licence) et l'acceptation de ses conditions sont à votre charge."
+                    Pill { text: "Annuler"; onClicked: asking = "" }
+                    Pill { text: "J'accepte, installer"; primary: true; onClicked: { asking = ""; backend.windowsMode("installer") } }
                 }
             }
             Caption { text: "Programmes préparés"; Layout.leftMargin: 4 }

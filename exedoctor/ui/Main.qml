@@ -457,6 +457,14 @@ ApplicationWindow {
                 ToolTip.text: "Lancer isolé : sans accès à vos fichiers ni à Internet"
             }
             ActionButton {
+                visible: (backend.state === "report" || backend.state === "error") && win.info.modeWindows === true
+                text: "Mode Windows"
+                onClicked: backend.openInWindowsMode()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: "Ouvrir dans le Windows intégré, dans une fenêtre"
+            }
+            ActionButton {
                 visible: backend.state === "report" && win.info.windows === true
                 text: "Redémarrer sous Windows"
                 onClicked: backend.restartToWindows()

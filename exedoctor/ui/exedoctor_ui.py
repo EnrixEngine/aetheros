@@ -105,6 +105,13 @@ class Backend(QObject):
         subprocess.Popen(["pkexec", "/usr/libexec/aetheros-windows", "redemarrer"],
                          stdin=subprocess.DEVNULL, start_new_session=True)
 
+    @Slot()
+    def openInWindowsMode(self):
+        """Ouvre le programme dans le mode Windows intégré (machine virtuelle Windows)."""
+        subprocess.Popen(["aetheros-mode-windows", "lancer", self.path], stdin=subprocess.DEVNULL,
+                         start_new_session=True)
+        QGuiApplication.exit(0)
+
     def _on_scanned(self, info):
         self._info = info
         self.infoChanged.emit()

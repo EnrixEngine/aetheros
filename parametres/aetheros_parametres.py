@@ -486,7 +486,14 @@ def load_windows():
             used = ""
         items.append({"name": name, "path": path, "size": human(int(size)) if size.isdigit() else "",
                       "used": used})
-    return {"items": items}
+    mode = {}
+    if shutil.which("aetheros-mode-windows"):
+        code, out, _ = sh(["aetheros-mode-windows", "etat"], 60)
+        try:
+            mode = json.loads(out) if code == 0 else {}
+        except ValueError:
+            mode = {}
+    return {"items": items, "mode": mode}
 
 
 # --------------------------------------------------------------------------- Sécurité
@@ -1075,6 +1082,23 @@ class Backend(QObject):
                            "https://dl.flathub.org/repo/flathub.flatpakrepo && "
                            f"flatpak install --user --noninteractive -y flathub {ENREGISTREUR}"],
                   ok="Enregistreur installé.", fail="L'enregistreur n'a pas pu être installé.", timeout=900)
+
+    # ---- mode Windows intégré
+    @Slot(str)
+    def windowsMode(self, action):
+        if action not in ("installer", "demarrer", "arreter", "bureau", "supprimer"):
+            return
+        if action == "bureau":
+            subprocess.Popen(["aetheros-mode-windows", "bureau"], stdin=subprocess.DEVNULL, start_new_session=True)
+            return
+        textes = {"installer": ("Préparation du mode Windows…", "Windows s'installe en arrière-plan (30 à 60 minutes).",
+                                "Le mode Windows n'a pas pu être préparé."),
+                  "demarrer": ("Démarrage de Windows…", "Windows est démarré.", "Windows n'a pas démarré."),
+                  "arreter": ("Arrêt de Windows…", "Windows est arrêté.", "Windows ne s'est pas arrêté."),
+                  "supprimer": ("Suppression…", "Le mode Windows et son disque ont été supprimés.", "La suppression a échoué.")}
+        debut, ok, ko = textes[action]
+        self._on_said(debut, "info")
+        self._act("windows", ["aetheros-mode-windows", action], ok=ok, fail=ko, timeout=3600)
 
     # ---- Windows en double démarrage
     @Slot()
