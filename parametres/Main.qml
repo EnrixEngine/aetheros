@@ -51,6 +51,8 @@ ApplicationWindow {
           glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
         { key: "jeux", title: "Jeux", sub: "Performances, enregistrement et carte graphique",
           glyph: "M6.500 6h7a3.500 3.500 0 0 1 3.400 4.300l-.8 3.500a1.800 1.800 0 0 1-3.100.8L11.600 13H8.400l-1.400 1.600a1.800 1.800 0 0 1-3.100-.8l-.8-3.500A3.500 3.500 0 0 1 6.500 6zM6.500 8.500v2M5.500 9.500h2M13.500 9.300v.2" },
+        { key: "peripheriques", title: "Périphériques", sub: "Souris, claviers, casques, éclairage et manettes",
+          glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800" },
         { key: "windows", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
         { key: "securite", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
@@ -477,6 +479,7 @@ ApplicationWindow {
                                : backend.page === "apparence" ? pageApparence
                                : backend.page === "comptes" ? pageComptes
                                : backend.page === "jeux" ? pageJeux
+                               : backend.page === "peripheriques" ? pagePeripheriques
                                : backend.page === "windows" ? pageWindows
                                : backend.page === "securite" ? pageSecurite : pageMaj
             }
@@ -1165,6 +1168,64 @@ ApplicationWindow {
                     title: "Mode jeu"
                     sub: j.gamemode ? "Processeur en performances pendant les jeux Windows" : "GameMode n'est pas installé"
                     glyph: "M10 2.800l2 4.200 4.600.6-3.400 3.200.9 4.600L10 13.200 5.900 15.400l.9-4.600L3.400 7.600 8 7z"
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pagePeripheriques
+        ColumnLayout {
+            spacing: 18
+            readonly property var p: win.d.peripheriques
+            readonly property var appareils: p.appareils || []
+            Repeater {
+                model: appareils
+                delegate: ColumnLayout {
+                    id: groupe
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Caption { text: modelData.marque; Layout.leftMargin: 4 }
+                    Card {
+                        SettingRow {
+                            title: modelData.nom
+                            sub: "Branché"
+                            glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800"
+                            glyphTint: win.accentInk
+                            last: modelData.outils.length === 0
+                        }
+                        Repeater {
+                            model: modelData.outils
+                            delegate: SettingRow {
+                                required property var modelData
+                                required property int index
+                                title: modelData.nom
+                                sub: modelData.role
+                                last: index === groupe.modelData.outils.length - 1
+                                Pill {
+                                    visible: modelData.id !== "manette"
+                                    text: modelData.installe ? "Ouvrir" : "Installer"
+                                    primary: !modelData.installe
+                                    onClicked: backend.deviceTool(modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Card {
+                visible: appareils.length === 0
+                Empty { text: win.loading ? "Recherche des appareils branchés…" : "Aucun appareil à régler n'est branché (les souris et claviers ordinaires n'ont besoin de rien)." }
+            }
+            Caption { text: "Si votre appareil n'est pas reconnu"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    last: true
+                    title: "Utiliser le logiciel du fabricant"
+                    sub: "Dans le mode Windows intégré (le passage des appareils USB à Windows viendra ensuite)"
+                    glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
+                    Pill { visible: p.modeWindows === true; text: "Mode Windows"; onClicked: backend.open("windows") }
                 }
             }
         }

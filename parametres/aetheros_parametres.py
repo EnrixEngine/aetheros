@@ -33,7 +33,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "jeux", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
             "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
@@ -468,6 +468,55 @@ def load_jeux():
             "carteDediee": jeux_conf().get("carte_dediee", True) is not False}
 
 
+# --------------------------------------------------------------------------- Périphériques
+# Fabricant USB → marque et outils libres qui savent régler ses appareils (sans le logiciel Windows).
+OUTILS = {
+    "solaar": {"nom": "Solaar", "flatpak": "io.github.pwr_solaar.solaar",
+               "role": "Récepteurs, souris et claviers Logitech : batterie, boutons, appairage"},
+    "piper": {"nom": "Piper", "flatpak": "org.freedesktop.Piper",
+              "role": "Souris de jeu : sensibilité (DPI), boutons, éclairage"},
+    "openrgb": {"nom": "OpenRGB", "flatpak": "org.openrgb.OpenRGB",
+                "role": "Éclairage RGB de presque toutes les marques, au même endroit"},
+    "tablette": {"nom": "Tablette graphique", "kcm": "kcm_tablet", "role": "Zone, pression et boutons du stylet"},
+    "manette": {"nom": "Reconnue automatiquement", "role": "Manettes : prêtes pour Steam et les jeux, sans rien installer"},
+}
+FABRICANTS = {
+    "046d": ("Logitech", ["solaar", "piper", "openrgb"]), "1532": ("Razer", ["openrgb", "piper"]),
+    "1b1c": ("Corsair", ["openrgb"]), "1038": ("SteelSeries", ["openrgb", "piper"]),
+    "0951": ("HyperX", ["openrgb"]), "03f0": ("HyperX", ["openrgb"]), "0b05": ("ASUS", ["openrgb"]),
+    "1e71": ("NZXT", ["openrgb"]), "3633": ("Glorious", ["openrgb"]), "258a": ("Glorious", ["openrgb"]),
+    "1044": ("Gigabyte", ["openrgb"]), "1462": ("MSI", ["openrgb"]), "0738": ("Mad Catz", ["piper"]),
+    "056a": ("Wacom", ["tablette"]), "28bd": ("XP-Pen", ["tablette"]), "256c": ("Huion", ["tablette"]),
+    "045e": ("Microsoft (Xbox)", ["manette"]), "054c": ("Sony (PlayStation)", ["manette"]),
+    "057e": ("Nintendo", ["manette"]), "2dc8": ("8BitDo", ["manette"]), "0f0d": ("Hori", ["manette"]),
+}
+
+
+def flatpaks_installes():
+    return set(sh(["flatpak", "list", "--app", "--columns=application"], 20)[1].split())
+
+
+def load_peripheriques():
+    poses = flatpaks_installes()
+    appareils = []
+    for ligne in sh(["lsusb"], 10)[1].splitlines():
+        parts = ligne.split()
+        if len(parts) < 6 or "root hub" in ligne:
+            continue
+        vid = parts[5].split(":")[0].lower()
+        if vid not in FABRICANTS:
+            continue
+        marque, outils = FABRICANTS[vid]
+        nom = " ".join(parts[6:])
+        nom = re.sub(r"^.*?\b(Inc\.|Corp\.|Co\.,? ?Ltd\.?|Ltd\.?|GmbH|LLC|Technology Co\.)\s*", "", nom) or nom or marque
+        if any(a["nom"] == nom for a in appareils):
+            continue
+        appareils.append({"nom": nom, "marque": marque, "outils": [
+            dict(OUTILS[o], id=o, installe=OUTILS[o].get("flatpak", "") in poses or "flatpak" not in OUTILS[o])
+            for o in outils]})
+    return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows"))}
+
+
 # --------------------------------------------------------------------------- Programmes Windows
 def load_windows():
     items = []
@@ -583,6 +632,7 @@ BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc"
 
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
            "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
+           "peripheriques": load_peripheriques,
            "windows": load_windows,
            "securite": load_securite, "maj": load_maj}
 
@@ -1082,6 +1132,27 @@ class Backend(QObject):
                            "https://dl.flathub.org/repo/flathub.flatpakrepo && "
                            f"flatpak install --user --noninteractive -y flathub {ENREGISTREUR}"],
                   ok="Enregistreur installé.", fail="L'enregistreur n'a pas pu être installé.", timeout=900)
+
+    # ---- périphériques
+    @Slot(str)
+    def deviceTool(self, ident):
+        outil = OUTILS.get(ident)
+        if not outil:
+            return
+        if outil.get("kcm"):
+            self._thread(sh, ["kcmshell6", outil["kcm"]])
+            return
+        app = outil.get("flatpak")
+        if not app:
+            return
+        if app in flatpaks_installes():
+            self._thread(sh, ["flatpak", "run", app])
+            return
+        self._on_said(f"Installation de {outil['nom']}…", "info")
+        self._act("peripheriques", ["sh", "-c", "flatpak remote-add --user --if-not-exists flathub "
+                                    "https://dl.flathub.org/repo/flathub.flatpakrepo && "
+                                    f"flatpak install --user --noninteractive -y flathub {app}"],
+                  ok=f"{outil['nom']} est installé.", fail=f"{outil['nom']} n'a pas pu être installé.", timeout=900)
 
     # ---- mode Windows intégré
     @Slot(str)
