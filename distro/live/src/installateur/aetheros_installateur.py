@@ -107,6 +107,16 @@ def sh(cmd, timeout=30, entree=None):
         return 1, "", str(err)
 
 
+def appliquer_clavier(code):
+    """Donne à la session live la disposition choisie : ce qu'on tape est ce qu'aura le système installé.
+
+    KDE relit kxkbrc quand on le lui signale (signal reloadConfig de org.kde.keyboard)."""
+    disposition, _, variante = code.partition(":")
+    for cle, valeur in (("Use", "true"), ("LayoutList", disposition), ("VariantList", variante)):
+        sh(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", cle, valeur], 5)
+    sh(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"], 5)
+
+
 def taille(octets):
     octets = float(octets or 0)
     if octets >= 1000 * GO:
@@ -354,6 +364,8 @@ class Backend(QObject):
                    "confirme": False, "chiffrer": False, "phrase": "", "nom": "", "identifiant": "",
                    "identManuel": False, "motdepasse": "", "ordinateur": "", "ordiManuel": False,
                    "autologin": False}
+        self._clavier_applique = ""
+        self._clavier()
         self._progres.connect(self._sur_progres)
         self._fin.connect(self._sur_fin)
         self._disques.connect(self._sur_disques)
@@ -490,7 +502,16 @@ class Backend(QObject):
         elif cle == "ordinateur":
             c["ordiManuel"] = True
             c["ordinateur"] = nom_machine(valeur)
+        self._clavier()
         self.changed.emit()
+
+    def _clavier(self):
+        """La session live prend le clavier choisi (pas en démonstration : on ne touche pas au bureau)."""
+        code = self._c["clavier"]
+        if self.essai or code == self._clavier_applique:
+            return
+        self._clavier_applique = code
+        threading.Thread(target=appliquer_clavier, args=(code,), daemon=True).start()
 
     @Slot(result=str)
     def resume(self):

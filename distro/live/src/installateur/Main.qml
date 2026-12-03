@@ -648,7 +648,7 @@ ApplicationWindow {
                     Layout.topMargin: 4
                     color: win.inkFaint
                     font.pixelSize: 12
-                    text: "Le clavier choisi sera celui du système installé. Pendant l'installation, les touches suivent le clavier de cette session : vérifiez dans le champ ci-dessous avant d'écrire votre mot de passe."
+                    text: "Le clavier choisi s'applique tout de suite, et sera celui du système installé. Vérifiez-le dans le champ ci-dessous avant d'écrire votre mot de passe."
                 }
                 Champ { placeholderText: "Essayez le clavier ici (é, à, @, chiffres…)"; Layout.preferredWidth: 380 }
             }

@@ -36,6 +36,9 @@ systemctl enable livesys.service livesys-late.service
 # démarrage (applications Flatpak, définitions de l'antivirus) ne doit s'y lancer. Ces services
 # rempliraient la mémoire et occuperaient le réseau pendant l'installation.
 systemctl mask aetheros-applications.service clamav-freshclam.service
+# Ces services règlent le système installé (chargeur de démarrage, contrôle après mise à jour,
+# réglages matériels par rpm-ostree) : sur la session live ils échouent tous et ralentissent le démarrage.
+systemctl mask bootloader-update.service greenboot-healthcheck.service bazzite-hardware-setup.service
 
 # ---------------------------------------------------------------- installateur
 # Anaconda fait le travail délicat (partitionnement, cohabitation avec Windows, comptes, chargeur
