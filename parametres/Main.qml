@@ -45,8 +45,14 @@ ApplicationWindow {
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
         { key: "bluetooth", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
           glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7" },
-        { key: "apparence", title: "Apparence", sub: "Thème sombre ou clair, fond d'écran",
+        { key: "apparence", title: "Apparence", sub: "Thème, couleur d'accent, fond d'écran et styles",
           glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z" },
+        { key: "comptes", title: "Comptes", sub: "Les personnes qui utilisent ce PC",
+          glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
+        { key: "jeux", title: "Jeux", sub: "Performances, enregistrement et carte graphique",
+          glyph: "M6.500 6h7a3.500 3.500 0 0 1 3.400 4.300l-.8 3.500a1.800 1.800 0 0 1-3.100.8L11.600 13H8.400l-1.400 1.600a1.800 1.800 0 0 1-3.100-.8l-.8-3.500A3.500 3.500 0 0 1 6.500 6zM6.500 8.500v2M5.500 9.500h2M13.500 9.300v.2" },
+        { key: "peripheriques", title: "Périphériques", sub: "Souris, claviers, casques, éclairage et manettes",
+          glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800" },
         { key: "windows", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
         { key: "securite", title: "Sécurité", sub: "Prévient en cas de danger, sans jamais bloquer",
@@ -328,6 +334,25 @@ ApplicationWindow {
         }
     }
 
+    component Field: TextField {
+        id: field
+        implicitWidth: 240
+        implicitHeight: 36
+        leftPadding: 12
+        font.family: win.face
+        font.pixelSize: 13
+        color: win.ink
+        placeholderTextColor: win.inkFaint
+        selectionColor: win.accent
+        selectedTextColor: "#04181a"
+        background: Rectangle {
+            radius: 10
+            color: win.veil(0.045)
+            border.width: 1
+            border.color: field.activeFocus ? win.accentInk : win.hairline
+        }
+    }
+
     component Empty: Item {
         property string text: ""
         Layout.fillWidth: true
@@ -452,6 +477,9 @@ ApplicationWindow {
                                : backend.page === "reseau" ? pageReseau
                                : backend.page === "bluetooth" ? pageBluetooth
                                : backend.page === "apparence" ? pageApparence
+                               : backend.page === "comptes" ? pageComptes
+                               : backend.page === "jeux" ? pageJeux
+                               : backend.page === "peripheriques" ? pagePeripheriques
                                : backend.page === "windows" ? pageWindows
                                : backend.page === "securite" ? pageSecurite : pageMaj
             }
@@ -877,6 +905,38 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
             }
+            Caption { text: "Couleur d'accent"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    last: true
+                    title: a.accentFond ? "Du fond d'écran" : "Accent"
+                    sub: ""
+                    Repeater {
+                        model: ["#3ee0e0", "#4c8dff", "#9a7bff", "#ff6ba6", "#ff5c5c", "#ff9f43", "#f5c56b", "#4ade9c", "#9aa0a6"]
+                        delegate: Item {
+                            id: sw
+                            required property string modelData
+                            readonly property bool chosen: !a.accentFond && (a.accent || "").toLowerCase() === modelData
+                            implicitWidth: 26; implicitHeight: 26
+                            activeFocusOnTab: true
+                            Keys.onSpacePressed: backend.setAccent(modelData)
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 22; height: 22; radius: 11
+                                color: sw.modelData
+                                border.width: sw.chosen || sw.activeFocus ? 2 : 0
+                                border.color: win.ink
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setAccent(sw.modelData) }
+                            ToolTip.visible: swHover.hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: sw.modelData === "#3ee0e0" ? "Cyan AetherOS (par défaut)" : sw.modelData
+                            HoverHandler { id: swHover }
+                        }
+                    }
+                    Pill { text: "Du fond d'écran"; primary: a.accentFond === true; onClicked: backend.setAccent("fond") }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Caption { text: "Fond d'écran"; Layout.leftMargin: 4; Layout.fillWidth: true }
@@ -924,6 +984,250 @@ ApplicationWindow {
                     }
                 }
             }
+            Caption { text: "Mes styles"; Layout.leftMargin: 4; Layout.topMargin: 10 }
+            Card {
+                id: stylesCard
+                property string naming: "no"
+                Repeater {
+                    model: a.styles || []
+                    delegate: SettingRow {
+                        required property var modelData
+                        title: modelData.nom
+                        sub: (modelData.accentFond ? "Accent du fond d'écran" : "Accent " + modelData.accent) + (modelData.date ? " · enregistré le " + modelData.date : "")
+                        glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM10 5.800a4.200 4.200 0 0 1 0 8.400z"
+                        glyphTint: modelData.accentFond ? win.inkSoft : modelData.accent
+                        IconButton { glyph: "M10 3v9M6.500 8.500l3.500 3.500 3.500-3.500M4 15.500h12"; hint: "Exporter pour le partager"; onClicked: backend.exportStyle(modelData.id) }
+                        IconButton { glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer ce style"; onClicked: backend.deleteStyle(modelData.id) }
+                        Pill { text: "Appliquer"; onClicked: backend.applyStyle(modelData.id) }
+                    }
+                }
+                SettingRow {
+                    last: a.precedent !== true
+                    title: stylesCard.naming === "yes" ? "Nom du style" : "Enregistrer le style actuel"
+                    sub: stylesCard.naming === "yes" ? "" : "Thème, couleurs, accent et fond d'écran, à réappliquer ou partager"
+                    glyph: "M10 4.500v11M4.500 10h11"
+                    glyphTint: win.accentInk
+                    Field { id: styleName; visible: stylesCard.naming === "yes"; placeholderText: "Mon style"; onAccepted: saveBtn.clicked() }
+                    Pill { visible: stylesCard.naming === "yes"; text: "Annuler"; onClicked: { stylesCard.naming = "no"; styleName.text = "" } }
+                    Pill { id: saveBtn; visible: stylesCard.naming === "yes"; primary: true; text: "Enregistrer"; enabled: styleName.text.trim() !== ""
+                           onClicked: { backend.saveStyle(styleName.text); stylesCard.naming = "no"; styleName.text = "" } }
+                    Pill { visible: stylesCard.naming !== "yes"; text: "Importer…"; onClicked: backend.importStyle() }
+                    Pill { visible: stylesCard.naming !== "yes"; text: "Enregistrer"; onClicked: stylesCard.naming = "yes" }
+                }
+                SettingRow {
+                    last: true
+                    visible: a.precedent === true
+                    title: "Revenir au style précédent"
+                    sub: "Annule le dernier changement d'apparence"
+                    glyph: "M4.500 8.500h8a3.500 3.500 0 0 1 0 7H9M7.500 5.500l-3 3 3 3"
+                    Pill { text: "Revenir"; onClicked: backend.applyStyle(".precedent") }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pageComptes
+        ColumnLayout {
+            spacing: 18
+            readonly property var users: win.d.comptes.users || []
+            property string asking: ""
+            property bool adding: false
+            Caption { text: "Comptes de ce PC"; Layout.leftMargin: 4 }
+            Card {
+                Repeater {
+                    model: users
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.name + (modelData.me ? " (vous)" : "")
+                        sub: asking === modelData.login ? "Le compte et tous ses fichiers seront supprimés définitivement."
+                             : modelData.login + " · " + (modelData.admin ? "Administrateur : peut installer et tout régler" : "Standard : ses propres fichiers et réglages")
+                        glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0"
+                        glyphTint: modelData.admin ? win.accentInk : win.inkSoft
+                        last: index === users.length - 1
+                        Label { visible: asking !== modelData.login; text: "Administrateur"; color: win.inkSoft; font.pixelSize: 12 }
+                        Toggle {
+                            visible: asking !== modelData.login
+                            enabled: !(modelData.admin && (win.d.comptes.admins || 0) <= 1)
+                            opacity: enabled ? 1 : 0.5
+                            on: modelData.admin
+                            onToggled: value => backend.setAdmin(modelData.login, value)
+                        }
+                        IconButton { visible: !modelData.me && asking !== modelData.login; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer ce compte"; onClicked: asking = modelData.login }
+                        Pill { visible: asking === modelData.login; text: "Annuler"; onClicked: asking = "" }
+                        Pill { visible: asking === modelData.login; text: "Supprimer"; danger: true; onClicked: { asking = ""; backend.removeAccount(modelData.login) } }
+                    }
+                }
+                Empty { visible: users.length === 0; text: win.loading ? "Lecture des comptes…" : "Aucun compte trouvé." }
+            }
+            Card {
+                SettingRow {
+                    last: !adding
+                    title: "Ajouter un compte"
+                    sub: "Chacun a sa session, ses fichiers et ses réglages"
+                    glyph: "M10 4.500v11M4.500 10h11"
+                    glyphTint: win.accentInk
+                    Pill { visible: !adding; text: "Ajouter"; onClicked: adding = true }
+                }
+                ColumnLayout {
+                    visible: adding
+                    Layout.fillWidth: true
+                    Layout.margins: 20
+                    Layout.topMargin: 6
+                    spacing: 10
+                    property bool loginEdited: false
+                    GridLayout {
+                        columns: 2
+                        columnSpacing: 14
+                        rowSpacing: 10
+                        Label { text: "Nom"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newName; placeholderText: "Prénom Nom"; onTextEdited: if (!newLogin.edited) newLogin.text = backend.loginFor(text) }
+                        Label { text: "Identifiant"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newLogin; property bool edited: false; placeholderText: "prenom"; onTextEdited: edited = true
+                                validator: RegularExpressionValidator { regularExpression: /[a-z_][a-z0-9_-]{0,31}/ } }
+                        Label { text: "Mot de passe"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newPass; echoMode: TextInput.Password; placeholderText: "Au moins 4 caractères" }
+                        Label { text: "Confirmation"; color: win.inkSoft; font.pixelSize: 13 }
+                        Field { id: newPass2; echoMode: TextInput.Password }
+                        Label { text: "Administrateur"; color: win.inkSoft; font.pixelSize: 13 }
+                        Toggle { id: newAdmin; on: false; onToggled: value => on = value }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                        color: newPass2.text !== "" && newPass.text !== newPass2.text ? win.amber : win.inkFaint
+                        text: newPass2.text !== "" && newPass.text !== newPass2.text ? "Les deux mots de passe ne correspondent pas."
+                            : "Un compte standard ne peut pas installer de logiciels pour tout le monde ni changer les réglages du système. Le mot de passe d'un administrateur sera demandé pour créer le compte."
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: 10
+                        Pill { text: "Annuler"; onClicked: { adding = false; newName.text = ""; newLogin.text = ""; newLogin.edited = false; newPass.text = ""; newPass2.text = "" } }
+                        Pill {
+                            text: "Créer le compte"
+                            primary: true
+                            enabled: newName.text.trim() !== "" && newLogin.acceptableInput && newPass.text.length >= 4 && newPass.text === newPass2.text
+                            onClicked: {
+                                backend.addAccount(newName.text.trim(), newLogin.text, newPass.text, newAdmin.on)
+                                adding = false; newName.text = ""; newLogin.text = ""; newLogin.edited = false; newPass.text = ""; newPass2.text = ""
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pageJeux
+        ColumnLayout {
+            spacing: 18
+            readonly property var j: win.d.jeux
+            Caption { text: "Pendant le jeu"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Indicateur de performances"
+                    sub: j.mangohud === false ? "MangoHud n'est pas installé sur ce système"
+                       : "Images/s, températures, processeur. En jeu : Maj droite + F12"
+                    glyph: "M3.500 14.500l4-5 3 3 6-7.500M13 5h3.500v3.500"
+                    glyphTint: j.performances ? win.accentInk : win.inkSoft
+                    Toggle { visible: j.mangohud === true; on: j.performances === true; onToggled: value => backend.setPerformances(value) }
+                }
+                SettingRow {
+                    last: true
+                    title: "Enregistrer et revoir les dernières secondes"
+                    sub: j.enregistreur ? "GPU Screen Recorder. En jeu : Alt + Z ouvre son menu"
+                                        : "GPU Screen Recorder, l'équivalent de la Game Bar"
+                    glyph: "M10 6.200a3.800 3.800 0 1 0 0 7.600a3.800 3.800 0 1 0 0-7.600zM10 2.800a7.200 7.200 0 1 0 0 14.400a7.200 7.200 0 1 0 0-14.400z"
+                    glyphTint: j.enregistreur ? win.accentInk : win.inkSoft
+                    Pill { text: j.enregistreur ? "Ouvrir" : "Installer"; primary: !j.enregistreur; onClicked: backend.openRecorder() }
+                }
+            }
+            Caption { text: "Carte graphique"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: (j.cartes || []).length > 1 ? "Deux cartes graphiques" : "Carte graphique"
+                    sub: (j.cartes || []).join("\n") || "Lecture…"
+                    glyph: "M3 6h14v8H3zM6 14v2.500M14 14v2.500M7.500 10a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0"
+                    last: !j.deuxCartes
+                }
+                SettingRow {
+                    visible: j.deuxCartes === true
+                    last: true
+                    title: "Jeux sur la carte dédiée"
+                    sub: "Pour les jeux Windows. Ailleurs : clic droit, « Utiliser la carte dédiée »"
+                    glyph: "M11 2.500L5 11h4.500L8.500 17.500 15 9h-4.500z"
+                    Toggle { on: j.carteDediee === true; onToggled: value => backend.setDedicatedGpu(value) }
+                }
+            }
+            Card {
+                SettingRow {
+                    last: true
+                    title: "Mode jeu"
+                    sub: j.gamemode ? "Processeur en performances pendant les jeux Windows" : "GameMode n'est pas installé"
+                    glyph: "M10 2.800l2 4.200 4.600.6-3.400 3.200.9 4.600L10 13.200 5.900 15.400l.9-4.600L3.400 7.600 8 7z"
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pagePeripheriques
+        ColumnLayout {
+            spacing: 18
+            readonly property var p: win.d.peripheriques
+            readonly property var appareils: p.appareils || []
+            Repeater {
+                model: appareils
+                delegate: ColumnLayout {
+                    id: groupe
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Caption { text: modelData.marque; Layout.leftMargin: 4 }
+                    Card {
+                        SettingRow {
+                            title: modelData.nom
+                            sub: "Branché"
+                            glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800"
+                            glyphTint: win.accentInk
+                            last: modelData.outils.length === 0
+                        }
+                        Repeater {
+                            model: modelData.outils
+                            delegate: SettingRow {
+                                required property var modelData
+                                required property int index
+                                title: modelData.nom
+                                sub: modelData.role
+                                last: index === groupe.modelData.outils.length - 1
+                                Pill {
+                                    visible: modelData.id !== "manette"
+                                    text: modelData.installe ? "Ouvrir" : "Installer"
+                                    primary: !modelData.installe
+                                    onClicked: backend.deviceTool(modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Card {
+                visible: appareils.length === 0
+                Empty { text: win.loading ? "Recherche des appareils branchés…" : "Aucun appareil à régler n'est branché (les souris et claviers ordinaires n'ont besoin de rien)." }
+            }
+            Caption { text: "Si votre appareil n'est pas reconnu"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    last: true
+                    title: "Utiliser le logiciel du fabricant"
+                    sub: "Dans le mode Windows intégré (le passage des appareils USB à Windows viendra ensuite)"
+                    glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
+                    Pill { visible: p.modeWindows === true; text: "Mode Windows"; onClicked: backend.open("windows") }
+                }
+            }
         }
     }
 
@@ -932,6 +1236,7 @@ ApplicationWindow {
         ColumnLayout {
             spacing: 18
             readonly property var items: win.d.windows.items || []
+            readonly property var mode: win.d.windows.mode || {}
             property string asking: ""
             Card {
                 SettingRow {
@@ -940,6 +1245,34 @@ ApplicationWindow {
                     sub: "Double-cliquez sur un fichier .exe ou .msi : AetherOS prépare ce qu'il faut et le lance"
                     glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14"
                     glyphTint: win.accentInk
+                }
+            }
+            Caption { text: "Mode Windows intégré"; Layout.leftMargin: 4; visible: mode.etat !== undefined }
+            Card {
+                visible: mode.etat !== undefined
+                SettingRow {
+                    last: asking !== "mode"
+                    title: mode.etat === "pret" ? "Windows est prêt" : mode.etat === "arrete" ? "Windows est arrêté"
+                         : mode.etat === "installation" ? "Windows s'installe" : "Pour ce qui refuse Linux"
+                    sub: mode.etat === "pret" ? "Ses programmes s'ouvrent en fenêtres, avec vos fichiers"
+                       : mode.etat === "arrete" ? "Il démarre tout seul quand on ouvre un programme en mode Windows"
+                       : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
+                       : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire, 64 Go de disque)")
+                    glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
+                    glyphTint: mode.etat === "pret" ? win.good : win.inkSoft
+                    Pill { visible: mode.etat === "absent" && !mode.manque; text: "Installer"; primary: true; onClicked: asking = "mode" }
+                    Pill { visible: mode.etat === "installation"; text: "Voir l'écran"; onClicked: backend.openFolder(mode.ecran) }
+                    Pill { visible: mode.etat === "pret" || mode.etat === "arrete"; text: "Bureau Windows"; onClicked: backend.windowsMode("bureau") }
+                    Pill { visible: mode.etat === "pret"; text: "Arrêter"; onClicked: backend.windowsMode("arreter") }
+                    IconButton { visible: mode.etat === "arrete"; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer le mode Windows"; onClicked: backend.windowsMode("supprimer") }
+                }
+                SettingRow {
+                    visible: asking === "mode"
+                    last: true
+                    title: "Licence et conditions de Microsoft"
+                    sub: "Windows 11 est téléchargé depuis Microsoft. Son activation (clé de licence) et l'acceptation de ses conditions sont à votre charge."
+                    Pill { text: "Annuler"; onClicked: asking = "" }
+                    Pill { text: "J'accepte, installer"; primary: true; onClicked: { asking = ""; backend.windowsMode("installer") } }
                 }
             }
             Caption { text: "Programmes préparés"; Layout.leftMargin: 4 }
@@ -1092,6 +1425,7 @@ ApplicationWindow {
             readonly property var m: win.d.maj
             readonly property var u: backend.update
             readonly property bool running: u.state === "running"
+            property string asking: ""
             Card {
                 SettingRow {
                     implicitHeight: 92
@@ -1135,6 +1469,34 @@ ApplicationWindow {
                     title: "Vos fichiers et programmes sont conservés"
                     sub: "Une mise à jour remplace le système, jamais vos documents, vos jeux ni vos réglages"
                     glyph: "M3.400 6.500a2 2 0 0 1 2-2h2.400a1.600 1.600 0 0 1 1.300.6l.6.800a1.600 1.600 0 0 0 1.300.6h3.600a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5.400a2 2 0 0 1-2-2z"
+                }
+            }
+            Caption { text: "Récupération"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Revenir à la version précédente"
+                    sub: m.previous && m.previous.version ? (asking === "rollback" ? "Le système redémarrera sur la version " + m.previous.version + ". Vos fichiers ne changent pas."
+                                                                                     : "Version " + m.previous.version + (m.previous.date ? " · du " + m.previous.date : ""))
+                                                          : "Aucune version précédente pour le moment"
+                    glyph: "M4.500 8.500h8a3.500 3.500 0 0 1 0 7H9M7.500 5.500l-3 3 3 3"
+                    Pill { visible: !!(m.previous && m.previous.version) && asking !== "rollback"; text: "Revenir"; onClicked: asking = "rollback" }
+                    Pill { visible: asking === "rollback"; text: "Annuler"; onClicked: asking = "" }
+                    Pill { visible: asking === "rollback"; text: "Confirmer"; primary: true; onClicked: { asking = ""; backend.rollback() } }
+                }
+                SettingRow {
+                    title: "Remettre le bureau comme au premier jour"
+                    sub: asking === "bureau" ? "Barre des tâches, raccourcis, thème et fenêtres reprennent leurs réglages d'origine. La session se ferme ; vos fichiers et programmes ne changent pas."
+                                             : "Si le bureau est dérangé. Les anciens réglages sont gardés dans une sauvegarde."
+                    glyph: "M3 4.500h14v9H3zM7 16.500h6"
+                    Pill { visible: asking !== "bureau"; text: "Remettre"; onClicked: asking = "bureau" }
+                    Pill { visible: asking === "bureau"; text: "Annuler"; onClicked: asking = "" }
+                    Pill { visible: asking === "bureau"; text: "Remettre et fermer la session"; danger: true; onClicked: { asking = ""; backend.resetDesktop() } }
+                }
+                SettingRow {
+                    last: true
+                    title: "Tout effacer et réinstaller"
+                    sub: "Depuis la clé USB d'AetherOS, option « Effacer le disque » (sauvegardez avant)"
+                    glyph: "M10 3v9M6.500 8.500l3.500 3.500 3.500-3.500M4 15.500h12"
                 }
             }
         }

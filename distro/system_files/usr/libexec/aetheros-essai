@@ -1,0 +1,168 @@
+#!/usr/bin/python3
+"""Envoi automatique des rapports d'essai, seulement sur une version d'essai d'AetherOS.
+
+Sur une version installée depuis l'image « essai », ce service de session envoie le rapport d'essai
+(aetheros-rapport) vers un dépôt GitHub privé : trois minutes après l'ouverture de session, puis
+toutes les heures. Il ne fait rien du tout sur la version normale (image « latest »).
+
+La clé d'envoi n'est jamais dans le code ni sur la clé USB : elle est demandée une seule fois, dans une
+fenêtre, et rangée dans ~/.config/aetheros/essai.json (lisible par ce seul compte). Une clé GitHub
+à accès limité à ce seul dépôt suffit (permission « Contents » en écriture).
+
+    aetheros-essai --session    lancé à l'ouverture de session (autostart)
+    aetheros-essai --envoyer    envoie un rapport tout de suite (même hors version d'essai)
+    aetheros-essai --oublier    efface la clé et arrête les envois
+"""
+import base64
+import datetime
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+CONFIG = os.path.expanduser("~/.config/aetheros/essai.json")
+DEPOT = "EnrixEngine/aetheros-essais"
+API = "https://api.github.com"
+PREMIER_DELAI = 180
+INTERVALLE = 3600
+
+
+def sh(cmd, timeout=60, entree=None):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=entree)
+        return p.returncode, p.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+def version_essai():
+    code, sortie = sh(["rpm-ostree", "status", "--json", "--booted"])
+    if code != 0:
+        return False
+    try:
+        for d in json.loads(sortie).get("deployments", []):
+            if d.get("booted"):
+                ref = d.get("container-image-reference", "")
+                return ref.split(":")[-1].startswith("essai")
+    except ValueError:
+        pass
+    return False
+
+
+def dire(titre, texte):
+    sh(["notify-send", "-a", "Mode essai", "-i", "document-send", titre, texte], 10)
+
+
+def appel(methode, chemin, jeton, donnees=None):
+    req = urllib.request.Request(API + chemin, method=methode,
+                                 data=json.dumps(donnees).encode() if donnees is not None else None)
+    req.add_header("Authorization", "Bearer " + jeton)
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("User-Agent", "aetheros-essai")
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def lire_config():
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def demander_cle():
+    """Fenêtre unique : rend la configuration validée, ou {} si l'utilisateur refuse."""
+    texte = ("Cette version d'AetherOS est une version d'essai. Elle peut envoyer toute seule son rapport "
+             "d'essai (matériel, journaux, erreurs ; aucun fichier personnel) vers le dépôt privé "
+             f"{DEPOT}.\n\nCollez la clé d'envoi GitHub (accès limité à ce dépôt).\n"
+             "Annuler : pas d'envoi automatique (le rapport reste disponible dans le menu).")
+    for _ in range(3):
+        code, jeton = sh(["kdialog", "--title", "Mode essai d'AetherOS", "--password", texte], 3600)
+        jeton = jeton.strip()
+        if code != 0 or not jeton:
+            return {}
+        try:
+            depot = appel("GET", f"/repos/{DEPOT}", jeton)
+            if not depot.get("private"):
+                sh(["kdialog", "--sorry", f"Le dépôt {DEPOT} est public : les rapports y seraient visibles de tous. "
+                                          "Rendez-le privé, puis recommencez."], 600)
+                return {}
+        except urllib.error.HTTPError as err:
+            texte = (f"Cette clé ne donne pas accès au dépôt {DEPOT} (erreur {err.code}).\n"
+                     "Vérifiez qu'il existe, qu'il est privé, et que la clé a la permission « Contents » "
+                     "en lecture et écriture. Collez la clé :")
+            continue
+        except (urllib.error.URLError, OSError):
+            texte = "Pas de connexion à Internet pour vérifier la clé. Réessayez une fois connecté. Collez la clé :"
+            continue
+        os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+        fd = os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"jeton": jeton, "depot": DEPOT}, f)
+        return {"jeton": jeton, "depot": DEPOT}
+    return {}
+
+
+def envoyer(config, annoncer=False):
+    machine = socket.gethostname() or "pc"
+    date = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    with tempfile.TemporaryDirectory() as tmp:
+        fichier = os.path.join(tmp, "rapport.txt")
+        sh(["aetheros-rapport", "--sortie", fichier], 600)
+        try:
+            with open(fichier, "rb") as f:
+                contenu = f.read()
+        except OSError:
+            return False
+    chemin = f"/repos/{config.get('depot', DEPOT)}/contents/rapports/{machine}/{date}.txt"
+    try:
+        appel("PUT", chemin, config["jeton"], {
+            "message": f"Rapport d'essai de {machine} ({date})",
+            "content": base64.b64encode(contenu).decode()})
+    except (urllib.error.URLError, OSError, KeyError) as err:
+        print(f"envoi impossible : {err}", file=sys.stderr)
+        return False
+    if annoncer:
+        dire("Rapport d'essai envoyé", "Il partira ensuite tout seul toutes les heures, tant que cette version d'essai est utilisée.")
+    return True
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "--session"
+    if mode == "--oublier":
+        try:
+            os.remove(CONFIG)
+        except OSError:
+            pass
+        dire("Mode essai arrêté", "La clé d'envoi est effacée : plus aucun rapport ne part automatiquement.")
+        return 0
+    if mode == "--envoyer":
+        config = lire_config() or demander_cle()
+        if not config:
+            return 1
+        ok = envoyer(config)
+        dire("Rapport d'essai " + ("envoyé" if ok else "non envoyé"),
+             "Il est dans le dépôt privé." if ok else "Pas de connexion, ou la clé n'est plus valable.")
+        return 0 if ok else 1
+    # --session : rien sur la version normale
+    if not version_essai():
+        return 0
+    time.sleep(PREMIER_DELAI)
+    config = lire_config() or demander_cle()
+    if not config:
+        return 0
+    premier = True
+    while True:
+        if envoyer(config, annoncer=premier):
+            premier = False
+        time.sleep(INTERVALLE)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

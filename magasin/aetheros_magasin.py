@@ -1,0 +1,620 @@
+#!/usr/bin/python3
+"""Magasin d'AetherOS (Qt Quick).
+
+Trois rayons :
+  - Lanceurs : boutiques de jeux en un clic. Natives (Steam, Heroic pour Epic / GOG / Amazon, Lutris)
+    ou Windows (Battle.net, EA App, Ubisoft Connect, Rockstar) installées par l'outil de compatibilité ;
+  - Applications : logiciels Linux de Flathub, avec une sélection et la recherche ;
+  - Mes programmes : les programmes Windows installés, à réparer, réanalyser ou changer de Proton.
+
+Chaque fiche indique la compatibilité calculée pour CE PC, avec la raison, et la méthode retenue.
+Aucun compte, aucune publicité. Les données des applications viennent du catalogue Flathub que
+flatpak garde sur le disque (lecture locale, pas de service en ligne à part Flathub lui-même).
+
+    aetheros-magasin [lanceurs|applications|programmes]
+"""
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.request
+
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+os.environ.setdefault("QML_DISABLE_DISK_CACHE", "1")
+
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
+from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOME = os.path.expanduser("~")
+PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
+TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
+SOCKET = "aetheros-magasin"
+RAYONS = ["lanceurs", "applications", "programmes"]
+APPSTREAM = ["/var/lib/flatpak/appstream/flathub/x86_64/active",
+             os.path.join(HOME, ".local/share/flatpak/appstream/flathub/x86_64/active")]
+
+# Boutiques de jeux. « flatpak » : version Linux ; « windows » : installateur officiel, lancé par
+# l'outil de compatibilité. Les adresses sont celles des éditeurs (aucun miroir).
+LANCEURS = [
+    {"id": "steam", "nom": "Steam", "sous": "Valve", "methode": "natif", "flatpak": "com.valvesoftware.Steam",
+     "systeme": "steam", "raison": "Version Linux officielle, déjà incluse dans AetherOS. Proton y est intégré."},
+    {"id": "heroic", "nom": "Heroic", "sous": "Epic Games, GOG, Amazon", "methode": "natif",
+     "flatpak": "com.heroicgameslauncher.hgl",
+     "raison": "Remplace les lanceurs Epic, GOG et Amazon : vos jeux et vos achats, en version Linux."},
+    {"id": "lutris", "nom": "Lutris", "sous": "Tous vos jeux", "methode": "natif", "flatpak": "net.lutris.Lutris",
+     "raison": "Rassemble les jeux de toutes les boutiques et les émulateurs."},
+    {"id": "battlenet", "nom": "Battle.net", "sous": "Blizzard", "methode": "proton",
+     "url": "https://downloader.battle.net/download/getInstaller?os=win&installer=Battle.net-Setup.exe",
+     "fichier": "Battle.net-Setup.exe",
+     "raison": "Fonctionne avec Proton. Si la fenêtre reste blanche, désactiver l'accélération matérielle dans ses options."},
+    {"id": "eaapp", "nom": "EA App", "sous": "Electronic Arts", "methode": "proton",
+     "url": "https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EAappInstaller.exe",
+     "fichier": "EAappInstaller.exe", "raison": "Fonctionne avec un Proton récent. Certains jeux EA à anti-triche restent sous Windows."},
+    {"id": "ubisoft", "nom": "Ubisoft Connect", "sous": "Ubisoft", "methode": "proton",
+     "url": "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe",
+     "fichier": "UbisoftConnectInstaller.exe",
+     "raison": "Fonctionne avec Proton. Si la connexion boucle, lancer en mode hors ligne puis se reconnecter."},
+    {"id": "rockstar", "nom": "Rockstar Games Launcher", "sous": "Rockstar Games", "methode": "proton",
+     "url": "https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe",
+     "fichier": "Rockstar-Games-Launcher.exe",
+     "raison": "Fonctionne avec Proton. GTA Online reste bloqué : son anti-triche refuse Linux."},
+]
+
+# Sélection : les équivalents des logiciels qu'on cherche en venant de Windows
+SELECTION = [
+    ("Communiquer", [("dev.vencord.Vesktop", "Vesktop"), ("com.discordapp.Discord", "Discord"),
+                     ("org.telegram.desktop", "Telegram"), ("com.github.IsmaelMartinez.teams_for_linux", "Teams")]),
+    ("Créer et diffuser", [("com.obsproject.Studio", "OBS Studio"), ("org.kde.kdenlive", "Kdenlive"),
+                           ("org.gimp.GIMP", "GIMP"), ("org.blender.Blender", "Blender"),
+                           ("org.audacityteam.Audacity", "Audacity")]),
+    ("Bureautique", [("org.onlyoffice.desktopeditors", "ONLYOFFICE"), ("org.libreoffice.LibreOffice", "LibreOffice"),
+                     ("org.mozilla.Thunderbird", "Thunderbird"), ("com.github.xournalpp.xournalpp", "Xournal++")]),
+    ("Musique et vidéo", [("com.spotify.Client", "Spotify"), ("org.videolan.VLC", "VLC"),
+                          ("com.stremio.Stremio", "Stremio"), ("org.kde.elisa", "Elisa")]),
+    ("Jeu", [("com.github.Matoking.protontricks", "Protontricks"), ("net.davidotek.pupgui2", "ProtonUp-Qt"),
+             ("io.github.radiolamp.mangojuice", "MangoJuice"), ("org.libretro.RetroArch", "RetroArch")]),
+]
+
+
+def sh(cmd, timeout=60):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, LC_ALL="C.UTF-8"))
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+_core = None
+
+
+def core():
+    """Le module exedoctor : compatibilité, Proton, programmes Windows."""
+    global _core
+    if _core is None:
+        import importlib.machinery
+        import importlib.util
+        path = next((p for p in (os.path.join(HERE, "..", "exedoctor", "exedoctor.py"), "/usr/bin/exedoctor")
+                     if os.path.isfile(p)), "/usr/bin/exedoctor")
+        loader = importlib.machinery.SourceFileLoader("exedoctor_core", path)
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader("exedoctor_core", loader))
+        loader.exec_module(module)
+        _core = module
+    return _core
+
+
+# ------------------------------------------------------------------ ce PC
+_pc = None
+
+
+def pc():
+    """Ce que l'outil de compatibilité sait du PC : carte graphique, Vulkan, Proton."""
+    global _pc
+    if _pc is None:
+        try:
+            rep = core().Report()
+            core().check_system(rep)
+            bad = [m for lv, m in rep.items if lv == "bad"]
+            vulkan = not rep.sys.get("software_vulkan") and not any("vulkan" in m.lower() for m in bad)
+            _pc = {"vulkan": vulkan, "probleme": bad[0] if bad else "",
+                   "carte": core().gpu_label(rep) if hasattr(core(), "gpu_label") else ""}
+        except Exception as err:          # le magasin reste utilisable sans cette analyse
+            _pc = {"vulkan": True, "probleme": "", "carte": "", "erreur": str(err)}
+    return _pc
+
+
+def compat(methode):
+    """Badge et raison de compatibilité pour CE PC."""
+    p = pc()
+    if methode == "natif":
+        return "natif", "Natif"
+    if methode == "proton":
+        if not p["vulkan"]:
+            return "reglages", "Réglages"
+        return "compatible", "Compatible"
+    if methode == "windows":
+        return "windows", "Windows"
+    return "natif", "Natif"
+
+
+# ------------------------------------------------------------------ catalogue Flathub local
+_catalogue = None
+_catalogue_lock = threading.Lock()
+
+
+def catalogue():
+    """Applications Flathub d'après le fichier appstream gardé par flatpak : {id: fiche}."""
+    global _catalogue
+    with _catalogue_lock:
+        if _catalogue is not None:
+            return _catalogue
+        _catalogue = {}
+        for base in APPSTREAM:
+            for nom in ("appstream.xml.gz", "appstream.xml"):
+                chemin = os.path.join(base, nom)
+                if os.path.isfile(chemin):
+                    try:
+                        _catalogue.update(lire_appstream(chemin, base))
+                    except Exception:
+                        pass
+                    break
+        return _catalogue
+
+
+def lire_appstream(chemin, base):
+    import gzip
+    import xml.etree.ElementTree as ET
+    ouvrir = gzip.open if chemin.endswith(".gz") else open
+    apps = {}
+    langue = "{http://www.w3.org/XML/1998/namespace}lang"
+    with ouvrir(chemin, "rb") as f:
+        for _, el in ET.iterparse(f, events=("end",)):
+            if el.tag != "component":
+                continue
+            if el.get("type") not in ("desktop-application", "desktop", "console-application"):
+                el.clear()
+                continue
+            app_id = (el.findtext("id") or "").removesuffix(".desktop")
+
+            def texte(tag):
+                fr = [e.text for e in el.findall(tag) if e.get(langue) in ("fr", "fr_FR") and e.text]
+                if fr:
+                    return fr[0].strip()
+                std = [e.text for e in el.findall(tag) if not e.get(langue) and e.text]
+                return std[0].strip() if std else ""
+            icone = ""
+            for taille in ("128x128", "64x64"):
+                f128 = os.path.join(base, "icons", taille, app_id + ".png")
+                if os.path.isfile(f128):
+                    icone = f128
+                    break
+            apps[app_id] = {"id": app_id, "nom": texte("name"), "resume": texte("summary"),
+                            "icone": icone, "editeur": texte("developer_name") or texte("developer/name")}
+            el.clear()
+    return apps
+
+
+def installes():
+    code, out, _ = sh(["flatpak", "list", "--app", "--columns=application"], 30)
+    return set(out.split()) if code == 0 else set()
+
+
+def fiche_app(app_id, deja, nom=""):
+    a = dict(catalogue().get(app_id) or {"id": app_id, "nom": nom or app_id.split(".")[-1], "resume": "", "icone": ""})
+    badge, libelle = compat("natif")
+    a.update({"badge": badge, "badgeTexte": libelle, "installe": app_id in deja,
+              "raison": "Logiciel Linux, installé depuis Flathub.", "type": "flatpak"})
+    if a["icone"]:
+        a["icone"] = QUrl.fromLocalFile(a["icone"]).toString()
+    return a
+
+
+# ------------------------------------------------------------------ rayons
+def rayon_lanceurs():
+    deja = installes()
+    fiches = []
+    for l in LANCEURS:
+        badge, libelle = compat(l["methode"])
+        f = {"id": l["id"], "nom": l["nom"], "resume": l["sous"], "badge": badge, "badgeTexte": libelle,
+             "raison": l["raison"], "methode": "Version Linux" if l["methode"] == "natif" else "Proton (programme Windows)",
+             "type": "flatpak" if l.get("flatpak") else "windows", "icone": "", "lettre": l["nom"][0]}
+        if l.get("flatpak"):
+            f["flatpak"] = l["flatpak"]
+            f["installe"] = l["flatpak"] in deja or bool(l.get("systeme") and shutil.which(l["systeme"]))
+            info = catalogue().get(l["flatpak"])
+            if info and info.get("icone"):
+                f["icone"] = QUrl.fromLocalFile(info["icone"]).toString()
+        else:
+            f["installe"] = bool(programme_windows(l["fichier"]))
+        if badge == "reglages":
+            f["raison"] += " Sur ce PC, " + (pc()["probleme"] or "la carte graphique n'a pas été reconnue") + "."
+        fiches.append(f)
+    return {"fiches": fiches, "pc": pc()}
+
+
+def rayon_applications(recherche=""):
+    deja = installes()
+    if recherche:
+        mots = recherche.lower().split()
+        trouves = [a for a in catalogue().values()
+                   if all(m in (a["nom"] + " " + a["resume"] + " " + a["id"]).lower() for m in mots)]
+        trouves.sort(key=lambda a: (not a["nom"].lower().startswith(mots[0]), a["nom"].lower()))
+        return {"sections": [{"titre": f"Résultats pour « {recherche} »",
+                              "fiches": [fiche_app(a["id"], deja) for a in trouves[:60]]}],
+                "catalogue": bool(catalogue())}
+    sections = [{"titre": titre, "fiches": [fiche_app(i, deja, n) for i, n in ids]} for titre, ids in SELECTION]
+    return {"sections": sections, "catalogue": bool(catalogue())}
+
+
+def programme_windows(fichier):
+    """Préfixe exedoctor déjà créé pour cet installateur, s'il existe."""
+    if not fichier:
+        return ""
+    chemin = os.path.join(PREFIXES, core().slug(fichier))
+    return chemin if os.path.isdir(chemin) else ""
+
+
+def rayon_programmes():
+    fiches = []
+    for prefixe in sorted(glob.glob(os.path.join(PREFIXES, "*"))):
+        if not os.path.isdir(prefixe):
+            continue
+        recette = {}
+        try:
+            with open(os.path.join(prefixe, "exedoctor.json"), encoding="utf-8") as f:
+                recette = json.load(f)
+        except (OSError, ValueError):
+            pass
+        raccourcis = []
+        for d in glob.glob(os.path.join(HOME, ".local/share/applications/*.desktop")):
+            try:
+                with open(d, encoding="utf-8", errors="replace") as f:
+                    contenu = f.read()
+            except OSError:
+                continue
+            if f"X-AetherOS-Prefix={prefixe}" in contenu:
+                nom = re.search(r"^Name=(.*)$", contenu, re.M)
+                raccourcis.append({"nom": nom.group(1) if nom else os.path.basename(d), "fichier": d})
+        corr = recette.get("corrections") or {}
+        proton = os.path.basename(corr.get("proton", "")) or "automatique"
+        fiches.append({"id": prefixe, "nom": (raccourcis[0]["nom"] if raccourcis else os.path.basename(prefixe)),
+                       "exe": recette.get("exe", ""), "proton": proton, "raccourcis": raccourcis,
+                       "reglages": " ".join(corr.get("verbs", []) + [f"{k}={v}" for k, v in corr.get("env", {}).items()])})
+    protons = [{"label": "Automatique", "chemin": ""}] + [{"label": os.path.basename(p), "chemin": p}
+                                                          for p in core().find_protons()]
+    return {"fiches": fiches, "protons": protons}
+
+
+CHARGEURS = {"lanceurs": rayon_lanceurs, "applications": rayon_applications, "programmes": rayon_programmes}
+
+
+# ------------------------------------------------------------------ interface
+class Backend(QObject):
+    rayonChanged = Signal()
+    dataChanged = Signal()
+    busyChanged = Signal()
+    noticeChanged = Signal()
+    progressChanged = Signal()
+    raiseRequested = Signal()
+    _loaded = Signal(str, object)
+    _said = Signal(str, str)
+    _progress = Signal(str, str, int)
+
+    def __init__(self, rayon=""):
+        super().__init__()
+        self._rayon = rayon if rayon in RAYONS else "lanceurs"
+        self._data = {r: {} for r in RAYONS}
+        self._busy = set()
+        self._notice = {"text": "", "level": "info"}
+        self._prog = {}                        # id -> {texte, pourcent}
+        self._loaded.connect(self._on_loaded)
+        self._said.connect(self._on_said)
+        self._progress.connect(self._on_progress)
+
+    def _on_loaded(self, rayon, value):
+        self._data[rayon] = value
+        self._busy.discard(rayon)
+        self.dataChanged.emit()
+        self.busyChanged.emit()
+
+    def _on_said(self, text, level):
+        self._notice = {"text": text, "level": level}
+        self.noticeChanged.emit()
+
+    def _on_progress(self, ident, texte, pourcent):
+        if pourcent < 0:
+            self._prog.pop(ident, None)
+        else:
+            self._prog[ident] = {"texte": texte, "pourcent": pourcent}
+        self.progressChanged.emit()
+
+    def _thread(self, fn, *args):
+        threading.Thread(target=fn, args=args, daemon=True).start()
+
+    def _load(self, rayon, *args):
+        try:
+            value = CHARGEURS[rayon](*args)
+        except Exception as err:
+            value = {"erreur": str(err)}
+        self._loaded.emit(rayon, value)
+
+    @Property(str, notify=rayonChanged)
+    def rayon(self):
+        return self._rayon
+
+    @Property("QVariantMap", notify=dataChanged)
+    def data(self):
+        return self._data
+
+    @Property("QVariantList", notify=busyChanged)
+    def busy(self):
+        return sorted(self._busy)
+
+    @Property("QVariantMap", notify=noticeChanged)
+    def notice(self):
+        return self._notice
+
+    @Property("QVariantMap", notify=progressChanged)
+    def progress(self):
+        return self._prog
+
+    @Property(bool, constant=True)
+    def dark(self):
+        code, out, _ = sh(["kreadconfig6", "--group", "General", "--key", "ColorScheme"], 5)
+        return "clair" not in out.lower()
+
+    @Slot(str)
+    def open(self, rayon):
+        if rayon in RAYONS and rayon != self._rayon:
+            self._rayon = rayon
+            self.rayonChanged.emit()
+        self.refresh(self._rayon)
+
+    @Slot(str)
+    def refresh(self, rayon):
+        if rayon in CHARGEURS and rayon not in self._busy:
+            self._busy.add(rayon)
+            self.busyChanged.emit()
+            self._thread(self._load, rayon)
+
+    @Slot(str)
+    def search(self, texte):
+        self._busy.add("applications")
+        self.busyChanged.emit()
+        self._thread(self._load, "applications", texte.strip())
+
+    @Slot()
+    def clearNotice(self):
+        self._on_said("", "info")
+
+    # ---- installer / ouvrir / retirer
+    @Slot(str)
+    def installFlatpak(self, app_id):
+        if app_id in self._prog:
+            return
+
+        def job():
+            self._progress.emit(app_id, "Préparation…", 0)
+            # Installation pour ce compte : pas de mot de passe à demander
+            sh(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                "https://dl.flathub.org/repo/flathub.flatpakrepo"], 120)
+            cmd = ["flatpak", "install", "--user", "--noninteractive", "--assumeyes", "flathub", app_id]
+            try:
+                p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                                     stdin=subprocess.DEVNULL)
+                tampon = ""
+                while True:
+                    c = p.stdout.read(1)
+                    if not c:
+                        break
+                    if c in "\r\n":
+                        m = re.findall(r"(\d{1,3})%", tampon)
+                        if m:
+                            self._progress.emit(app_id, "Téléchargement…", min(99, int(m[-1])))
+                        tampon = ""
+                    else:
+                        tampon += c
+                code = p.wait()
+            except OSError:
+                code = 1
+            self._progress.emit(app_id, "", -1)
+            nom = (catalogue().get(app_id) or {}).get("nom") or app_id
+            if code == 0:
+                self._said.emit(f"{nom} est installé. Il est dans le menu des applications.", "ok")
+            else:
+                self._said.emit(f"{nom} n'a pas pu être installé. Vérifiez la connexion à Internet.", "bad")
+            self._load(self._rayon)
+        self._thread(job)
+
+    @Slot(str)
+    def removeFlatpak(self, app_id):
+        def job():
+            code, _, _ = sh(["flatpak", "uninstall", "--user", "--noninteractive", "--assumeyes", app_id], 300)
+            if code != 0:      # installé pour tout le système (applications de base) : demande d'autorisation
+                code, _, _ = sh(["pkexec", "flatpak", "uninstall", "--system", "--noninteractive", "--assumeyes", app_id], 300)
+            self._said.emit("Application retirée." if code == 0 else "L'application n'a pas pu être retirée.",
+                            "ok" if code == 0 else "bad")
+            self._load(self._rayon)
+        self._thread(job)
+
+    @Slot(str)
+    def openFlatpak(self, app_id):
+        subprocess.Popen(["flatpak", "run", app_id] if not shutil.which(app_id) else [app_id],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+    @Slot(str)
+    def installLauncher(self, ident):
+        lanceur = next((l for l in LANCEURS if l["id"] == ident), None)
+        if not lanceur or ident in self._prog:
+            return
+        if lanceur.get("flatpak"):
+            self.installFlatpak(lanceur["flatpak"])
+            return
+
+        def job():
+            os.makedirs(TELECHARGEMENTS, exist_ok=True)
+            cible = os.path.join(TELECHARGEMENTS, lanceur["fichier"])
+            self._progress.emit(ident, "Téléchargement…", 0)
+            try:
+                req = urllib.request.Request(lanceur["url"], headers={"User-Agent": "Mozilla/5.0 (AetherOS)"})
+                with urllib.request.urlopen(req, timeout=60) as r, open(cible + ".part", "wb") as f:
+                    total, fait = int(r.headers.get("Content-Length") or 0), 0
+                    while True:
+                        bloc = r.read(1 << 18)
+                        if not bloc:
+                            break
+                        f.write(bloc)
+                        fait += len(bloc)
+                        if total:
+                            self._progress.emit(ident, "Téléchargement…", min(99, fait * 100 // total))
+                os.replace(cible + ".part", cible)
+            except (OSError, ValueError) as err:
+                self._progress.emit(ident, "", -1)
+                self._said.emit(f"{lanceur['nom']} n'a pas pu être téléchargé ({err}).", "bad")
+                return
+            self._progress.emit(ident, "", -1)
+            # L'outil de compatibilité prend la suite : analyse, sécurité, Proton, dépendances, raccourcis.
+            subprocess.Popen(["exedoctor", "gui", cible], stdin=subprocess.DEVNULL, start_new_session=True)
+            self._said.emit(f"Installation de {lanceur['nom']} : suivez la fenêtre de compatibilité.", "info")
+        self._thread(job)
+
+    @Slot(str)
+    def openLauncher(self, ident):
+        lanceur = next((l for l in LANCEURS if l["id"] == ident), None)
+        if not lanceur:
+            return
+        if lanceur.get("systeme") and shutil.which(lanceur["systeme"]):
+            subprocess.Popen([lanceur["systeme"]], start_new_session=True, stdin=subprocess.DEVNULL)
+        elif lanceur.get("flatpak"):
+            self.openFlatpak(lanceur["flatpak"])
+        else:
+            self.open("programmes")
+
+    # ---- mes programmes
+    def _prefixe_sur(self, chemin):
+        real = os.path.realpath(chemin)
+        return real if os.path.dirname(real) == os.path.realpath(PREFIXES) else ""
+
+    @Slot(str)
+    def launchShortcut(self, desktop):
+        subprocess.Popen(["gio", "launch", desktop], start_new_session=True, stdin=subprocess.DEVNULL)
+
+    @Slot(str)
+    def reanalyse(self, prefixe):
+        prefixe = self._prefixe_sur(prefixe)
+        exe = ""
+        try:
+            with open(os.path.join(prefixe, "exedoctor.json"), encoding="utf-8") as f:
+                exe = json.load(f).get("exe", "")
+        except (OSError, ValueError):
+            pass
+        if exe and os.path.isfile(exe):
+            subprocess.Popen(["exedoctor", "gui", exe], start_new_session=True, stdin=subprocess.DEVNULL)
+        else:
+            self._said.emit("Le fichier d'origine de ce programme n'est plus là : réanalyse impossible.", "bad")
+
+    @Slot(str)
+    def repair(self, prefixe):
+        """Oublie les réglages mémorisés : le prochain lancement repart de la configuration conseillée."""
+        prefixe = self._prefixe_sur(prefixe)
+        recette = os.path.join(prefixe, "exedoctor.json")
+        try:
+            with open(recette, encoding="utf-8") as f:
+                data = json.load(f)
+            data["corrections"] = {}
+            with open(recette, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+            self._said.emit("Réglages remis à zéro : le prochain lancement refera le diagnostic.", "ok")
+        except (OSError, ValueError):
+            self._said.emit("Ce programme n'a pas de réglages à réparer.", "info")
+        self.refresh("programmes")
+
+    @Slot(str, str)
+    def setProton(self, prefixe, chemin):
+        prefixe = self._prefixe_sur(prefixe)
+        recette = os.path.join(prefixe, "exedoctor.json")
+        try:
+            with open(recette, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+        corr = data.get("corrections") or {}
+        if chemin:
+            corr["proton"] = chemin
+        else:
+            corr.pop("proton", None)
+        data["corrections"] = corr
+        with open(recette, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        self._said.emit("Version de Proton enregistrée pour ce programme.", "ok")
+        self.refresh("programmes")
+
+    @Slot(str)
+    def openFolder(self, chemin):
+        subprocess.Popen(["xdg-open", chemin], start_new_session=True, stdin=subprocess.DEVNULL)
+
+    @Slot(str)
+    def removeProgram(self, prefixe):
+        prefixe = self._prefixe_sur(prefixe)
+        if not prefixe:
+            return
+        for d in glob.glob(os.path.join(HOME, ".local/share/applications/*.desktop")):
+            try:
+                with open(d, encoding="utf-8", errors="replace") as f:
+                    if f"X-AetherOS-Prefix={prefixe}" in f.read():
+                        os.remove(d)
+            except OSError:
+                pass
+        code, _, _ = sh(["gio", "trash", prefixe], 120)
+        self._said.emit("Programme placé dans la corbeille." if code == 0 else "Le programme n'a pas pu être retiré.",
+                        "ok" if code == 0 else "bad")
+        self.refresh("programmes")
+
+
+def main():
+    rayon = sys.argv[1] if len(sys.argv) > 1 else ""
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("Magasin")
+    app.setDesktopFileName("aetheros-magasin")
+    app.setWindowIcon(QIcon.fromTheme("aetheros-magasin", QIcon.fromTheme("system-software-install")))
+
+    probe = QLocalSocket()
+    probe.connectToServer(SOCKET)
+    if probe.waitForConnected(300):
+        probe.write((rayon or "-").encode())
+        probe.waitForBytesWritten(500)
+        return 0
+    QLocalServer.removeServer(SOCKET)
+    server = QLocalServer()
+    server.listen(SOCKET)
+    backend = Backend(rayon)
+
+    def incoming():
+        conn = server.nextPendingConnection()
+        if conn and conn.waitForReadyRead(500):
+            demande = bytes(conn.readAll()).decode("utf-8", "replace")
+            if demande in RAYONS:
+                backend.open(demande)
+        backend.raiseRequested.emit()
+    server.newConnection.connect(incoming)
+
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("backend", backend)
+    engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Main.qml")))
+    if not engine.rootObjects():
+        return 1
+    backend.refresh(backend.rayon)
+    threading.Thread(target=catalogue, daemon=True).start()     # lecture du catalogue en avance
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

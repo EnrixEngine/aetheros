@@ -1,0 +1,249 @@
+#!/usr/bin/python3
+"""Mode Windows intégré : un Windows dans une petite machine virtuelle, ses programmes en fenêtres.
+
+Pour ce qui ne peut pas tourner sous Linux (anti-triche, pilotes, logiciels de périphériques), un
+Windows 11 tourne en arrière-plan dans un conteneur (dockur/windows, avec KVM). Il est téléchargé
+depuis Microsoft et installé sans intervention ; la licence et les conditions de Microsoft restent à
+la charge de l'utilisateur. Ses programmes s'affichent comme des fenêtres d'AetherOS (RemoteApp par
+FreeRDP), et le dossier personnel est accessible depuis Windows.
+
+Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, identifiants en 0600).
+
+    aetheros-mode-windows etat                 état (JSON) : absent, installation, pret, arrete
+    aetheros-mode-windows installer [--ram 4G] [--disque 64G] [--processeurs 2]
+    aetheros-mode-windows demarrer | arreter
+    aetheros-mode-windows bureau               le bureau Windows dans une fenêtre
+    aetheros-mode-windows lancer <fichier.exe>  un programme Windows dans sa propre fenêtre
+    aetheros-mode-windows usb                  liste les appareils USB à confier à Windows
+    aetheros-mode-windows supprimer            efface la machine virtuelle et son disque
+"""
+import argparse
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+NOM = "aetheros-windows"
+IMAGE = "docker.io/dockurr/windows:latest"
+DOSSIER = os.path.expanduser("~/.local/share/aetheros/mode-windows")
+CONFIG = os.path.join(DOSSIER, "config.json")
+RDP = 3389
+WEB = 8006
+OEM = """@echo off
+rem AetherOS : les programmes peuvent s'ouvrir seuls dans une fenêtre (RemoteApp)
+reg add "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Terminal Server\\TSAppAllowList" /v fDisabledAllowList /t REG_DWORD /d 1 /f
+reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services" /v fAllowUnlistedRemotePrograms /t REG_DWORD /d 1 /f
+reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp" /v UserAuthentication /t REG_DWORD /d 0 /f
+"""
+
+
+def sh(cmd, timeout=60):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+def config():
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def freerdp():
+    for nom in ("xfreerdp3", "xfreerdp", "sdl-freerdp3", "sdl-freerdp"):
+        if shutil.which(nom):
+            return nom
+    return ""
+
+
+def conteneur():
+    code, sortie, _ = sh(["podman", "inspect", "--format", "{{.State.Status}}", NOM], 30)
+    return sortie if code == 0 else ""
+
+
+def port_ouvert(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), 2).close()
+        return True
+    except OSError:
+        return False
+
+
+def windows_pret():
+    """Windows est installé et a démarré au moins une fois (message de dockur dans le journal)."""
+    if config().get("installe"):
+        return True
+    code, sortie, err = sh(["podman", "logs", "--tail", "400", NOM], 30)
+    if code == 0 and "Windows started successfully" in sortie + err:
+        c = config()
+        c["installe"] = True
+        ecrire_config(c)
+        return True
+    return False
+
+
+def ecrire_config(c):
+    os.makedirs(DOSSIER, exist_ok=True)
+    fd = os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(c, f, indent=1)
+
+
+def prerequis():
+    """Ce qui manque pour le mode Windows, en clair ('' si tout va bien)."""
+    if not os.path.exists("/dev/kvm"):
+        return "La virtualisation est désactivée : activez-la dans le BIOS (Intel VT-x ou AMD-V / SVM)."
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        return "La virtualisation n'est pas accessible à ce compte (/dev/kvm)."
+    if not shutil.which("podman"):
+        return "podman est absent de ce système."
+    if not freerdp():
+        return "FreeRDP est absent de ce système."
+    try:
+        memoire = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError):
+        memoire = 0
+    if memoire and memoire < 7.5 * 1024 ** 3:
+        return "Il faut au moins 8 Go de mémoire vive (4 Go pour Windows, le reste pour AetherOS)."
+    libre = shutil.disk_usage(os.path.expanduser("~")).free
+    if libre < 70 * 1024 ** 3:
+        return f"Il faut environ 70 Go libres (il en reste {libre // 1024 ** 3})."
+    return ""
+
+
+def etat():
+    c = config()
+    statut = conteneur()
+    if not c and not statut:
+        e = "absent"
+    elif statut == "running":
+        e = "pret" if windows_pret() and port_ouvert(RDP) else "installation"
+    else:
+        e = "arrete" if c.get("installe") else ("installation" if statut else "absent")
+    return {"etat": e, "manque": prerequis() if e == "absent" else "", "conteneur": statut,
+            "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/"}
+
+
+def installer(ram, disque, processeurs):
+    manque = prerequis()
+    if manque:
+        print(manque, file=sys.stderr)
+        return 2
+    c = config() or {"utilisateur": "aether", "mot_de_passe": secrets.token_urlsafe(12)}
+    c.update(ram=ram, disque=disque, processeurs=processeurs)
+    ecrire_config(c)
+    for sous in ("disque", "oem"):
+        os.makedirs(os.path.join(DOSSIER, sous), exist_ok=True)
+    with open(os.path.join(DOSSIER, "oem", "install.bat"), "w", encoding="utf-8", newline="\r\n") as f:
+        f.write(OEM)
+    if conteneur():
+        return demarrer()
+    print("Téléchargement de l'outil de machine virtuelle…", flush=True)
+    if subprocess.call(["podman", "pull", IMAGE]) != 0:
+        print("Téléchargement impossible.", file=sys.stderr)
+        return 1
+    langue = (os.environ.get("LANG") or "fr_FR").split(".")[0]
+    cmd = ["podman", "run", "-d", "--name", NOM, "--stop-timeout", "120",
+           "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
+           "-p", f"127.0.0.1:{WEB}:8006", "-p", f"127.0.0.1:{RDP}:3389/tcp", "-p", f"127.0.0.1:{RDP}:3389/udp",
+           "-v", f"{os.path.join(DOSSIER, 'disque')}:/storage:Z", "-v", f"{os.path.join(DOSSIER, 'oem')}:/oem:Z",
+           "-e", "VERSION=11", "-e", f"RAM_SIZE={ram}", "-e", f"DISK_SIZE={disque}", "-e", f"CPU_CORES={processeurs}",
+           "-e", f"USERNAME={c['utilisateur']}", "-e", f"PASSWORD={c['mot_de_passe']}"]
+    if langue.startswith("fr"):
+        cmd += ["-e", "LANGUAGE=French", "-e", "REGION=fr-FR", "-e", "KEYBOARD=fr-FR"]
+    cmd.append(IMAGE)
+    if subprocess.call(cmd) != 0:
+        print("La machine virtuelle n'a pas pu être créée.", file=sys.stderr)
+        return 1
+    print(f"Windows s'installe en arrière-plan (30 à 60 minutes). Écran : http://127.0.0.1:{WEB}/")
+    return 0
+
+
+def demarrer():
+    if conteneur() == "running":
+        return 0
+    if subprocess.call(["podman", "start", NOM]) != 0:
+        return 1
+    for _ in range(90):                      # Windows met un moment à accepter les connexions
+        if port_ouvert(RDP):
+            return 0
+        time.sleep(2)
+    return 0
+
+
+def arreter():
+    return subprocess.call(["podman", "stop", "-t", "120", NOM])
+
+
+def rdp(extra):
+    c = config()
+    if not c.get("installe") and not windows_pret():
+        print("Windows n'est pas encore installé.", file=sys.stderr)
+        return 2
+    if demarrer() != 0:
+        return 1
+    cmd = [freerdp(), f"/v:127.0.0.1:{RDP}", f"/u:{c['utilisateur']}", f"/p:{c['mot_de_passe']}",
+           "/cert:ignore", "+clipboard", "/sound:sys:pulse", "/microphone:sys:pulse", "/dynamic-resolution",
+           "/wm-class:aetheros-windows", f"/drive:Accueil,{os.path.expanduser('~')}"] + extra
+    return subprocess.call(cmd)
+
+
+def lancer(fichier):
+    fichier = os.path.abspath(fichier)
+    if not os.path.isfile(fichier):
+        print("Fichier introuvable.", file=sys.stderr)
+        return 2
+    dossier, nom = os.path.split(fichier)
+    programme = f"\\\\tsclient\\aetheros\\{nom}"
+    return rdp([f"/drive:aetheros,{dossier}", f"/app:program:{programme},name:{nom}"])
+
+
+def usb():
+    """Les appareils USB branchés (à confier à Windows pour les logiciels de périphériques)."""
+    code, sortie, _ = sh(["lsusb"], 10)
+    for ligne in sortie.splitlines():
+        if "root hub" not in ligne:
+            print(ligne)
+    return code
+
+
+def supprimer():
+    sh(["podman", "rm", "-f", "-t", "30", NOM], 180)
+    shutil.rmtree(DOSSIER, ignore_errors=True)
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(description="Mode Windows intégré d'AetherOS")
+    sous = p.add_subparsers(dest="action", required=True)
+    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer"):
+        sous.add_parser(nom)
+    i = sous.add_parser("installer")
+    i.add_argument("--ram", default="4G")
+    i.add_argument("--disque", default="64G")
+    i.add_argument("--processeurs", default=str(max(2, min(4, (os.cpu_count() or 4) // 2))))
+    l = sous.add_parser("lancer")
+    l.add_argument("fichier")
+    a = p.parse_args()
+    if a.action == "etat":
+        print(json.dumps(etat(), ensure_ascii=False))
+        return 0
+    if a.action == "installer":
+        return installer(a.ram, a.disque, a.processeurs)
+    if a.action == "lancer":
+        return lancer(a.fichier)
+    if a.action == "bureau":
+        return rdp(["/size:85%"])
+    return {"demarrer": demarrer, "arreter": arreter, "usb": usb, "supprimer": supprimer}[a.action]()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

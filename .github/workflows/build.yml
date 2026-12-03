@@ -37,7 +37,13 @@ jobs:
       - name: Préparer les noms
         run: |
           echo "OWNER_LC=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-          echo "DATE_TAG=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+          # Depuis main : « latest » et la date. Depuis une autre branche (lancement manuel) : « essai »,
+          # pour essayer une version sans toucher à celle que reçoivent les PC installés.
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "TAGS=latest $(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+          else
+            echo "TAGS=essai essai-$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+          fi
 
       - name: Vérifier exedoctor
         run: python3 exedoctor/exedoctor.py check
@@ -49,7 +55,7 @@ jobs:
           containerfiles: ./distro/Containerfile
           context: .
           image: aetheros
-          tags: latest ${{ env.DATE_TAG }}
+          tags: ${{ env.TAGS }}
           oci: false
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

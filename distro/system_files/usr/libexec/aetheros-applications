@@ -38,7 +38,7 @@ while read -r app; do
     [ -n "$app" ] || continue
     flatpak info --system "${app%%//*}" >/dev/null 2>&1 && continue
     flatpak install --system --noninteractive --assumeyes flathub "$app" || manque=1
-done < <(cat "$LISTE"; repris)
+done < <(cat "$LISTE"; grep -v '^#' /usr/share/aetheros/flatpaks 2>/dev/null; repris)
 
 [ "$manque" -eq 0 ] || exit 1
 touch "$TEMOIN"

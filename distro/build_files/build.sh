@@ -8,7 +8,8 @@ VERSION="0.1"
 # --- Paquets ajoutés à la base
 # python3-pyside6 : interface Qt des outils AetherOS. rsms-inter-fonts : police de l'identité.
 # clamav : analyse antivirus des programmes Windows. osslsigncode : vérification de leur signature.
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode
+# freerdp : fenêtres des programmes du mode Windows intégré (aetheros-mode-windows).
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
 dnf5 clean all
@@ -23,6 +24,11 @@ python3 /usr/bin/exedoctor --help > /dev/null
 install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
 python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
+
+# Magasin (lanceurs, applications Flathub, programmes Windows)
+install -d /usr/share/aetheros/magasin
+install -m644 /ctx/magasin/* /usr/share/aetheros/magasin/
+python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 
 # --- Fichiers système (associations de fichiers, Firefox, etc.)
@@ -40,7 +46,7 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
     sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
-chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/bin/aetheros-parametres
+chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
 # marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont
@@ -59,12 +65,34 @@ systemctl enable aetheros-applications.service
 # Venue de Windows : import des dossiers personnels au premier démarrage (voir migration/)
 chmod 755 /usr/libexec/aetheros-import /usr/libexec/aetheros-import-avis
 systemctl enable aetheros-import.service
+# Menu de démarrage : thème GRUB (fond, logo, police Inter), posé dans /boot à chaque démarrage s'il a changé
+systemctl enable aetheros-demarrage.service
+# Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
+chmod 755 /usr/libexec/aetheros-yara
+systemctl enable aetheros-yara.timer
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
 # l'image est copiee et enregistree sans ouvrir de fenetre (aetheros-capture.desktop).
 sed -i 's/^X-KDE-Shortcuts=Print,Meta+Shift+S$/X-KDE-Shortcuts=/' /usr/share/applications/org.kde.spectacle.desktop
 grep -q '^X-KDE-Shortcuts=$' /usr/share/applications/org.kde.spectacle.desktop
 ln -sf ../applications/aetheros-capture.desktop /usr/share/kglobalaccel/aetheros-capture.desktop
+# Autres raccourcis façon Windows : Win+I (Paramètres), Win+E (Explorateur), Win+R (Exécuter),
+# Ctrl+Maj+Échap (Gestionnaire des tâches). Win+L, Win+D, Win+V, Win+P, Alt+Tab sont ceux de Plasma ;
+# Win+Tab (vue d'ensemble) est réglé dans /etc/xdg/kglobalshortcutsrc.
+ln -sf ../applications/aetheros-parametres.desktop /usr/share/kglobalaccel/aetheros-parametres.desktop
+ajouter_raccourci() {   # fichier .desktop, raccourci : ajoute le raccourci s'il manque
+    [ -f "$1" ] || return 0
+    if grep -q '^X-KDE-Shortcuts=' "$1"; then
+        grep -q "^X-KDE-Shortcuts=.*$2" "$1" || sed -i "s/^X-KDE-Shortcuts=\(.\+\)$/X-KDE-Shortcuts=\1,$2/; s/^X-KDE-Shortcuts=$/X-KDE-Shortcuts=$2/" "$1"
+    else
+        sed -i "0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nX-KDE-Shortcuts=$2/" "$1"
+    fi
+    ln -sf "../applications/$(basename "$1")" "/usr/share/kglobalaccel/$(basename "$1")"
+    grep "^X-KDE-Shortcuts=" "$1"
+}
+ajouter_raccourci /usr/share/applications/org.kde.dolphin.desktop Meta+E
+ajouter_raccourci /usr/share/applications/org.kde.krunner.desktop Meta+R
+ajouter_raccourci /usr/share/applications/org.kde.plasma-systemmonitor.desktop Ctrl+Shift+Esc
 # L'outil de capture porte un nom parlant, dans le menu comme dans ses notifications
 for f in /usr/share/applications/org.kde.spectacle.desktop /usr/share/knotifications6/spectacle.notifyrc; do
     sed -i -e "s/^Name=Spectacle$/Name=Capture d'écran/" -e "s/^Name\[fr\]=Spectacle$/Name[fr]=Capture d'écran/" "$f"
@@ -98,6 +126,26 @@ cp -a "$LNF/contents/splash" "$LNFC/contents/" 2>/dev/null || true
 # logo de l'écran de chargement : rendu en image fixe (les filtres du SVG ne sont pas gérés par Qt)
 magick -background none -density 300 /ctx/branding/aetheros-symbole-atome.svg -resize 720x720 "$LNF/contents/splash/images/aetheros.png"
 install -Dm644 /ctx/branding/aetheros-symbole.svg /usr/share/icons/hicolor/scalable/apps/aetheros-symbol.svg
+# menu de démarrage (GRUB) : fond assombri, logo, sélection arrondie, police Inter en .pf2
+GT=/usr/share/aetheros/grub
+magick "$WP/3840x2160.jpg" -resize 1920x1080^ -gravity center -extent 1920x1080 \
+    -fill '#05070b' -colorize 45% -depth 8 "$GT/fond.png"
+magick -background none -density 300 /ctx/branding/aetheros-symbole.svg -resize 88x110 "$GT/logo.png"
+magick -size 24x46 xc:none -fill 'rgba(255,255,255,0.10)' -draw 'roundrectangle 0,0 47,45 12,12' \
+    -crop 12x46+0+0 +repage "$GT/choix_w.png"
+magick "$GT/choix_w.png" -flop "$GT/choix_e.png"
+magick -size 8x46 xc:'rgba(255,255,255,0.10)' "$GT/choix_c.png"
+magick -size 8x8 xc:'rgba(5,7,11,0.85)' "$GT/terminal_c.png"
+dnf5 -y install --setopt=install_weak_deps=False grub2-tools-extra || true
+police=$(find /usr/share/fonts -iname 'Inter*.[ot]tf' | grep -iv italic | sort | head -n1)
+if command -v grub2-mkfont >/dev/null && [ -n "$police" ]; then
+    for taille in 16 20 32; do
+        grub2-mkfont -n Inter -s "$taille" -o "$GT/inter-$taille.pf2" "$police"
+    done
+else
+    for taille in 16 20 32; do cp /usr/share/grub/unicode.pf2 "$GT/inter-$taille.pf2"; done
+fi
+ls "$GT"/inter-20.pf2 "$GT"/fond.png "$GT"/logo.png
 cp -n "$VAPOR/contents/plasmoidsetupscripts/org.kde.plasma.systemtray.js" "$LNF/contents/plasmoidsetupscripts/" || true
 sed -i -e 's|^LookAndFeelPackage=.*|LookAndFeelPackage=org.aetheros.desktop|' \
        -e 's|=Noto Sans,|=Inter,|' /etc/xdg/kdeglobals

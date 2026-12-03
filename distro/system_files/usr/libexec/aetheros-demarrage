@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Habille le menu de démarrage (GRUB) aux couleurs d'AetherOS.
+# Le thème est copié dans /boot/grub2/themes/aetheros ; console.cfg, lu par la configuration de GRUB
+# avant le menu, le charge. Sans effet si les fichiers sont déjà à jour. Rien n'est touché si GRUB
+# n'est pas là (autre chargeur de démarrage).
+set -euo pipefail
+SRC=/usr/share/aetheros/grub
+GRUB=/boot/grub2
+DEST=$GRUB/themes/aetheros
+[ -d "$GRUB" ] && [ -f "$SRC/theme.txt" ] || exit 0
+
+# /boot peut être monté en lecture seule (les mises à jour le rouvrent le temps d'écrire) : idem ici
+if [ ! -w "$GRUB" ] || ! touch "$GRUB/.aetheros-essai" 2>/dev/null; then
+    mount -o remount,rw /boot && trap 'mount -o remount,ro /boot' EXIT
+fi
+rm -f "$GRUB/.aetheros-essai"
+
+if ! diff -rq "$SRC" "$DEST" >/dev/null 2>&1; then
+    mkdir -p "$DEST"
+    cp -a "$SRC/." "$DEST/"
+fi
+
+marque="# AetherOS : menu de démarrage"
+if ! grep -qF "$marque" "$GRUB/console.cfg" 2>/dev/null; then
+    cat >> "$GRUB/console.cfg" <<'CFG'
+# AetherOS : menu de démarrage
+if loadfont $prefix/themes/aetheros/inter-20.pf2 ; then
+    loadfont $prefix/themes/aetheros/inter-16.pf2
+    loadfont $prefix/themes/aetheros/inter-32.pf2
+    insmod all_video
+    insmod gfxterm
+    insmod png
+    set gfxmode=auto
+    terminal_output gfxterm
+    set theme=$prefix/themes/aetheros/theme.txt
+    export theme
+fi
+CFG
+fi

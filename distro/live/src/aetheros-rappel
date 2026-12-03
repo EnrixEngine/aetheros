@@ -1,0 +1,209 @@
+#!/usr/bin/python3
+"""Écran de rappel de l'installateur : ce qui sera repris de Windows.
+
+Quand le PC a été préparé sous Windows (migration/preparer.ps1 -Choix ...), le rapport d'analyse a été
+déposé sur la partition système EFI, dans EFI/fedora/migration.json. Avant que l'installateur ne
+s'ouvre, ce script le retrouve, montre ce qui sera importé au premier démarrage (dossiers personnels,
+logiciels réinstallés automatiquement) et laisse décocher ce qu'on ne veut pas reprendre.
+
+Les choix sont écrits dans /tmp/aetheros_installation/migration.json ; la fin de l'installation les
+dépose dans le système installé (/var/lib/aetheros/migration.json), où aetheros-import et
+aetheros-applications les lisent.
+
+Il faut lire le rapport maintenant : l'installation recrée le dossier EFI/fedora et l'efface.
+
+    aetheros-rappel                          lancé par l'installateur (en root)
+    aetheros-rappel --essai <rapport.json>   montre l'écran à partir d'un rapport, sans rien monter
+"""
+import json
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+
+DOSSIER = "/tmp/aetheros_installation"
+SORTIE = os.path.join(DOSSIER, "migration.json")
+MONTAGE = "/run/aetheros/esp"
+TYPE_EFI = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+TITRE = "AetherOS : reprise de Windows"
+LARGEUR = 620
+
+
+def sh(cmd, timeout=None, entree=None):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=entree)
+        return p.returncode, p.stdout, p.stderr
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+def taille(octets):
+    octets = float(octets or 0)
+    if octets >= 1024 ** 3:
+        return f"{octets / 1024 ** 3:.1f} Go".replace(".", ",")
+    if octets < 1024 ** 2:
+        return "moins de 1 Mo"
+    return f"{octets / 1024 ** 2:.0f} Mo"
+
+
+# ------------------------------------------------------------------ le rapport déposé par Windows
+def trouver_rapport():
+    """Copie le rapport de la partition EFI vers /tmp. Rend son chemin, ou '' s'il n'y en a pas."""
+    code, sortie, _ = sh(["lsblk", "-J", "-p", "-o", "PATH,PARTTYPE,FSTYPE"], 30)
+    if code != 0:
+        return ""
+    try:
+        appareils = json.loads(sortie).get("blockdevices", [])
+    except ValueError:
+        return ""
+
+    def parcourir(liste):
+        for a in liste:
+            yield a
+            yield from parcourir(a.get("children") or [])
+
+    os.makedirs(MONTAGE, exist_ok=True)
+    for a in parcourir(appareils):
+        if (a.get("parttype") or "").lower() != TYPE_EFI or (a.get("fstype") or "") != "vfat":
+            continue
+        if sh(["mount", "-o", "ro", a["path"], MONTAGE], 30)[0] != 0:
+            continue
+        try:
+            for nom in ("EFI/fedora/migration.json", "EFI/FEDORA/MIGRATION.JSON"):
+                chemin = os.path.join(MONTAGE, nom)
+                if os.path.isfile(chemin):
+                    os.makedirs(DOSSIER, exist_ok=True)
+                    copie = os.path.join(DOSSIER, "migration-windows.json")
+                    shutil.copyfile(chemin, copie)
+                    return copie
+        finally:
+            sh(["umount", MONTAGE], 30)
+    return ""
+
+
+# ------------------------------------------------------------------ fenêtres (yad, dans la session live)
+class Fenetres:
+    def __init__(self, essai):
+        self.prefixe = []
+        if essai or os.geteuid() != 0:
+            return
+        try:
+            u = pwd.getpwnam("liveuser")
+        except KeyError:
+            return
+        run = f"/run/user/{u.pw_uid}"
+        self.prefixe = ["run0", "--user=liveuser", f"--setenv=XDG_RUNTIME_DIR={run}",
+                        "--setenv=WAYLAND_DISPLAY=wayland-0", "--setenv=DISPLAY=:0"]
+
+    def yad(self, *args):
+        cmd = self.prefixe + ["yad", "--on-top", "--center", f"--width={LARGEUR}", f"--title={TITRE}",
+                              "--window-icon=aetheros"] + list(args)
+        code, sortie, _ = sh(cmd)
+        return code, sortie
+
+    def cases(self, texte, colonnes, lignes, hauteur):
+        """Liste à cocher. Rend (code du bouton, indices des lignes cochées)."""
+        args = ["--list", "--checklist", f"--height={hauteur}", f"--text={texte}", "--column=:CHK",
+                "--column=:HD"] + [f"--column={c}" for c in colonnes]
+        args += ["--print-column=2", "--separator=", "--button=Continuer:0"]
+        for i, (coche, valeurs) in enumerate(lignes):
+            args += ["TRUE" if coche else "FALSE", str(i)] + [str(v) for v in valeurs]
+        code, sortie = self.yad(*args)
+        gardes = {int(l) for l in sortie.split() if l.strip().isdigit()}
+        return code, gardes
+
+
+def echapper(t):
+    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def rappel(rapport, essai=False):
+    with open(rapport, encoding="utf-8-sig") as f:
+        plan = json.load(f)
+    f = Fenetres(essai)
+
+    # 1. Dossiers personnels
+    dossiers = [d for d in plan.get("dossiers", []) if d.get("octets", 0) > 0 and d.get("partition")]
+    if dossiers:
+        lignes = [(True, (d.get("nom", ""), taille(d.get("octets")), d.get("fichiers", 0),
+                          "OneDrive : fichiers en ligne non copiés" if d.get("dansLeNuage") else ""))
+                  for d in dossiers]
+        code, gardes = f.cases(
+            "<span size='large'>Vos dossiers de Windows</span>\n\n"
+            "Ils seront copiés dans votre compte AetherOS au premier démarrage, en arrière-plan. "
+            "Windows n'est pas modifié : les originaux restent à leur place.\n"
+            "Décochez ceux que vous ne voulez pas reprendre.",
+            ["Dossier", "Taille", "Fichiers", "Remarque"], lignes, 380)
+        if code == 0:
+            for i, d in enumerate(dossiers):
+                d["ignorer"] = i not in gardes
+
+    # 2. Logiciels réinstallés automatiquement (ceux qui existent sous Linux)
+    logiciels = plan.get("logiciels", [])
+    auto = [l for l in logiciels if l.get("statut") == "natif" and l.get("flatpak")]
+    autres = {}
+    for l in logiciels:
+        if l not in auto:
+            autres[l.get("statut", "essayer")] = autres.get(l.get("statut", "essayer"), 0) + 1
+    if auto:
+        lignes = [(True, (l.get("remplace") or l.get("nom", ""), l.get("nom", ""))) for l in auto]
+        resume = []
+        for cle, texte in (("inclus", "déjà inclus dans AetherOS"), ("equivalent", "remplacés par un équivalent"),
+                           ("jeu", "jeux à réinstaller depuis leur boutique"),
+                           ("compat", "à réinstaller avec l'outil de compatibilité"),
+                           ("essayer", "inconnus, à essayer"), ("windows", "restent sous Windows")):
+            if autres.get(cle):
+                resume.append(f"{autres[cle]} {texte}")
+        code, gardes = f.cases(
+            "<span size='large'>Logiciels installés automatiquement</span>\n\n"
+            "Ces logiciels de votre PC existent sous AetherOS. Ils seront téléchargés au premier démarrage, "
+            "dès que la connexion à Internet sera disponible.\n"
+            + (echapper("Les autres : " + ", ".join(resume) + ".") + "\n" if resume else "")
+            + "Décochez ceux que vous ne voulez pas.",
+            ["Sous AetherOS", "Sous Windows"], lignes, 420)
+        if code == 0:
+            for i, l in enumerate(auto):
+                l["ignorer"] = i not in gardes
+
+    # 3. Garder ou remplacer Windows : le choix se fait à l'étape « Disque » de l'installateur
+    code, _ = f.yad(
+        "--text=<span size='large'>Garder Windows ou le remplacer ?</span>\n\n"
+        "<b>Garder Windows</b> (conseillé) : à l'étape « Disque » de l'installateur, choisissez l'espace "
+        "libre laissé par la préparation. Windows reste démarrable, et vos dossiers pourront être importés.\n\n"
+        "<b>Remplacer Windows</b> : tout le disque est effacé, <b>vos dossiers de Windows avec</b>. "
+        "Ils ne pourront pas être importés. Sauvegardez-les d'abord sur un disque externe.",
+        "--button=Garder Windows:0", "--button=Remplacer Windows:2")
+    plan["windows"] = "remplacer" if code == 2 else "garder"
+    if plan["windows"] == "remplacer":
+        for d in plan.get("dossiers", []):
+            d["ignorer"] = True
+
+    os.makedirs(DOSSIER, exist_ok=True)
+    sortie = SORTIE if not essai else os.path.join(os.path.dirname(os.path.abspath(rapport)), "migration-choix.json")
+    with open(sortie, "w", encoding="utf-8") as fo:
+        json.dump(plan, fo, ensure_ascii=False, indent=1)
+    print(f"choix écrits dans {sortie} : windows={plan['windows']}, "
+          f"{sum(1 for d in plan.get('dossiers', []) if not d.get('ignorer'))} dossiers, "
+          f"{sum(1 for l in auto if not l.get('ignorer'))} logiciels")
+    return 0
+
+
+def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--essai":
+        return rappel(sys.argv[2], essai=True)
+    rapport = trouver_rapport()
+    if not rapport:
+        print("aucun rapport de Windows sur la partition EFI : installation ordinaire")
+        return 0
+    try:
+        return rappel(rapport)
+    except (OSError, ValueError) as err:
+        # Un rapport abîmé ne doit pas empêcher d'installer : on le garde tel quel, sans choix.
+        print(f"rapport illisible ({err}) : copié sans modification", file=sys.stderr)
+        shutil.copyfile(rapport, SORTIE)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

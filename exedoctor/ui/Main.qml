@@ -434,6 +434,36 @@ ApplicationWindow {
                 text: backend.state === "running" ? "Masquer" : "Fermer"
                 onClicked: { backend.cancel(); if (backend.state !== "running") win.close() }
             }
+            // Après un plantage : journal et pages d'aide (ProtonDB, PCGamingWiki, WineHQ)
+            ActionButton {
+                visible: backend.state === "error"
+                text: "Journal"
+                onClicked: backend.openLog()
+            }
+            Repeater {
+                model: backend.state === "error" ? backend.helpLinks.slice(0, 2) : []
+                delegate: ActionButton {
+                    required property var modelData
+                    text: modelData.name
+                    onClicked: backend.openUrl(modelData.url)
+                }
+            }
+            ActionButton {
+                visible: backend.state === "report" && win.info.sandbox === true
+                text: "Bac à sable"
+                onClicked: backend.launchSandbox()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: "Lancer isolé : sans accès à vos fichiers ni à Internet"
+            }
+            ActionButton {
+                visible: (backend.state === "report" || backend.state === "error") && win.info.modeWindows === true
+                text: "Mode Windows"
+                onClicked: backend.openInWindowsMode()
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: "Ouvrir dans le Windows intégré, dans une fenêtre"
+            }
             ActionButton {
                 visible: backend.state === "report" && win.info.windows === true
                 text: "Redémarrer sous Windows"

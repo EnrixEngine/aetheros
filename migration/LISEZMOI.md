@@ -28,6 +28,10 @@ Si l'on quitte l'installateur sans installer, le PC redémarre sous Windows.
     powershell -ExecutionPolicy Bypass -File analyse.ps1
     powershell -ExecutionPolicy Bypass -File preparer.ps1 -Iso aetheros-AAAAMMJJ.iso
 
+`analyse.ps1` laisse son rapport sur le bureau (`AetherOS-analyse.json`) ; `preparer.ps1` le reprend tout
+seul et le remet à l'installateur. Au démarrage de l'installateur, un écran rappelle les dossiers et les
+logiciels qui seront repris, laisse décocher ce qu'on ne veut pas, et rappelle comment garder Windows.
+
 La seconde commande ne fait que simuler : elle affiche ce qui serait fait. Pour préparer réellement,
 ouvrir la console en tant qu'administrateur et ajouter `-Appliquer` (le script demande de taper OUI),
 puis redémarrer. Pour revenir en arrière depuis Windows :
@@ -40,8 +44,10 @@ puis redémarrer. Pour revenir en arrière depuis Windows :
   partition du disque, dans une machine virtuelle, à partir d'un chargeur Linux déjà installé.
 - Pas encore exécuté : la préparation réelle sous Windows (réduction, écriture, entrée de démarrage)
   et le retour en arrière ; le démarrage par le chargeur copié sur la partition EFI ; Secure Boot.
-- Pas encore écrit : l'écran de l'installateur qui rappelle ce qui sera importé et propose de garder ou
-  de remplacer Windows ; l'import des dossiers et des logiciels au premier démarrage ; le nettoyage de
-  la partition de l'installateur après installation.
+- Écrit, vérifié en machine virtuelle : l'import des dossiers au premier démarrage.
+- Écrit, pas encore essayé en machine virtuelle : l'écran de rappel de l'installateur
+  (`distro/live/src/aetheros-rappel`), le dépôt des choix dans le système installé, la réinstallation
+  des logiciels reconnus.
+- Pas encore écrit : le nettoyage de la partition de l'installateur après installation.
 - Point ouvert : l'installateur tourne depuis une partition du disque qu'il installe. Remplacer Windows
   ne pourra donc pas effacer cette partition pendant l'installation ; elle devra être récupérée ensuite.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Magasin
+Comment=Applications, lanceurs de jeux et programmes Windows, avec la compatibilité calculée pour ce PC
+Exec=aetheros-magasin %u
+Icon=aetheros-magasin
+Terminal=false
+Categories=System;PackageManager;
+Keywords=magasin;store;applications;jeux;installer;logiciels;flathub;
+StartupWMClass=aetheros-magasin

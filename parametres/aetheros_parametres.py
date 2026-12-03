@@ -9,6 +9,7 @@ accessibles par « Réglages avancés », qui ouvre le module KDE correspondant.
     aetheros-parametres [page]
 """
 import json
+import re
 import os
 import shlex
 import shutil
@@ -32,10 +33,10 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
-            "apparence": "kcm_lookandfeel"}
+            "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
 
 def sh(cmd, timeout=15):
     """Lance une commande ; renvoie (code, sortie, erreur) sans jamais lever d'exception."""
@@ -373,9 +374,147 @@ def current_wallpaper():
     return ""
 
 
+STYLES = os.path.join(HOME, ".local/share/aetheros/styles")
+PRECEDENT = os.path.join(STYLES, ".precedent.json")
+ACCENT_DEFAUT = "#3ee0e0"
+
+
+def kread(group, key, file="kdeglobals"):
+    return sh(["kreadconfig6", "--file", file, "--group", group, "--key", key])[1]
+
+
+def current_style():
+    """Ce qui fait l'apparence du bureau : thème global, couleurs, accent, fond d'écran."""
+    accent = ""
+    raw = kread("General", "AccentColor")
+    try:
+        r, g, b = (int(x) for x in raw.split(",")[:3])
+        accent = f"#{r:02x}{g:02x}{b:02x}"
+    except ValueError:
+        if raw.startswith("#"):
+            accent = raw[:7].lower()
+    return {"lookandfeel": kread("KDE", "LookAndFeelPackage"), "couleurs": kread("General", "ColorScheme"),
+            "accent": accent or ACCENT_DEFAUT, "accentFond": kread("General", "accentColorFromWallpaper") == "true",
+            "fond": current_wallpaper()}
+
+
+def saved_styles():
+    out = []
+    try:
+        names = sorted(os.listdir(STYLES))
+    except OSError:
+        names = []
+    for name in names:
+        if not name.endswith(".json") or name.startswith("."):
+            continue
+        try:
+            with open(os.path.join(STYLES, name), encoding="utf-8") as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            continue
+        st["id"] = name[:-5]
+        out.append(st)
+    return out
+
+
 def load_apparence():
-    return {"wallpapers": wallpapers(), "wallpaper": current_wallpaper(),
-            "theme": "sombre" if is_dark() else "clair"}
+    cur = current_style()
+    return {"wallpapers": wallpapers(), "wallpaper": cur["fond"],
+            "theme": "sombre" if is_dark() else "clair", "accent": cur["accent"], "accentFond": cur["accentFond"],
+            "styles": saved_styles(), "precedent": os.path.exists(PRECEDENT)}
+
+
+# --------------------------------------------------------------------------- Comptes
+COMPTES = "/usr/libexec/aetheros-comptes"
+
+
+def load_comptes():
+    import pwd
+    _, out, _ = sh(["getent", "group", "wheel"])
+    admins = set(out.split(":")[3].split(",")) if out.count(":") >= 3 else set()
+    me = pwd.getpwuid(os.getuid()).pw_name
+    users = []
+    for u in pwd.getpwall():
+        if not 1000 <= u.pw_uid < 60000 or u.pw_shell.endswith(("nologin", "false")):
+            continue
+        users.append({"login": u.pw_name, "name": u.pw_gecos.split(",")[0] or u.pw_name,
+                      "admin": u.pw_name in admins, "me": u.pw_name == me})
+    users.sort(key=lambda x: (not x["me"], x["name"].lower()))
+    return {"users": users, "admins": sum(1 for x in users if x["admin"])}
+
+
+# --------------------------------------------------------------------------- Jeux
+JEUX_CONF = os.path.join(HOME, ".config/aetheros/jeux.json")
+MANGOHUD_ENV = os.path.join(HOME, ".config/environment.d/90-aetheros-performances.conf")
+MANGOHUD_CONF = os.path.join(HOME, ".config/MangoHud/MangoHud.conf")
+ENREGISTREUR = "com.dec05eba.gpu_screen_recorder"
+
+
+def jeux_conf():
+    try:
+        with open(JEUX_CONF, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def load_jeux():
+    cartes = gpus()
+    return {"mangohud": bool(shutil.which("mangohud")),
+            "performances": "MANGOHUD=1" in read(MANGOHUD_ENV),
+            "enregistreur": sh(["flatpak", "info", ENREGISTREUR], 10)[0] == 0,
+            "gamemode": bool(shutil.which("gamemoderun")),
+            "cartes": cartes, "deuxCartes": len(cartes) > 1 and bool(shutil.which("switcherooctl")),
+            "carteDediee": jeux_conf().get("carte_dediee", True) is not False}
+
+
+# --------------------------------------------------------------------------- Périphériques
+# Fabricant USB → marque et outils libres qui savent régler ses appareils (sans le logiciel Windows).
+OUTILS = {
+    "solaar": {"nom": "Solaar", "flatpak": "io.github.pwr_solaar.solaar",
+               "role": "Récepteurs, souris et claviers Logitech : batterie, boutons, appairage"},
+    "piper": {"nom": "Piper", "flatpak": "org.freedesktop.Piper",
+              "role": "Souris de jeu : sensibilité (DPI), boutons, éclairage"},
+    "openrgb": {"nom": "OpenRGB", "flatpak": "org.openrgb.OpenRGB",
+                "role": "Éclairage RGB de presque toutes les marques, au même endroit"},
+    "tablette": {"nom": "Tablette graphique", "kcm": "kcm_tablet", "role": "Zone, pression et boutons du stylet"},
+    "manette": {"nom": "Reconnue automatiquement", "role": "Manettes : prêtes pour Steam et les jeux, sans rien installer"},
+}
+FABRICANTS = {
+    "046d": ("Logitech", ["solaar", "piper", "openrgb"]), "1532": ("Razer", ["openrgb", "piper"]),
+    "1b1c": ("Corsair", ["openrgb"]), "1038": ("SteelSeries", ["openrgb", "piper"]),
+    "0951": ("HyperX", ["openrgb"]), "03f0": ("HyperX", ["openrgb"]), "0b05": ("ASUS", ["openrgb"]),
+    "1e71": ("NZXT", ["openrgb"]), "3633": ("Glorious", ["openrgb"]), "258a": ("Glorious", ["openrgb"]),
+    "1044": ("Gigabyte", ["openrgb"]), "1462": ("MSI", ["openrgb"]), "0738": ("Mad Catz", ["piper"]),
+    "056a": ("Wacom", ["tablette"]), "28bd": ("XP-Pen", ["tablette"]), "256c": ("Huion", ["tablette"]),
+    "045e": ("Microsoft (Xbox)", ["manette"]), "054c": ("Sony (PlayStation)", ["manette"]),
+    "057e": ("Nintendo", ["manette"]), "2dc8": ("8BitDo", ["manette"]), "0f0d": ("Hori", ["manette"]),
+}
+
+
+def flatpaks_installes():
+    return set(sh(["flatpak", "list", "--app", "--columns=application"], 20)[1].split())
+
+
+def load_peripheriques():
+    poses = flatpaks_installes()
+    appareils = []
+    for ligne in sh(["lsusb"], 10)[1].splitlines():
+        parts = ligne.split()
+        if len(parts) < 6 or "root hub" in ligne:
+            continue
+        vid = parts[5].split(":")[0].lower()
+        if vid not in FABRICANTS:
+            continue
+        marque, outils = FABRICANTS[vid]
+        nom = " ".join(parts[6:])
+        nom = re.sub(r"^.*?\b(Inc\.|Corp\.|Co\.,? ?Ltd\.?|Ltd\.?|GmbH|LLC|Technology Co\.)\s*", "", nom) or nom or marque
+        if any(a["nom"] == nom for a in appareils):
+            continue
+        appareils.append({"nom": nom, "marque": marque, "outils": [
+            dict(OUTILS[o], id=o, installe=OUTILS[o].get("flatpak", "") in poses or "flatpak" not in OUTILS[o])
+            for o in outils]})
+    return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows"))}
 
 
 # --------------------------------------------------------------------------- Programmes Windows
@@ -396,7 +535,14 @@ def load_windows():
             used = ""
         items.append({"name": name, "path": path, "size": human(int(size)) if size.isdigit() else "",
                       "used": used})
-    return {"items": items}
+    mode = {}
+    if shutil.which("aetheros-mode-windows"):
+        code, out, _ = sh(["aetheros-mode-windows", "etat"], 60)
+        try:
+            mode = json.loads(out) if code == 0 else {}
+        except ValueError:
+            mode = {}
+    return {"items": items, "mode": mode}
 
 
 # --------------------------------------------------------------------------- Sécurité
@@ -465,6 +611,7 @@ def load_maj():
         deps = []
     booted = next((d for d in deps if d.get("booted")), {})
     staged = next((d for d in deps if d.get("staged")), None)
+    previous = next((d for d in deps if not d.get("booted") and not d.get("staged")), None)
 
     def day(d):
         try:
@@ -472,11 +619,21 @@ def load_maj():
         except (TypeError, ValueError):
             return ""
     return {"version": booted.get("version", ""), "date": day(booted), "restart": staged is not None,
-            "stagedDate": day(staged) if staged else ""}
+            "stagedDate": day(staged) if staged else "",
+            "previous": ({"version": previous.get("version", ""), "date": day(previous)} if previous else {})}
+
+
+# Réglages du bureau remis à zéro par « Remettre le bureau comme au premier jour » (ceux d'AetherOS
+# s'appliquent de nouveau à la prochaine ouverture de session). Le clavier et l'écran sont gardés.
+BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc", "kwinrc", "kdeglobals",
+          "kglobalshortcutsrc", "kwinrulesrc", "breezerc", "kcminputrc", "ksplashrc", "kscreenlockerrc",
+          "dolphinrc", "konsolerc", "krunnerrc", "plasmanotifyrc", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini"]
 
 
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
-           "bluetooth": load_bluetooth, "apparence": load_apparence, "windows": load_windows,
+           "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
+           "peripheriques": load_peripheriques,
+           "windows": load_windows,
            "securite": load_securite, "maj": load_maj}
 
 
@@ -708,6 +865,7 @@ class Backend(QObject):
         package, wallpaper = THEMES[mode]
 
         def job():
+            self._snapshot()
             code, _, err = sh(["plasma-apply-lookandfeel", "--apply", package], 60)
             if code != 0:
                 self._said.emit("Le thème n'a pas pu être appliqué." + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
@@ -719,6 +877,149 @@ class Backend(QObject):
                 # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
                 sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
             self._themed.emit(is_dark())
+            self._load("apparence")
+        self._thread(job)
+
+    # ---- styles (gestionnaire de thèmes)
+    def _snapshot(self):
+        """Garde le style actuel pour « Revenir au style précédent »."""
+        try:
+            os.makedirs(STYLES, exist_ok=True)
+            with open(PRECEDENT, "w", encoding="utf-8") as f:
+                json.dump(current_style(), f)
+        except OSError:
+            pass
+
+    def _apply_style(self, st):
+        cur = current_style()
+        if st.get("lookandfeel") and st["lookandfeel"] != cur["lookandfeel"]:
+            sh(["plasma-apply-lookandfeel", "--apply", st["lookandfeel"]], 60)
+        sh(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "accentColorFromWallpaper",
+            "true" if st.get("accentFond") else "false"])
+        cmd = ["plasma-apply-colorscheme"]
+        if not st.get("accentFond"):
+            cmd += ["--accent-color", st.get("accent") or ACCENT_DEFAUT]
+        sh(cmd + [st.get("couleurs") or "AETHER"], 30)
+        if st.get("fond") and os.path.exists(st["fond"]) and st["fond"] != cur["fond"]:
+            sh(["plasma-apply-wallpaperimage", st["fond"]], 30)
+        sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
+        self._themed.emit(is_dark())
+
+    @Slot(str)
+    def setAccent(self, color):
+        def job():
+            self._snapshot()
+            st = current_style()
+            st["accentFond"] = color == "fond"
+            if color != "fond":
+                st["accent"] = color
+            self._apply_style(st)
+            self._load("apparence")
+        self._thread(job)
+
+    @Slot(str)
+    def saveStyle(self, name):
+        name = name.strip()[:60]
+        if not name:
+            return
+        st = dict(current_style(), nom=name, date=time.strftime("%d/%m/%Y"))
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "style"
+        try:
+            os.makedirs(STYLES, exist_ok=True)
+            with open(os.path.join(STYLES, slug + ".json"), "w", encoding="utf-8") as f:
+                json.dump(st, f, ensure_ascii=False, indent=1)
+        except OSError:
+            self._on_said("Le style n'a pas pu être enregistré.", "bad")
+            return
+        self._on_said(f"Style « {name} » enregistré.", "ok")
+        self.refresh("apparence")
+
+    def _style_file(self, ident):
+        return os.path.join(STYLES, os.path.basename(ident) + ".json")
+
+    @Slot(str)
+    def applyStyle(self, ident):
+        def job():
+            path = PRECEDENT if ident == ".precedent" else self._style_file(ident)
+            try:
+                with open(path, encoding="utf-8") as f:
+                    st = json.load(f)
+            except (OSError, ValueError):
+                self._said.emit("Ce style est illisible.", "bad")
+                return
+            if ident != ".precedent":
+                self._snapshot()
+            self._apply_style(st)
+            if ident == ".precedent":
+                try:
+                    os.remove(PRECEDENT)
+                except OSError:
+                    pass
+            self._said.emit("Style appliqué.", "ok")
+            self._load("apparence")
+        self._thread(job)
+
+    @Slot(str)
+    def deleteStyle(self, ident):
+        try:
+            os.remove(self._style_file(ident))
+        except OSError:
+            pass
+        self.refresh("apparence")
+
+    @Slot(str)
+    def exportStyle(self, ident):
+        """Un fichier .aetherstyle (style + fond d'écran) dans les téléchargements, à partager."""
+        import zipfile
+        try:
+            with open(self._style_file(ident), encoding="utf-8") as f:
+                st = json.load(f)
+            dest = os.path.join(sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, ident + ".aetherstyle")
+            with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+                fond = st.get("fond", "")
+                if fond and os.path.isfile(fond):
+                    z.write(fond, "fond" + os.path.splitext(fond)[1].lower())
+                    st["fond"] = "fond" + os.path.splitext(fond)[1].lower()
+                z.writestr("style.json", json.dumps(st, ensure_ascii=False, indent=1))
+        except (OSError, ValueError) as err:
+            self._on_said(f"Le style n'a pas pu être exporté ({err}).", "bad")
+            return
+        self._on_said(f"Style exporté : {dest}", "ok")
+
+    @Slot()
+    def importStyle(self):
+        def job():
+            import zipfile
+            code, out, _ = sh(["kdialog", "--title", "Importer un style", "--getopenfilename",
+                               sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "Styles AetherOS (*.aetherstyle)"], 600)
+            if code != 0 or not out:
+                return
+            try:
+                with zipfile.ZipFile(out) as z:
+                    st = json.loads(z.read("style.json"))
+                    nom = str(st.get("nom") or os.path.splitext(os.path.basename(out))[0])[:60]
+                    slug = re.sub(r"[^a-z0-9]+", "-", nom.lower()).strip("-") or "style"
+                    fond = os.path.basename(str(st.get("fond", "")))
+                    if fond and fond in z.namelist() and re.fullmatch(r"fond\.(jpe?g|png|webp|jxl|avif)", fond):
+                        dossier = os.path.join(STYLES, "fonds")
+                        os.makedirs(dossier, exist_ok=True)
+                        cible = os.path.join(dossier, slug + os.path.splitext(fond)[1])
+                        with open(cible, "wb") as f:
+                            f.write(z.read(fond))
+                        st["fond"] = cible
+                    else:
+                        st["fond"] = ""
+                keep = {k: st.get(k) for k in ("lookandfeel", "couleurs", "accent", "accentFond", "fond")}
+                keep.update(nom=nom, date=time.strftime("%d/%m/%Y"))
+                if keep["accent"] and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(keep["accent"])):
+                    keep["accent"] = ACCENT_DEFAUT
+                os.makedirs(STYLES, exist_ok=True)
+                with open(os.path.join(STYLES, slug + ".json"), "w", encoding="utf-8") as f:
+                    json.dump(keep, f, ensure_ascii=False, indent=1)
+            except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+                self._said.emit("Ce fichier n'est pas un style AetherOS.", "bad")
+                return
+            self._said.emit(f"Style « {nom} » importé.", "ok")
             self._load("apparence")
         self._thread(job)
 
@@ -752,6 +1053,123 @@ class Backend(QObject):
             return
         self._act("windows", ["gio", "trash", real], ok="Le programme a été placé dans la corbeille.",
                   fail="Le programme n'a pas pu être retiré.", timeout=120)
+
+    # ---- comptes
+    def _compte(self, args, ok, entree=None):
+        def job():
+            try:
+                p = subprocess.run(["pkexec", COMPTES, *args], capture_output=True, text=True, timeout=300,
+                                   input=entree, stdin=None if entree is not None else subprocess.DEVNULL)
+                code, err = p.returncode, p.stderr.strip()
+            except (OSError, subprocess.SubprocessError) as e:
+                code, err = 1, str(e)
+            if code == 0:
+                self._said.emit(ok, "ok")
+            elif code not in (126, 127):          # 126 : fenêtre d'autorisation fermée
+                self._said.emit("Le changement n'a pas été fait" + (f" : {err.splitlines()[-1]}." if err else "."), "bad")
+            self._load("comptes")
+        self._thread(job)
+
+    @Slot(str, str, str, bool)
+    def addAccount(self, name, login, password, admin):
+        self._compte(["ajouter", login, name, "oui" if admin else "non"],
+                     f"Le compte « {name} » est créé. Il apparaît à l'écran de connexion.", entree=password + "\n")
+
+    @Slot(str, bool)
+    def setAdmin(self, login, admin):
+        self._compte(["admin", login, "oui" if admin else "non"],
+                     "Ce compte peut maintenant tout régler." if admin else "Ce compte est maintenant un compte standard.")
+
+    @Slot(str)
+    def removeAccount(self, login):
+        self._compte(["supprimer", login], "Le compte et ses fichiers ont été supprimés.")
+
+    @Slot(str, result=str)
+    def loginFor(self, name):
+        import unicodedata
+        t = unicodedata.normalize("NFKD", name)
+        t = "".join(c for c in t if not unicodedata.combining(c)).lower().split()
+        t = "".join(ch for ch in (t[0] if t else "") if ch.isalnum() or ch in "-_")
+        return ("u" + t if t and not t[0].isalpha() else t)[:32]
+
+    # ---- jeux
+    @Slot(bool)
+    def setPerformances(self, on):
+        """Indicateur MangoHud : chargé dans tous les jeux (caché tant qu'on n'appuie pas sur le raccourci)."""
+        try:
+            if on:
+                if not os.path.exists(MANGOHUD_CONF):
+                    os.makedirs(os.path.dirname(MANGOHUD_CONF), exist_ok=True)
+                    shutil.copyfile("/usr/share/aetheros/MangoHud.conf", MANGOHUD_CONF)
+                os.makedirs(os.path.dirname(MANGOHUD_ENV), exist_ok=True)
+                with open(MANGOHUD_ENV, "w", encoding="utf-8") as f:
+                    f.write("# Indicateur de performances dans les jeux (Paramètres > Jeux)\nMANGOHUD=1\n")
+            elif os.path.exists(MANGOHUD_ENV):
+                os.remove(MANGOHUD_ENV)
+        except OSError:
+            self._on_said("Le réglage n'a pas pu être enregistré.", "bad")
+        else:
+            self._on_said("Actif à la prochaine ouverture de session." if on else
+                          "Désactivé à la prochaine ouverture de session.", "ok")
+        self.refresh("jeux")
+
+    @Slot(bool)
+    def setDedicatedGpu(self, on):
+        conf = jeux_conf()
+        conf["carte_dediee"] = bool(on)
+        os.makedirs(os.path.dirname(JEUX_CONF), exist_ok=True)
+        with open(JEUX_CONF, "w", encoding="utf-8") as f:
+            json.dump(conf, f, indent=1)
+        self.refresh("jeux")
+
+    @Slot()
+    def openRecorder(self):
+        if self._data["jeux"].get("enregistreur"):
+            self._thread(sh, ["flatpak", "run", ENREGISTREUR])
+            return
+        self._on_said("Installation de l'enregistreur…", "info")
+        self._act("jeux", ["sh", "-c", "flatpak remote-add --user --if-not-exists flathub "
+                           "https://dl.flathub.org/repo/flathub.flatpakrepo && "
+                           f"flatpak install --user --noninteractive -y flathub {ENREGISTREUR}"],
+                  ok="Enregistreur installé.", fail="L'enregistreur n'a pas pu être installé.", timeout=900)
+
+    # ---- périphériques
+    @Slot(str)
+    def deviceTool(self, ident):
+        outil = OUTILS.get(ident)
+        if not outil:
+            return
+        if outil.get("kcm"):
+            self._thread(sh, ["kcmshell6", outil["kcm"]])
+            return
+        app = outil.get("flatpak")
+        if not app:
+            return
+        if app in flatpaks_installes():
+            self._thread(sh, ["flatpak", "run", app])
+            return
+        self._on_said(f"Installation de {outil['nom']}…", "info")
+        self._act("peripheriques", ["sh", "-c", "flatpak remote-add --user --if-not-exists flathub "
+                                    "https://dl.flathub.org/repo/flathub.flatpakrepo && "
+                                    f"flatpak install --user --noninteractive -y flathub {app}"],
+                  ok=f"{outil['nom']} est installé.", fail=f"{outil['nom']} n'a pas pu être installé.", timeout=900)
+
+    # ---- mode Windows intégré
+    @Slot(str)
+    def windowsMode(self, action):
+        if action not in ("installer", "demarrer", "arreter", "bureau", "supprimer"):
+            return
+        if action == "bureau":
+            subprocess.Popen(["aetheros-mode-windows", "bureau"], stdin=subprocess.DEVNULL, start_new_session=True)
+            return
+        textes = {"installer": ("Préparation du mode Windows…", "Windows s'installe en arrière-plan (30 à 60 minutes).",
+                                "Le mode Windows n'a pas pu être préparé."),
+                  "demarrer": ("Démarrage de Windows…", "Windows est démarré.", "Windows n'a pas démarré."),
+                  "arreter": ("Arrêt de Windows…", "Windows est arrêté.", "Windows ne s'est pas arrêté."),
+                  "supprimer": ("Suppression…", "Le mode Windows et son disque ont été supprimés.", "La suppression a échoué.")}
+        debut, ok, ko = textes[action]
+        self._on_said(debut, "info")
+        self._act("windows", ["aetheros-mode-windows", action], ok=ok, fail=ko, timeout=3600)
 
     # ---- Windows en double démarrage
     @Slot()
@@ -856,6 +1274,30 @@ class Backend(QObject):
                 self._update.emit("error", last or "La mise à jour a échoué.")
             self._load("maj")
         self._thread(job)
+
+    @Slot()
+    def rollback(self):
+        self._act("maj", ["rpm-ostree", "rollback"], ok="La version précédente sera utilisée au prochain redémarrage.",
+                  fail="Le retour à la version précédente a échoué.", timeout=300)
+
+    @Slot()
+    def resetDesktop(self):
+        """Range les réglages du bureau dans une sauvegarde, puis ferme la session."""
+        cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+        dest = os.path.join(HOME, ".local/share/aetheros/sauvegardes", "bureau-" + time.strftime("%Y%m%d-%H%M%S"))
+        moved = 0
+        for name in BUREAU:
+            src = os.path.join(cfg, name)
+            if os.path.exists(src):
+                os.makedirs(os.path.dirname(os.path.join(dest, name)), exist_ok=True)
+                try:
+                    shutil.move(src, os.path.join(dest, name))
+                    moved += 1
+                except OSError:
+                    pass
+        self._on_said(f"Réglages rangés dans {dest}. Fermeture de la session…", "ok")
+        self._thread(sh, ["dbus-send", "--session", "--type=method_call", "--dest=org.kde.Shutdown",
+                          "/Shutdown", "org.kde.Shutdown.logout"])
 
     @Slot()
     def restart(self):

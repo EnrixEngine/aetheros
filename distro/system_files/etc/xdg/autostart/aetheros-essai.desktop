@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Mode essai d'AetherOS
+Comment=Envoie le rapport d'essai vers le dépôt privé, seulement sur une version d'essai
+Exec=/usr/libexec/aetheros-essai --session
+NoDisplay=true
+X-KDE-autostart-phase=2

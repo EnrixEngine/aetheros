@@ -1,0 +1,10 @@
+# Raccourcis par défaut d'AetherOS, façon Windows (l'utilisateur peut les changer dans
+# Réglages avancés > Raccourcis). Format : réglage actuel, réglage par défaut, libellé.
+[kwin]
+Overview=Meta+Tab\tMeta+W,Meta+Tab\tMeta+W,Basculer vers la vue d'ensemble
+Window Maximize=Meta+Up,Meta+Up,Agrandir la fenêtre
+Window Minimize=Meta+Down,Meta+Down,Réduire la fenêtre
+
+[plasmashell]
+next activity=none,none,Passer à l'activité suivante
+previous activity=none,none,Passer à l'activité précédente

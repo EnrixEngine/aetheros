@@ -99,12 +99,12 @@ def build(name, label, ink, panel, dialog, tooltip, focus, panel_alpha, border_a
     global OUT
     OUT = os.path.join(BASE, name)
 
-    # --- Barre du bas : pastille de verre, filet de lumière d'un pixel.
-    # --- Panneau du haut (heure) : aucun fond, le texte repose directement sur le fond d'écran.
-    body, w, h = frame("", 0, 0, 16, 32, (panel, panel_alpha), (ink, border_alpha))
+    # --- Barre du bas : pastille de verre très arrondie, filet de lumière d'un pixel.
+    # --- Panneau du haut (s'il est ajouté) : aucun fond, le texte repose directement sur le fond d'écran.
+    body, w, h = frame("", 0, 0, 22, 32, (panel, panel_alpha), (ink, border_alpha))
     clear, _, h2 = frame("north", 0, h + 20, 16, 32, (ink, 0.0), (ink, 0.0))
     write("widgets/panel-background.svg",
-          svg("\n".join([body, hints("", 5, 5, 10, 10, -50), clear, hints("north", 4, 4, 6, 6, -30)]), w, h + 20 + h2))
+          svg("\n".join([body, hints("", 5, 5, 14, 14, -50), clear, hints("north", 4, 4, 6, 6, -30)]), w, h + 20 + h2))
 
     # --- Fenêtres surgissantes (menu, zone de notification, infobulles)
     body, w, h = frame("", 0, 0, 14, 32, (dialog, 0.94), (ink, border_alpha))

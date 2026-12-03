@@ -1,0 +1,10 @@
+[Unit]
+Description=Mise à jour des règles YARA d'AetherOS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aetheros-yara
+Nice=10
+IOSchedulingClass=idle

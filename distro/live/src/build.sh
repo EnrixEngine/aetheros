@@ -60,15 +60,27 @@ CSS
 grep -q -- '--pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 9.375rem' "${css}"
 gzip -9 "${css}"
 
+install -Dm755 "$SRC/aetheros-rappel" /usr/libexec/aetheros-rappel
 install -Dm644 "$SRC/aetheros.conf" /etc/anaconda/profile.d/aetheros.conf
 # L'installateur reprend le nom du système du support : il doit dire « AetherOS »
 # (l'identifiant technique de la base, ID=bazzite, ne change pas).
 sed -i -e 's/^NAME=.*/NAME="AetherOS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="AetherOS 0.1"/' /usr/lib/os-release
 echo "AetherOS 0.1" > /etc/system-release
-sed "s|@PAYLOAD_IMAGE@|${PAYLOAD_IMAGE}|g" "$SRC/installation.ks" >> /usr/share/anaconda/interactive-defaults.ks
+install -d /usr/share/aetheros/installateur
+sed "s|@PAYLOAD_IMAGE@|${PAYLOAD_IMAGE}|g" "$SRC/commun.ks" > /usr/share/aetheros/installateur/commun.ks
+cat "$SRC/installation.ks" >> /usr/share/anaconda/interactive-defaults.ks
+# Installateur AetherOS : même interface du début à la fin ; Anaconda reste l'installateur avancé
+install -m644 "$SRC"/installateur/* /usr/share/aetheros/installateur/
+install -Dm755 "$SRC/aetheros-installateur" /usr/bin/aetheros-installateur
+install -Dm755 "$SRC/aetheros-installateur-racine" /usr/libexec/aetheros-installateur-racine
+# Ce qui demande les droits d'administrateur passe par un seul outil, permis sans mot de passe en session live
+echo 'liveuser ALL=(root) NOPASSWD: /usr/libexec/aetheros-installateur-racine' > /etc/sudoers.d/aetheros-installateur
+chmod 440 /etc/sudoers.d/aetheros-installateur
+python3 -m py_compile /usr/share/aetheros/installateur/aetheros_installateur.py
 
 # L'installateur s'ouvre tout seul à l'arrivée sur le bureau
 install -Dm644 "$SRC/aetheros-installer.desktop" /etc/xdg/autostart/aetheros-installer.desktop
+install -Dm644 "$SRC/aetheros-installer.desktop" /usr/share/applications/aetheros-installateur.desktop
 
 # Session en français, clavier français (l'installateur permet d'en choisir d'autres)
 echo 'LANG=fr_FR.UTF-8' > /etc/locale.conf

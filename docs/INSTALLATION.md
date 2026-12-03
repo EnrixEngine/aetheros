@@ -60,6 +60,33 @@ autres appareils ; le choix se modifie dans Paramètres > Sécurité.
 Les mises à jour arrivent ensuite toutes seules ; Paramètres > Mises à jour indique quand un
 redémarrage les applique.
 
+## Sans clé USB, depuis Windows
+
+Le dossier `migration/` permet de préparer l'installation directement depuis Windows, et de reprendre
+ses dossiers personnels et ses logiciels : voir `migration/LISEZMOI.md`. Au démarrage de
+l'installateur, un écran rappelle alors ce qui sera repris, laisse décocher ce qu'on ne veut pas, et
+rappelle de choisir l'espace libre pour garder Windows.
+
+## En cas de problème : le rapport d'essai
+
+Menu > « Rapport d'essai » écrit sur le bureau un fichier texte `AetherOS-rapport-….txt` : matériel,
+Secure Boot, disques, journaux de l'installation, import depuis Windows, applications et erreurs du
+système. Rien n'est envoyé : c'est à vous de le transmettre. Si l'installation elle-même échoue, ce
+rapport est écrit tout seul sur le bureau de la clé (`AetherOS-rapport-installation.txt`).
+Sous Windows, `preparer.ps1` laisse aussi son journal sur le bureau (`AetherOS-preparation.log`).
+
+## Version d'essai
+
+Une ISO construite avec l'option « essai » installe la version en cours d'essai, pas la version publiée.
+Sur cette version seulement, le rapport d'essai part tout seul vers un dépôt GitHub **privé**
+(`EnrixEngine/aetheros-essais`) trois minutes après l'ouverture de session, puis toutes les heures.
+La clé d'envoi (clé GitHub limitée à ce dépôt, permission « Contents » en écriture) est demandée une
+seule fois dans une fenêtre et reste sur l'ordinateur ; elle n'est ni dans le code ni sur la clé USB.
+Menu > « Envoyer le rapport d'essai » l'envoie tout de suite ; `/usr/libexec/aetheros-essai --oublier`
+efface la clé. Sur la version publiée, rien n'est jamais envoyé.
+Une fois l'essai fini, pour revenir à la version publiée :
+`sudo bootc switch ghcr.io/enrixengine/aetheros:latest` puis redémarrer.
+
 ## Limites connues de cette version
 
 - L'installateur est celui de Fedora (Anaconda), en français mais pas encore à l'apparence d'AetherOS.

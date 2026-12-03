@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "AETHER"}],
+        "Category": "Multimedia",
+        "Description": "Lecteur de musique de la barre : pochette et pause, carte en verre au clic",
+        "Icon": "media-playback-start",
+        "Id": "org.aetheros.musique",
+        "License": "GPL-3.0",
+        "Name": "Musique",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
