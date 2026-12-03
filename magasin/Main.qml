@@ -135,44 +135,66 @@ ApplicationWindow {
         }
     }
 
-    // Icône de l'application (catalogue Flathub), ou logo du lanceur au centre d'une orbite dont le
-    // point de lumière change de place d'une fiche à l'autre. À défaut des deux : l'initiale.
+    // Icône de l'application (catalogue Flathub), ou logo du lanceur, au centre d'une orbite.
+    // À défaut des deux : l'initiale. Pendant un téléchargement, une bille de lumière tourne sur
+    // l'orbite et sa traînée s'allonge avec l'avancement.
     component Tile: Item {
         id: tile
         property string source: ""
         property string letter: "?"
         property string logo: ""            // tracé SVG du logo, dans une case de 24
-        readonly property real angle: (letter.charCodeAt(0) * 47) % 360
+        property var prog: null             // téléchargement en cours : { texte, pourcent }
+        readonly property bool image: tileImage.status === Image.Ready
+        readonly property bool actif: !!prog
+        readonly property real part: actif ? Math.max(0.12, Math.min(1, prog.pourcent / 100)) : 0
         implicitWidth: 52; implicitHeight: 52
-        Image { id: tileImage; anchors.fill: parent; anchors.margins: 2; source: tile.source; sourceSize.width: 128; sourceSize.height: 128; fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true }
+        Image {
+            id: tileImage
+            anchors.fill: parent; anchors.margins: 2
+            source: tile.source
+            sourceSize.width: 128; sourceSize.height: 128
+            fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true
+            scale: tile.actif ? 0.7 : 1
+            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        }
         Item {
-            visible: tileImage.status !== Image.Ready
             anchors.centerIn: parent
             width: 52; height: 52
             scale: tile.width / 52
-            Rectangle { anchors.centerIn: parent; width: 38; height: 38; radius: 19; color: win.veil(0.06) }
+            Rectangle { anchors.centerIn: parent; visible: !tile.image; width: 38; height: 38; radius: 19; color: win.veil(0.06) }
             Shape {
                 anchors.fill: parent
+                visible: !tile.image || tile.actif
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     strokeColor: win.veil(0.14); strokeWidth: 1; fillColor: "transparent"
                     PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: 0; sweepAngle: 360 }
                 }
-                ShapePath {
-                    strokeColor: win.accentInk; strokeWidth: 1.5; fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: tile.angle - 80; sweepAngle: 80 }
+            }
+            Item {
+                id: bille
+                anchors.fill: parent
+                visible: tile.actif
+                RotationAnimation on rotation { running: tile.actif; loops: Animation.Infinite; from: 0; to: 360; duration: 1700 }
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: win.accentInk; strokeWidth: 1.6; fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: 26; centerY: 26; radiusX: 25; radiusY: 25
+                            startAngle: -90 - sweepAngle
+                            sweepAngle: 352 * trainee.part
+                        }
+                    }
                 }
+                QtObject { id: trainee; property real part: tile.part; Behavior on part { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
+                Rectangle { x: 26 - 2.75; y: 1 - 2.75; width: 5.5; height: 5.5; radius: 2.75; color: win.dark ? "#eaffff" : win.accentInk }
             }
-            Rectangle {
-                width: 5; height: 5; radius: 2.5
-                x: 26 + 25 * Math.cos(tile.angle * Math.PI / 180) - 2.5
-                y: 26 + 25 * Math.sin(tile.angle * Math.PI / 180) - 2.5
-                color: win.dark ? "#eaffff" : win.accentInk
-            }
-            Label { anchors.centerIn: parent; visible: tile.logo === ""; text: tile.letter; font.pixelSize: 18; font.weight: Font.DemiBold }
+            Label { anchors.centerIn: parent; visible: !tile.image && tile.logo === ""; text: tile.letter; font.pixelSize: 18; font.weight: Font.DemiBold }
             Shape {
-                visible: tile.logo !== ""
+                visible: !tile.image && tile.logo !== ""
                 anchors.centerIn: parent
                 width: 24; height: 24
                 scale: 0.9
@@ -243,7 +265,7 @@ ApplicationWindow {
             spacing: 10
             RowLayout {
                 spacing: 14
-                Tile { source: card.modelData.icone || ""; logo: card.modelData.logo || ""; letter: (card.modelData.lettre || card.modelData.nom || "?").charAt(0).toUpperCase() }
+                Tile { prog: card.prog || null; source: card.modelData.icone || ""; logo: card.modelData.logo || ""; letter: (card.modelData.lettre || card.modelData.nom || "?").charAt(0).toUpperCase() }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
@@ -265,23 +287,24 @@ ApplicationWindow {
             }
             RowLayout {
                 spacing: 8
-                Niveau { kind: card.modelData.badge; label: card.modelData.badgeTexte }
+                Niveau { visible: !card.prog; kind: card.modelData.badge; label: card.modelData.badgeTexte }
                 Label {
+                    visible: !card.prog
                     Layout.fillWidth: true
                     text: card.modelData.methode ? "·  " + card.modelData.methode : ""
                     color: win.inkFaint
                     font.pixelSize: 12
                 }
-                // progression
-                ColumnLayout {
+                // téléchargement : la bille tourne autour du logo, l'avancement s'écrit ici
+                Label {
                     visible: !!card.prog
-                    spacing: 4
-                    Layout.preferredWidth: 130
-                    Label { text: card.prog ? card.prog.texte : ""; color: win.inkSoft; font.pixelSize: 11 }
-                    Rectangle {
-                        Layout.fillWidth: true; height: 4; radius: 2; color: win.veil(0.12)
-                        Rectangle { width: parent.width * (card.prog ? card.prog.pourcent : 0) / 100; height: 4; radius: 2; color: win.accent }
-                    }
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    verticalAlignment: Text.AlignVCenter
+                    text: card.prog ? card.prog.texte.replace("…", "") + (card.prog.pourcent > 0 ? "  ·  " + card.prog.pourcent + " %" : "") : ""
+                    color: win.accentInk
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
                 }
                 Pill {
                     visible: !card.prog && card.modelData.installe && card.modelData.type === "flatpak" && !card.modelData.flatpak

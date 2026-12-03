@@ -32,6 +32,11 @@ dnf install -y livesys-scripts
 sed -i "s/^livesys_session=.*/livesys_session=kde/" /etc/sysconfig/livesys
 systemctl enable livesys.service livesys-late.service
 
+# La session live tient en mémoire : rien de ce que le système installé télécharge à son premier
+# démarrage (applications Flatpak, définitions de l'antivirus) ne doit s'y lancer. Ces services
+# rempliraient la mémoire et occuperaient le réseau pendant l'installation.
+systemctl mask aetheros-applications.service clamav-freshclam.service
+
 # ---------------------------------------------------------------- installateur
 # Anaconda fait le travail délicat (partitionnement, cohabitation avec Windows, comptes, chargeur
 # de démarrage). Firefox en paquet : l'interface d'Anaconda s'affiche dans un navigateur.
