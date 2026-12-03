@@ -45,9 +45,16 @@ jobs:
 
       - name: Fabriquer l'ISO
         id: iso
-        uses: ublue-os/titanoboa@cb43b4bd9a015fa70dd12a92668fb8d928128416
-        with:
-          image-ref: localhost/aetheros-live:latest
+        run: |
+          mkdir -p "$RUNNER_TEMP/iso"
+          sudo podman run --rm -i \
+            --cap-add sys_admin --security-opt label=disable \
+            -v "$PWD/distro/live/fabriquer-iso.sh":/src/fabriquer-iso.sh:ro \
+            --mount type=image,source=localhost/aetheros-live:latest,dst=/rootfs \
+            -v "$RUNNER_TEMP/iso":/output \
+            quay.io/fedora/fedora:latest /src/fabriquer-iso.sh
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/iso"
+          echo "iso-dest=$(ls "$RUNNER_TEMP"/iso/*.iso | head -1)" >> "$GITHUB_OUTPUT"
 
       - name: Nommer l'ISO et calculer son empreinte
         run: |
