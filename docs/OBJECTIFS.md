@@ -208,6 +208,11 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - Un seul système de design partagé (exedoctor, mode Windows, périphériques, thèmes).
 - Suit le thème actif (clair, sombre, personnalisé).
 - Le prototype kdialog/zenity actuel est temporaire.
+- **Coins concentriques** (demande d'Enrix, 2026-12-04) : un élément arrondi logé dans un contenant arrondi
+  suit sa courbe. Rayon intérieur = rayon du contenant − bordure − marge ; jamais sous la moitié du rayon
+  du contenant ; l'élément retrouve son rayon propre quand il est loin du coin (au moins deux fois le
+  rayon). Les rayons intérieurs ne s'écrivent pas à la main : `Theme.rayonDedans(dehors, ecart, propre)`
+  dans `commun/AetherOS/Theme.qml`, avec `Theme.rayonPanneau`, `Theme.rayonFiche` et `Theme.rayonBouton`.
 - **Style « tableau de bord en verre », à la sauce AetherOS** (idée générale reprise d'une inspiration du
   2026-12-03, sans la copier), à décliner dans les applis maison (Paramètres, Compatibilité,
   Périphériques, Magasin). Fait dans Paramètres :

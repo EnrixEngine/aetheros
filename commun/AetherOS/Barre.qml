@@ -12,7 +12,7 @@ Rectangle {
     signal choisi(string key)
     width: Math.min(largeurMax, dockRow.implicitWidth + 16)
     height: 56
-    radius: 18
+    radius: Theme.rayonPanneau
     color: Theme.dark ? Qt.rgba(0.075, 0.085, 0.115, 0.97) : Qt.rgba(1, 1, 1, 0.96)
     border.width: 1
     border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.08)
@@ -67,7 +67,8 @@ Rectangle {
                         function tell(on) { dock.hint = on ? { text: slot.modelData.title, x: nav.mapToItem(dock, 21, 0).x } : null }
                         Rectangle {
                             anchors.fill: parent
-                            radius: 11
+                            // concentrique avec la barre : son rayon moins l'écart qui les sépare
+                            radius: Theme.rayonDedans(dock.radius, (dock.height - nav.height) / 2)
                             color: nav.active ? Theme.veil(0.09) : navArea.containsMouse ? Theme.veil(0.06) : "transparent"
                             border.width: nav.activeFocus ? 1 : 0
                             border.color: Theme.veil(0.4)

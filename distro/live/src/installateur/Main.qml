@@ -114,7 +114,7 @@ ApplicationWindow {
         default property alias content: cardColumn.data
         Layout.fillWidth: true
         implicitHeight: cardColumn.implicitHeight
-        radius: 16
+        radius: Theme.rayonFiche
         color: win.surface
         border.width: 1
         border.color: win.veil(0.045)
@@ -207,6 +207,7 @@ ApplicationWindow {
         id: pill
         property bool primary: false
         property bool danger: false
+        property real rayon: 12             // rayon propre ; à régler d'après le contenant près d'un coin
         implicitHeight: 40
         leftPadding: 20
         rightPadding: 20
@@ -222,7 +223,7 @@ ApplicationWindow {
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 12
+            radius: pill.rayon
             readonly property color base: pill.danger ? win.red : win.accent
             color: pill.primary ? (pill.down ? Qt.darker(base, 1.12) : base)
                                 : (pill.down ? win.veil(0.11) : pill.hovered ? win.veil(0.08) : win.veil(0.045))
@@ -254,7 +255,7 @@ ApplicationWindow {
         selectionColor: win.accent
         selectedTextColor: "#04181a"
         background: Rectangle {
-            radius: 10
+            radius: Theme.rayonDedans(Theme.rayonFiche, 16)     // champ posé dans une carte
             color: win.veil(0.05)
             border.width: 1
             border.color: champ.activeFocus ? win.accent : win.hairline
@@ -276,7 +277,7 @@ ApplicationWindow {
         Keys.onReturnPressed: pop.open()
         Rectangle {
             anchors.fill: parent
-            radius: 10
+            radius: Theme.rayonDedans(Theme.rayonFiche, 16)
             color: chArea.containsMouse || pop.opened ? win.veil(0.08) : win.veil(0.045)
             border.width: 1
             border.color: ch.activeFocus ? win.ink : win.hairline
@@ -299,7 +300,8 @@ ApplicationWindow {
             height: Math.min(options.contentHeight + 12, 300)
             padding: 6
             onOpened: options.positionViewAtIndex(Math.max(ch.current, 0), ListView.Center)
-            background: Rectangle { radius: 11; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+            readonly property real rayon: 11
+            background: Rectangle { radius: pop.rayon; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
             contentItem: ListView {
                 id: options
                 clip: true
@@ -314,7 +316,7 @@ ApplicationWindow {
                     required property var modelData
                     width: options.width - 8
                     height: 34
-                    radius: 7
+                    radius: Theme.rayonDedans(pop.rayon, pop.padding)
                     color: optArea.containsMouse || options.currentIndex === index ? win.veil(0.08) : "transparent"
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
@@ -342,7 +344,7 @@ ApplicationWindow {
         signal clicked()
         Layout.fillWidth: true
         implicitHeight: optCol.implicitHeight + 32
-        radius: 16
+        radius: Theme.rayonFiche
         color: selected ? (danger ? Qt.rgba(1, 0.42, 0.42, 0.07) : Qt.rgba(0.24, 0.88, 0.88, 0.08)) : optArea.containsMouse && enabled ? win.veil(0.06) : win.surface
         border.width: selected ? 1.5 : 1
         border.color: selected ? (danger ? win.red : win.accent) : win.hairline
@@ -356,7 +358,7 @@ ApplicationWindow {
             spacing: 16
             Rectangle {
                 Layout.alignment: Qt.AlignTop
-                implicitWidth: 40; implicitHeight: 40; radius: 12
+                implicitWidth: 40; implicitHeight: 40; radius: Theme.rayonDedans(opt.radius, 16)
                 color: opt.selected ? (opt.danger ? Qt.rgba(1, 0.42, 0.42, 0.16) : Qt.rgba(0.24, 0.88, 0.88, 0.16)) : win.veil(0.06)
                 Glyph { anchors.centerIn: parent; d: opt.glyph; tint: opt.selected ? (opt.danger ? win.red : win.accent) : win.inkSoft }
             }
@@ -387,7 +389,7 @@ ApplicationWindow {
         id: panel
         anchors.fill: parent
         anchors.margins: 14
-        radius: 18
+        radius: Theme.rayonPanneau
         color: Theme.glass
         border.width: 1
         border.color: Theme.glassEdge
@@ -925,7 +927,7 @@ ApplicationWindow {
                             text: backend.reseau ? "Connecté à Internet." : "Pas de connexion à Internet. AetherOS est téléchargé pendant l'installation : connectez-vous (Wi-Fi ou câble)."
                             color: backend.reseau ? win.good : win.amber
                         }
-                        Pill { visible: !backend.reseau; text: "Se connecter"; onClicked: backend.ouvrirReseau() }
+                        Pill { visible: !backend.reseau; rayon: Theme.rayonDedans(14, 14); text: "Se connecter"; onClicked: backend.ouvrirReseau() }
                     }
                 }
                 Label {

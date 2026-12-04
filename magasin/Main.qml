@@ -86,6 +86,7 @@ ApplicationWindow {
         property bool primary: false
         property bool danger: false
         property bool accentue: false       // contour et texte cyan tant qu'il n'est pas `primary`
+        property real rayon: Theme.rayonBouton    // à régler d'après le contenant quand il n'est pas une carte
         implicitHeight: 32
         leftPadding: 14; rightPadding: 14
         font.family: win.face; font.pixelSize: 13; font.weight: Font.DemiBold
@@ -96,7 +97,7 @@ ApplicationWindow {
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 10
+            radius: pill.rayon
             color: pill.primary ? (pill.down ? Qt.darker(win.accent, 1.12) : win.accent)
                                 : (pill.down ? win.veil(0.11) : pill.hovered ? win.veil(0.08) : win.veil(0.045))
             border.width: 1
@@ -242,8 +243,9 @@ ApplicationWindow {
         height: grid.cellHeight - 14
         HoverHandler { id: hover }
         Rectangle {
+            id: fiche
             anchors.fill: parent
-            radius: 16
+            radius: Theme.rayonFiche
             color: card.eveil ? (win.dark ? win.veil(0.085) : Qt.rgba(1, 1, 1, 0.9)) : win.surface
             border.width: 1
             border.color: win.veil(0.045)
@@ -335,6 +337,7 @@ ApplicationWindow {
                 }
                 Pill {
                     visible: !card.prog && card.modelData.installe && card.modelData.type === "flatpak" && !card.modelData.flatpak
+                    rayon: Theme.rayonDedans(fiche.radius, 16)
                     text: "Retirer"
                     danger: true
                     onClicked: backend.removeFlatpak(card.modelData.id)
@@ -342,6 +345,7 @@ ApplicationWindow {
                 Pill {
                     id: action
                     visible: !card.prog
+                    rayon: Theme.rayonDedans(fiche.radius, 16)      // dans le coin de la fiche, à 16 de ses bords
                     accentue: !card.modelData.installe
                     primary: !card.modelData.installe && (card.eveil || hovered)
                     text: card.modelData.installe ? "Ouvrir" : "Installer"
@@ -364,7 +368,7 @@ ApplicationWindow {
         id: panel
         anchors.fill: parent
         anchors.margins: 14
-        radius: 18
+        radius: Theme.rayonPanneau
         color: Theme.glass
         border.width: 1
         border.color: Theme.glassEdge
@@ -612,7 +616,7 @@ ApplicationWindow {
                     required property var modelData
                     width: liste.width - 14
                     height: progCol.implicitHeight + 28
-                    radius: 18
+                    radius: Theme.rayonPanneau
                     color: win.surface
                     border.width: 1
                     border.color: Theme.glassEdge

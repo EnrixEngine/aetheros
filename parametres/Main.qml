@@ -180,7 +180,7 @@ ApplicationWindow {
         default property alias content: cardColumn.data
         Layout.fillWidth: true
         implicitHeight: cardColumn.implicitHeight
-        radius: 18
+        radius: Theme.rayonPanneau
         color: win.surface
         border.width: 1
         border.color: win.glassEdge
@@ -275,7 +275,7 @@ ApplicationWindow {
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 10
+            radius: Theme.rayonBouton
             color: pill.primary ? (pill.down ? Qt.darker(win.accent, 1.12) : win.accent)
                                 : (pill.down ? win.veil(0.11) : pill.hovered ? win.veil(0.08) : win.veil(0.045))
             opacity: pill.enabled ? 1 : 0.5
@@ -321,7 +321,7 @@ ApplicationWindow {
         Keys.onReturnPressed: pop.open()
         Rectangle {
             anchors.fill: parent
-            radius: 10
+            radius: Theme.rayonBouton
             color: chArea.containsMouse || pop.opened ? win.veil(0.08) : win.veil(0.045)
             border.width: 1
             border.color: ch.activeFocus ? win.ink : win.hairline
@@ -342,7 +342,8 @@ ApplicationWindow {
             width: ch.width
             height: Math.min(options.contentHeight + 12, 268)
             padding: 6
-            background: Rectangle { radius: 11; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+            readonly property real rayon: 11
+            background: Rectangle { radius: pop.rayon; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
             contentItem: ListView {
                 id: options
                 clip: true
@@ -355,7 +356,7 @@ ApplicationWindow {
                     required property var modelData
                     width: options.width
                     height: 32
-                    radius: 7
+                    radius: Theme.rayonDedans(pop.rayon, pop.padding)
                     color: optArea.containsMouse || options.currentIndex === index ? win.veil(0.08) : "transparent"
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
@@ -406,7 +407,7 @@ ApplicationWindow {
         selectionColor: win.accent
         selectedTextColor: "#04181a"
         background: Rectangle {
-            radius: 10
+            radius: Theme.rayonBouton
             color: win.veil(0.045)
             border.width: 1
             border.color: field.activeFocus ? win.accentInk : win.hairline
@@ -428,7 +429,7 @@ ApplicationWindow {
         id: panel
         anchors.fill: parent
         anchors.margins: 14
-        radius: 18
+        radius: Theme.rayonPanneau
         color: win.glass
         border.width: 1
         border.color: win.glassEdge
@@ -726,7 +727,7 @@ ApplicationWindow {
                         Keys.onDownPressed: if (index + 1 < win.found.length) results.itemAt(index + 1).forceActiveFocus()
                         Keys.onUpPressed: index > 0 ? results.itemAt(index - 1).forceActiveFocus() : search.forceActiveFocus()
                         Keys.onEscapePressed: { search.text = ""; scroll.forceActiveFocus() }
-                        Rectangle { anchors.fill: parent; radius: 10; color: hit.activeFocus || hitArea.containsMouse ? win.veil(0.07) : "transparent" }
+                        Rectangle { anchors.fill: parent; radius: Theme.rayonDedans(resultsBox.radius, resultsColumn.x); color: hit.activeFocus || hitArea.containsMouse ? win.veil(0.07) : "transparent" }
                         Glyph { x: 12; anchors.verticalCenter: parent.verticalCenter; d: hit.modelData.glyph; tint: win.accentInk }
                         Column {
                             x: 44
@@ -1255,7 +1256,7 @@ ApplicationWindow {
                             border.width: mode.chosen || mode.activeFocus ? 2 : 1
                             border.color: mode.chosen ? win.accentInk : mode.activeFocus ? win.ink : win.veil(0.14)
                             Rectangle {
-                                x: 22; y: 20; width: 120; height: 76; radius: 9
+                                x: 22; y: 20; width: 120; height: 76; radius: Theme.rayonDedans(sample.radius, y, 9)
                                 color: mode.modelData.card
                                 border.width: 1
                                 border.color: Qt.rgba(0.5, 0.5, 0.5, 0.25)

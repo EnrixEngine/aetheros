@@ -58,7 +58,7 @@ ApplicationWindow {
         id: panel
         anchors.fill: parent
         anchors.margins: 12
-        radius: 18
+        radius: Theme.rayonPanneau
         color: Theme.glass
         border.width: 1
         border.color: Theme.glassEdge
@@ -113,7 +113,7 @@ ApplicationWindow {
                 visible: btn.primary
                 anchors.fill: face
                 anchors.margins: -1
-                radius: 12
+                radius: Theme.rayonDehors(face.radius, 1)
                 color: win.accent
                 opacity: btn.hovered ? 0.55 : 0.38
                 layer.enabled: btn.primary
@@ -131,7 +131,7 @@ ApplicationWindow {
             Rectangle {          // anneau de focus clavier
                 anchors.fill: parent
                 anchors.margins: -4
-                radius: 14
+                radius: Theme.rayonDehors(face.radius, 4)
                 color: "transparent"
                 border.width: btn.visualFocus && !btn.primary ? 2 : 0
                 border.color: Qt.rgba(0.24, 0.88, 0.88, 0.6)
