@@ -324,11 +324,15 @@ PlasmoidItem {
         implicitHeight: implicitWidth
         hoverEnabled: true
         onClicked: active()
+        // charte de mouvement : le bouton s'enfonce à peine et revient avec un léger rebond
+        scale: pressed ? 0.93 : 1
+        Behavior on scale { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
         Rectangle {
             anchors.fill: parent
             radius: width / 2
             color: Kirigami.Theme.textColor
             opacity: bouton.pressed ? 0.14 : (bouton.containsMouse ? 0.08 : 0)
+            Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
         }
         Kirigami.Icon {
             anchors.centerIn: parent

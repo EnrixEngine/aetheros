@@ -231,6 +231,18 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - **Liseré lumineux** (`Lisere`) : filet clair en haut, dégradé intérieur et halo de la couleur de
   l'élément, sur quelques éléments choisis seulement : le bouton principal, les interrupteurs allumés,
   la page ouverte dans la barre. Jamais sur tout un écran.
+- **Onglets** (`Onglets`) : une capsule de verre et une pilule cyan qui glisse sous l'onglet ouvert
+  (rubriques des Paramètres, sections du Magasin). Pas d'effet gadget.
+- **Écran de déverrouillage** (`distro/system_files/usr/share/aetheros/verrou`, posé par
+  `distro/build_files/verrou.py`) : une carte de verre avec une clé, le bouton qui dit ce qui se
+  passe (« Déverrouiller », « Vérification… », « Bienvenue »), liseré rubis et secousse si le mot de
+  passe est faux. Mot de passe avec des lettres : champ classique. Code tout en chiffres (4 à 8) :
+  une case par chiffre, qui se soulève quand on la remplit, avec toujours un lien vers le champ
+  classique. Seul le champ de KDE est remplacé ; le dialogue avec le système reste celui de Plasma,
+  et l'écran de KDE est gardé tel quel si sa forme change.
+- **Menu de la touche Windows** (`org.aetheros.menu`) : un panneau de verre, recherche en haut,
+  catégories qui se déplient en douceur (chevron qui pivote, catégorie ouverte en cyan avec son
+  liseré), Paramètres et arrêt en bas. Applications fournies par les modèles de Plasma.
 - **Style « tableau de bord en verre », à la sauce AetherOS** (idée générale reprise d'une inspiration du
   2026-12-03, sans la copier), à décliner dans les applis maison (Paramètres, Compatibilité,
   Périphériques, Magasin). Fait dans Paramètres :

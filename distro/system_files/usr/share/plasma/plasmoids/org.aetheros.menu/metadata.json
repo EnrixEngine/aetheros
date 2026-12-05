@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "AETHER"}],
+        "Category": "Application Launchers",
+        "Description": "Le menu AetherOS : recherche, applications par catégorie, paramètres et arrêt",
+        "Icon": "aetheros-menu",
+        "Id": "org.aetheros.menu",
+        "License": "GPL-3.0",
+        "Name": "Menu AetherOS",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

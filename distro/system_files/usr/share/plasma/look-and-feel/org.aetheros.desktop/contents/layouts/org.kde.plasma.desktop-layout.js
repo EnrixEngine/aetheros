@@ -9,11 +9,9 @@ panel.lengthMode = "fit"
 panel.hiding = "none"
 panel.floating = true
 
-// Menu : le symbole AETHER dans sa pastille
-var menu = panel.addWidget("org.kde.plasma.kickoff")
-menu.currentConfigGroup = ["General"]
-menu.writeConfig("icon", "aetheros-menu")
-menu.reloadConfig()
+// Menu AetherOS (touche Windows) : panneau de verre, recherche, catégories qui se déplient.
+// Le menu de Plasma (Kickoff) reste installé : clic droit sur la barre pour le remettre.
+panel.addWidget("org.aetheros.menu")
 
 panel.addWidget("org.aetheros.separateur")
 
