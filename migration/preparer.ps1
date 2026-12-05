@@ -56,7 +56,9 @@ public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(strin
 '@
 
 function OuvrirDisque([int]$numero, [bool]$ecriture) {
-    $acces = if ($ecriture) { 0xC0000000 } else { 0x80000000 }          # lecture + écriture, ou lecture seule
+    # GENERIC_READ | GENERIC_WRITE (0xC0000000) ou GENERIC_READ (0x80000000), écrits en décimal :
+    # PowerShell lit un hexadécimal de 32 bits comme un entier signé, que [uint32] refuse.
+    $acces = if ($ecriture) { 3221225472 } else { 2147483648 }
     $h = [Aether.Disque]::CreateFile("\\.\PhysicalDrive$numero", [uint32]$acces, 3, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero)
     if ($h.IsInvalid) { throw "ouverture du disque $numero refusée (code $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }
     $mode = if ($ecriture) { [IO.FileAccess]::ReadWrite } else { [IO.FileAccess]::Read }
