@@ -83,7 +83,7 @@ SessionManagementScreen {
             }
         }
         // sans verdict (PAM muet), on rend la main plutôt que de rester sur « Vérification… »
-        Timer { id: delaiVerdict; interval: 15000; onTriggered: passwordBox.verifie = false }
+        Timer { id: delaiVerdict; interval: 15000; onTriggered: { passwordBox.verifie = false; passwordBox.forceActiveFocus() } }
         // le même mot de passe sur tous les écrans
         Binding {
             target: PasswordSync

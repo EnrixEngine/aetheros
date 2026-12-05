@@ -145,7 +145,7 @@ FocusScope {
                     cursorVisible: activeFocus && visible && !champ.code
                     onAccepted: if (text.length > 0) champ.accepted()
                     onTextChanged: {
-                        champ.erreur = false
+                        if (text.length > 0) champ.erreur = false      // on retape : le rouge s'efface
                         if (champ.code && text.length === champ.chiffres) envoi.restart()
                     }
                 }
