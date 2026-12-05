@@ -180,6 +180,10 @@ grep -A3 '^\[Sounds\]' /etc/xdg/kdeglobals | grep -q '^Enable=false'
 if [ -f /etc/xdg/kscreenlockerrc ]; then
     sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
 fi
+# Écran de déverrouillage : notre carte de verre à la place du champ de KDE (clé, « Vérification… »,
+# « Bienvenue », cases pour un code à chiffres). Si l'écran de Plasma a changé de forme, verrou.py
+# garde celui de KDE et le dit ici : jamais d'écran de verrouillage cassé.
+python3 /ctx/build/verrou.py
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
 # --- Session sobre : Steam ne s'ouvre plus tout seul à chaque ouverture de session

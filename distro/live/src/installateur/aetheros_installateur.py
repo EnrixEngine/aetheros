@@ -374,6 +374,19 @@ def kickstart(c, mot_de_passe_chiffre):
               "mkdir -p /etc/sddm.conf.d",
               "cat > /etc/sddm.conf.d/zz-aetheros-autologin.conf <<'EOF'",
               "[Autologin]", f"User={c['identifiant']}", "Session=plasma", "Relogin=false", "EOF", "%end", ""]
+    # Mot de passe tout en chiffres : l'écran de déverrouillage affichera une case par chiffre
+    # (il garde un lien vers le champ classique). Seule la longueur est notée, jamais le code.
+    mot = c.get("motdepasse", "")
+    if mot.isascii() and mot.isdigit() and 4 <= len(mot) <= 8:
+        qui = c["identifiant"]
+        l += ["%post --log=/var/log/aetheros-verrou.log",
+              f'd=$(getent passwd {qui} | cut -d: -f6)',
+              '[ -d "$d" ] || exit 0',
+              f'install -d -o {qui} -g {qui} "$d/.config"',
+              f"printf '[Greeter][LnF][General]\\ncodeChiffres={len(mot)}\\n' >> \"$d/.config/kscreenlockerrc\"",
+              f'chown {qui}:{qui} "$d/.config/kscreenlockerrc"',
+              'restorecon -F "$d/.config" "$d/.config/kscreenlockerrc" 2>/dev/null || true',
+              "%end", ""]
     return "\n".join(l) + "\n"
 
 
