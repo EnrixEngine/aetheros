@@ -27,6 +27,9 @@ param(
 $ErrorActionPreference = 'Stop'
 # Journal de la préparation, à joindre au rapport d'essai : tout ce qui s'affiche est aussi écrit ici
 try { Start-Transcript -Append -LiteralPath (Join-Path ([Environment]::GetFolderPath('Desktop')) 'AetherOS-preparation.log') | Out-Null } catch { }
+# Le journal est refermé quoi qu'il arrive (« exit » compris) : sinon la console continue d'y écrire après le script.
+# Tout le reste du script tient dans ce « try », laissé sans retrait.
+try {
 # Sans -Choix, on reprend le rapport qu'analyse.ps1 laisse sur le bureau, s'il existe
 if (-not $Choix) {
     $parDefaut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AetherOS-analyse.json'
@@ -354,3 +357,4 @@ Dire ''
 Dire 'Le PC est prêt. Au prochain redémarrage, il lancera l''installateur d''AetherOS.'
 Dire 'Si vous quittez l''installateur sans installer, le PC redémarrera sous Windows ; -Annuler rend alors l''espace.'
 if ($Redemarrer) { & shutdown /r /t 5 /c 'Redémarrage vers l''installateur AetherOS' }
+} finally { try { Stop-Transcript | Out-Null } catch { } }
