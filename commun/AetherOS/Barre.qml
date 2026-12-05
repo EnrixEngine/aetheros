@@ -79,17 +79,7 @@ Rectangle {
                             d: slot.modelData.glyph
                             tint: nav.active ? Theme.accentInk : navArea.containsMouse ? Theme.ink : Theme.inkSoft
                             weight: nav.active ? 1.7 : 1.5
-                            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 120 } }
-                        }
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: -4
-                            width: nav.active ? 14 : 0
-                            height: 3
-                            radius: 1.5
-                            color: Theme.accent
-                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Theme.dureeBreve; easing.type: Theme.courbeEntree } }
                         }
                         MouseArea {
                             id: navArea
@@ -103,6 +93,35 @@ Rectangle {
                     }
                 }
             }
+        }
+        // Le trait cyan de la page ouverte : un seul, qui glisse d'une icône à l'autre et dépasse à
+        // peine avant de se poser (on voit d'où l'on vient et où l'on va).
+        Rectangle {
+            id: trait
+            readonly property int rang: {
+                for (var i = 0; i < dock.model.length; i++)
+                    if (dock.model[i].key === dock.current)
+                        return i
+                return -1
+            }
+            // milieu de l'icône de rang i : cases de 42, espacées de 2, filet de 11 entre deux familles
+            function milieu(i) {
+                var x = 0
+                for (var j = 0; j <= i; j++) {
+                    if (j > 0) x += 2
+                    if (j > 0 && dock.model[j - 1].groupe !== dock.model[j].groupe) x += 13
+                    if (j < i) x += 42
+                }
+                return x + 21
+            }
+            visible: rang >= 0
+            x: milieu(Math.max(0, rang)) - width / 2
+            y: (dock.height - 42) / 2 + 42 + 1
+            width: 14
+            height: 3
+            radius: 1.5
+            color: Theme.accent
+            Behavior on x { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
         }
     }
 

@@ -94,6 +94,9 @@ ApplicationWindow {
 
     component ActionButton: Button {
         id: btn
+        // réponse au clic : le bouton s'enfonce à peine, et revient avec un léger rebond
+        scale: down ? Theme.enfonce : 1
+        Behavior on scale { NumberAnimation { duration: Theme.dureeBreve; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
         property bool primary: false
         implicitHeight: 42
         leftPadding: 22
@@ -226,7 +229,7 @@ ApplicationWindow {
                     id: ring
                     property real shown: 0
                     Component.onCompleted: shown = win.info.score
-                    Behavior on shown { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+                    Behavior on shown { NumberAnimation { duration: Theme.dureeMesure; easing.type: Theme.courbeEntree } }
                 }
                 Row {
                     anchors.centerIn: parent
@@ -516,4 +519,14 @@ ApplicationWindow {
         function onShowWindow() { win.show(); win.raise(); win.requestActivate() }
     }
     Component.onCompleted: go.forceActiveFocus()
+
+    ZoneDepot {
+        anchors.fill: parent
+        z: 40
+        extensions: ["exe", "msi"]
+        invite: "Déposez un autre programme Windows"
+        refus: "Ce n'est pas un programme Windows (.exe, .msi)"
+        bas: 40
+        onDepose: (url) => backend.deposer(url)
+    }
 }

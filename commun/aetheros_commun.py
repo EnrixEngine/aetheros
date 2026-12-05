@@ -74,6 +74,32 @@ def rendu_logiciel():
         return False
 
 
+def allure_animations():
+    """Le réglage « Vitesse des animations » du bureau (kdeglobals, AnimationDurationFactor) : 1 d'origine,
+    0 quand l'utilisateur ne veut aucune animation. Borné à 1,25 pour que la plus longue de nos
+    animations reste sous 0,4 s. AETHEROS_ALLURE le remplace (essais)."""
+    valeur = os.environ.get("AETHEROS_ALLURE", "")
+    if not valeur:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+        groupe = ""
+        try:
+            with open(os.path.join(base, "kdeglobals"), encoding="utf-8", errors="replace") as f:
+                for ligne in f:
+                    ligne = ligne.strip()
+                    if ligne.startswith("["):
+                        groupe = ligne
+                    elif groupe == "[KDE]" and ligne.startswith("AnimationDurationFactor="):
+                        valeur = ligne.split("=", 1)[1]
+        except OSError:
+            pass
+    try:
+        return max(0.0, min(1.25, float(valeur)))
+    except ValueError:
+        return 1.0
+
+
 def regler_moteur(engine):
-    """Dit au thème commun (Theme.calme) de couper les animations d'ambiance en rendu logiciel."""
+    """Renseigne le thème commun : Theme.calme (pas d'animation d'ambiance en rendu logiciel) et
+    Theme.allure (vitesse des animations voulue par l'utilisateur)."""
     engine.rootContext().setContextProperty("aetherosCalme", rendu_logiciel())
+    engine.rootContext().setContextProperty("aetherosAllure", allure_animations())

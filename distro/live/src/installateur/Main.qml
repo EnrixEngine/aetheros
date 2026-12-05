@@ -124,6 +124,7 @@ ApplicationWindow {
             anchors.right: parent.right
             spacing: 0
         }
+        Apparition {}
     }
 
     component Row: Item {
@@ -173,13 +174,13 @@ ApplicationWindow {
             color: tg.on ? win.accent : win.veil(0.16)
             border.width: tg.activeFocus ? 1 : 0
             border.color: win.ink
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
             Rectangle {
                 implicitWidth: 20; implicitHeight: 20; radius: 10
                 y: 3
                 x: tg.on ? parent.width - width - 3 : 3
                 color: tg.on ? "#04181a" : win.ink
-                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
             }
         }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tg.toggled(!tg.on) }
@@ -205,6 +206,9 @@ ApplicationWindow {
 
     component Pill: Button {
         id: pill
+        // réponse au clic : le bouton s'enfonce à peine, et revient avec un léger rebond
+        scale: down ? Theme.enfonce : 1
+        Behavior on scale { NumberAnimation { duration: Theme.dureeBreve; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
         property bool primary: false
         property bool danger: false
         property real rayon: 12             // rayon propre ; à régler d'après le contenant près d'un coin
@@ -351,6 +355,7 @@ ApplicationWindow {
         opacity: enabled ? 1 : 0.55
         activeFocusOnTab: enabled
         Keys.onSpacePressed: clicked()
+        Apparition {}
         RowLayout {
             anchors.fill: parent
             anchors.margins: 16
@@ -492,7 +497,7 @@ ApplicationWindow {
                 id: bille
                 visible: !chemin.fini
                 property real t: chemin.part(chemin.ici)
-                Behavior on t { NumberAnimation { duration: 520; easing.type: Easing.InOutCubic } }
+                Behavior on t { NumberAnimation { duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement } }
                 x: chemin.width * t
                 y: chemin.haut(t)
                 Shape {
@@ -955,7 +960,7 @@ ApplicationWindow {
                 QtObject {
                     id: tour
                     property real pct: Math.max(1.5, installation.p.pct || 0)
-                    Behavior on pct { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                    Behavior on pct { NumberAnimation { duration: Theme.dureeMesure; easing.type: Theme.courbeEntree } }
                 }
                 Shape {
                     anchors.fill: parent

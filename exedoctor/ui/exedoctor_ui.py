@@ -127,6 +127,13 @@ class Backend(QObject):
                          start_new_session=True)
         QGuiApplication.exit(0)
 
+    @Slot(str)
+    def deposer(self, url):
+        """Un autre programme Windows glissé dans la fenêtre : il est ouvert dans une fenêtre à lui."""
+        chemin = QUrl(url).toLocalFile() if url.startswith("file:") else url
+        if chemin and os.path.isfile(chemin) and chemin.lower().endswith((".exe", ".msi")):
+            subprocess.Popen(["exedoctor", "gui", chemin], stdin=subprocess.DEVNULL, start_new_session=True)
+
     def _on_scanned(self, info):
         self._info = info
         self.infoChanged.emit()

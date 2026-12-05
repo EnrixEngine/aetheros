@@ -50,5 +50,31 @@ QtObject {
     }
     // Dans l'autre sens : un anneau ou une lueur autour d'un élément (ecart = distance vers l'extérieur)
     function rayonDehors(dedans, ecart) { return dedans + ecart }
+
+    // ---- Mouvement (charte commune à toutes les applis)
+    // 1. Répondre tout de suite : un geste a un effet visible dès la première image, et rien ne dure
+    //    plus de 0,4 s (au-delà, on a l'impression d'attendre).
+    // 2. Tout s'interrompt : une animation repart de l'endroit où elle en est (Behavior), jamais de
+    //    file d'attente ni d'écran bloqué le temps qu'elle finisse.
+    // 3. Départ doux, arrivée douce ; ce qui entre ralentit en arrivant, ce qui sort accélère.
+    // 4. Les éléments d'une page arrivent l'un après l'autre (Apparition), les premiers d'abord.
+    // 5. Un léger dépassement (courbeRebond) seulement pour ce qui suit un geste : clic, glisser.
+    // `allure` suit le réglage « Vitesse des animations » du bureau ; à 0, tout est immédiat.
+    readonly property real allure: typeof aetherosAllure === "number" ? aetherosAllure : 1
+    readonly property int dureeBreve: Math.round(120 * allure)      // réponse à un geste : survol, clic
+    readonly property int duree: Math.round(200 * allure)           // changement d'état ou de place
+    readonly property int dureeLongue: Math.round(320 * allure)     // panneau, zone qui s'ouvre
+    readonly property int dureeApparition: Math.round(220 * allure) // entrée d'une carte
+    readonly property int decalage: Math.round(30 * allure)         // entre deux cartes qui se suivent
+    // Seule exception aux 0,4 s : une mesure (jauge, avancement) qui glisse vers sa nouvelle valeur.
+    // Ce n'est pas la réponse à un geste, et un glissement lent se lit mieux.
+    readonly property int dureeMesure: Math.round(600 * allure)
+    readonly property int rangMax: 6                                // au-delà, elles arrivent ensemble : 6 × 30 + 220 = 400 ms
+    readonly property int courbeEntree: Easing.OutCubic
+    readonly property int courbeSortie: Easing.InCubic
+    readonly property int courbeDeplacement: Easing.InOutCubic
+    readonly property int courbeRebond: Easing.OutBack
+    readonly property real rebond: 1.4                              // dépassement de courbeRebond, discret
+    readonly property real enfonce: 0.97                            // échelle d'un bouton pendant le clic
     function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
 }

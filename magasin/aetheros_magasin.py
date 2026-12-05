@@ -670,6 +670,16 @@ class Backend(QObject):
         self.refresh("programmes")
 
     @Slot(str)
+    def deposer(self, url):
+        """Un programme Windows glissé dans la fenêtre : l'outil de compatibilité l'analyse et le lance."""
+        chemin = QUrl(url).toLocalFile() if url.startswith("file:") else url
+        if not chemin or not os.path.isfile(chemin) or not chemin.lower().endswith((".exe", ".msi")):
+            self._said.emit("Seuls les programmes Windows (.exe, .msi) peuvent être déposés ici.", "bad")
+            return
+        subprocess.Popen(["exedoctor", "gui", chemin], stdin=subprocess.DEVNULL, start_new_session=True)
+        self._said.emit("Analyse de " + os.path.basename(chemin) + "…", "info")
+
+    @Slot(str)
     def openFolder(self, chemin):
         subprocess.Popen(["xdg-open", chemin], start_new_session=True, stdin=subprocess.DEVNULL)
 

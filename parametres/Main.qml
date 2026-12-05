@@ -185,6 +185,7 @@ ApplicationWindow {
         border.width: 1
         border.color: win.glassEdge
         readonly property bool isCard: true
+        Apparition {}
         ColumnLayout {
             id: cardColumn
             anchors.left: parent.left
@@ -244,13 +245,13 @@ ApplicationWindow {
             color: tg.on ? win.accent : win.veil(0.16)
             border.width: tg.activeFocus ? 1 : 0
             border.color: win.ink
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
             Rectangle {
                 width: 20; height: 20; radius: 10
                 y: 3
                 x: tg.on ? parent.width - width - 3 : 3
                 color: tg.on ? "#04181a" : (win.dark ? win.ink : "#ffffff")
-                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
             }
         }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tg.toggled(!tg.on) }
@@ -258,6 +259,9 @@ ApplicationWindow {
 
     component Pill: Button {
         id: pill
+        // réponse au clic : le bouton s'enfonce à peine, et revient avec un léger rebond
+        scale: down ? Theme.enfonce : 1
+        Behavior on scale { NumberAnimation { duration: Theme.dureeBreve; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
         property bool primary: false
         property bool danger: false
         implicitHeight: 36
@@ -621,7 +625,7 @@ ApplicationWindow {
                             height: 2.5
                             radius: 1.25
                             color: win.accent
-                            Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                            Behavior on width { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeEntree } }
                         }
                         MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.reveal(tab.index) }
                     }
@@ -644,7 +648,7 @@ ApplicationWindow {
             // Rendu dans une couche : les icônes dessinées (Shape) ne dépassent plus du cadre
             layer.enabled: true
             boundsBehavior: Flickable.StopAtBounds
-            Behavior on contentY { enabled: scroll.gliding; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Behavior on contentY { enabled: scroll.gliding; NumberAnimation { duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement } }
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
                 contentItem: Rectangle { implicitWidth: 5; radius: 2.5; color: win.veil(0.18) }
@@ -772,8 +776,8 @@ ApplicationWindow {
         border.color: backend.notice.level === "bad" ? Qt.rgba(1, 0.42, 0.42, 0.5)
                     : backend.notice.level === "ok" ? Qt.rgba(0.29, 0.87, 0.61, 0.45) : win.veil(0.14)
         opacity: shown ? 1 : 0
-        Behavior on anchors.bottomMargin { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
+        Behavior on opacity { NumberAnimation { duration: Theme.duree } }
         Label { id: toastText; anchors.centerIn: parent; text: backend.notice.text || ""; font.pixelSize: 13 }
     }
 
@@ -795,7 +799,7 @@ ApplicationWindow {
                 readonly property real r: 96 - index * 24
                 readonly property real sweep: 360 * Math.max(0.004, Math.min(1, modelData.ratio || 0))
                 property real shown: sweep
-                Behavior on shown { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+                Behavior on shown { NumberAnimation { duration: Theme.dureeMesure; easing.type: Theme.courbeEntree } }
                 readonly property color tone: modelData.alerte ? win.amber : win.accent
                 readonly property real force: 1 - index * 0.24
                 Shape {

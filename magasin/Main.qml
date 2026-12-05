@@ -83,6 +83,9 @@ ApplicationWindow {
     }
     component Pill: Button {
         id: pill
+        // réponse au clic : le bouton s'enfonce à peine, et revient avec un léger rebond
+        scale: down ? Theme.enfonce : 1
+        Behavior on scale { NumberAnimation { duration: Theme.dureeBreve; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
         property bool primary: false
         property bool danger: false
         property bool accentue: false       // contour et texte cyan tant qu'il n'est pas `primary`
@@ -103,7 +106,7 @@ ApplicationWindow {
             border.width: 1
             border.color: pill.activeFocus ? win.ink : pill.primary ? "transparent"
                         : pill.accentue ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.45) : win.hairline
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
         }
     }
     // Niveau de compatibilité : un petit anneau, comme l'estimation de la fenêtre de compatibilité.
@@ -156,7 +159,7 @@ ApplicationWindow {
             sourceSize.width: 128; sourceSize.height: 128
             fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true
             scale: tile.actif ? 0.7 : 1
-            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeEntree } }
         }
         Item {
             anchors.centerIn: parent
@@ -183,7 +186,7 @@ ApplicationWindow {
                     PathAngleArc { centerX: 26; centerY: 26; radiusX: 25; radiusY: 25; startAngle: -90; sweepAngle: 360 * trainee.part }
                 }
             }
-            QtObject { id: trainee; property real part: tile.part; Behavior on part { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
+            QtObject { id: trainee; property real part: tile.part; Behavior on part { NumberAnimation { duration: Theme.dureeMesure; easing.type: Theme.courbeEntree } } }
             // l'étoile filante : une tête brillante avec son halo, et une traînée qui s'affine en pointe
             Item {
                 id: bille
@@ -237,11 +240,14 @@ ApplicationWindow {
     component AppCard: Item {
         id: card
         required property var modelData
+        required property int index
         readonly property var prog: backend.progress[modelData.type === "windows" ? modelData.id : (modelData.flatpak || modelData.id)]
         readonly property bool eveil: hover.hovered || action.visualFocus
         width: grid.cellWidth - 14
         height: grid.cellHeight - 14
         HoverHandler { id: hover }
+        // les fiches de la première vue arrivent l'une après l'autre ; celles qu'on fait défiler, tout de suite
+        Apparition { cible: card; rang: card.index; actif: card.index < 9 && grid.contentY < 20 }
         Rectangle {
             id: fiche
             anchors.fill: parent
@@ -249,7 +255,7 @@ ApplicationWindow {
             color: card.eveil ? (win.dark ? win.veil(0.085) : Qt.rgba(1, 1, 1, 0.9)) : win.surface
             border.width: 1
             border.color: win.veil(0.045)
-            Behavior on color { ColorAnimation { duration: 160 } }
+            Behavior on color { ColorAnimation { duration: Theme.duree } }
         }
         // lueur de l'horizon, au survol
         Item {
@@ -258,7 +264,7 @@ ApplicationWindow {
             x: (card.width - width) / 2
             y: -height / 2
             opacity: card.eveil ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 220 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.duree } }
             transform: Scale { origin.y: lueur.height / 2; yScale: 40 / lueur.height }
             Shape {
                 anchors.fill: parent
@@ -614,6 +620,8 @@ ApplicationWindow {
                 delegate: Rectangle {
                     id: prog
                     required property var modelData
+                    required property int index
+                    Apparition { cible: prog; rang: prog.index; actif: prog.index < 6 }
                     width: liste.width - 14
                     height: progCol.implicitHeight + 28
                     radius: Theme.rayonPanneau
@@ -694,7 +702,7 @@ ApplicationWindow {
         border.color: Qt.rgba(teinte.r, teinte.g, teinte.b, 0.75)
         opacity: montre ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.duree } }
         Rectangle { x: 16; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: bandeau.teinte }
         Label {
             id: bandeauTexte
@@ -718,5 +726,16 @@ ApplicationWindow {
         model: win.rayons
         current: backend.rayon
         onChoisi: (key) => backend.open(key)
+    }
+
+    // Un programme Windows glissé n'importe où dans la fenêtre : l'outil de compatibilité l'analyse
+    ZoneDepot {
+        anchors.fill: parent
+        z: 40
+        extensions: ["exe", "msi"]
+        invite: "Déposez un programme Windows"
+        refus: "Ce n'est pas un programme Windows (.exe, .msi)"
+        bas: 100
+        onDepose: (url) => backend.deposer(url)
     }
 }

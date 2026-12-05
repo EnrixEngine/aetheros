@@ -213,6 +213,14 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
   du contenant ; l'élément retrouve son rayon propre quand il est loin du coin (au moins deux fois le
   rayon). Les rayons intérieurs ne s'écrivent pas à la main : `Theme.rayonDedans(dehors, ecart, propre)`
   dans `commun/AetherOS/Theme.qml`, avec `Theme.rayonPanneau`, `Theme.rayonFiche` et `Theme.rayonBouton`.
+- **Mouvement** (charte d'Enrix, 2026-12-04) : tout geste a un effet visible tout de suite et aucune
+  animation ne dépasse 0,4 s ; tout s'interrompt (jamais d'attente qu'une animation finisse) ; départ et
+  arrivée doux ; les cartes d'une page arrivent l'une après l'autre (`Apparition`) ; léger rebond
+  seulement pour ce qui suit un geste (clic, glisser, trait de la barre qui glisse vers la page ouverte).
+  Durées et courbes : `Theme.duree*`, `Theme.courbe*`, multipliées par le réglage « Vitesse des
+  animations » du bureau (0 = aucune animation). Zone de dépôt commune (`ZoneDepot`) : une capsule en
+  pointillé cyan qui s'étire vers le fichier glissé (Magasin, Compatibilité). Pas d'animation d'ambiance
+  en rendu logiciel (`Theme.calme`).
 - **Style « tableau de bord en verre », à la sauce AetherOS** (idée générale reprise d'une inspiration du
   2026-12-03, sans la copier), à décliner dans les applis maison (Paramètres, Compatibilité,
   Périphériques, Magasin). Fait dans Paramètres :
