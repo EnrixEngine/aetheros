@@ -1,9 +1,9 @@
-// Carte de déverrouillage AetherOS : une carte de verre avec une clé, le mot de passe et un bouton
-// qui dit ce qui se passe (« Déverrouiller », « Vérification… », « Bienvenue »).
+// Carte du mot de passe AetherOS : une carte de verre avec une clé, le mot de passe et un bouton
+// qui dit ce qui se passe (« Autoriser », « Vérification… », « Autorisé »).
 //   - mot de passe avec des lettres : un champ classique ;
 //   - code à chiffres (chiffres > 0) : une case par chiffre, qui se soulève quand on la remplit,
 //     et un lien pour revenir au champ classique (on n'est jamais bloqué si le mot de passe a changé).
-// QtQuick seul, couleurs de la charte écrites ici : cet écran ne doit dépendre de rien d'autre.
+// QtQuick seul, couleurs de la charte écrites ici : cette fenêtre ne doit dépendre de rien d'autre.
 import QtQuick
 
 FocusScope {
@@ -14,10 +14,14 @@ FocusScope {
     property bool showPassword: false
     property bool verifie: false             // la réponse est partie, on attend le verdict
     property bool bienvenue: false           // c'est bon
+    property string texteAction: "Autoriser"
+    property string texteSucces: "Autorisé"
+    property bool pret: true                 // le système attend la réponse
     property bool erreur: false              // mauvais mot de passe (liseré rubis un instant)
     property string invite: "Mot de passe"
     signal accepted()
     function clear() { saisie.text = "" }
+    function prendreLaMain() { saisie.forceActiveFocus() }
 
     readonly property bool code: chiffres >= 4 && chiffres <= 8 && !clavierComplet
     property bool clavierComplet: false
@@ -36,13 +40,15 @@ FocusScope {
     function ton(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
 
     readonly property real marge: 14
-    readonly property real rayon: 18
+    property real rayon: 18
     readonly property real rayonDedans: Math.max(rayon - marge, rayon / 2)   // coins concentriques
     readonly property int duree: 200
 
     implicitWidth: 320
     implicitHeight: carte.height
     onErreurChanged: if (erreur) finErreur.restart()
+    // le code était déjà complet quand le système s'est mis à écouter : il part
+    onPretChanged: if (pret && code && saisie.text.length === chiffres) envoi.restart()
     Timer { id: finErreur; interval: 900; onTriggered: champ.erreur = false }
 
     Rectangle {
@@ -143,7 +149,7 @@ FocusScope {
                     maximumLength: champ.code ? champ.chiffres : 32767
                     validator: champ.code ? chiffresSeuls : null
                     cursorVisible: activeFocus && visible && !champ.code
-                    onAccepted: if (text.length > 0) champ.accepted()
+                    onAccepted: if (text.length > 0 && champ.pret) champ.accepted()
                     onTextChanged: {
                         if (text.length > 0) champ.erreur = false      // on retape : le rouge s'efface
                         if (champ.code && text.length === champ.chiffres) envoi.restart()
@@ -151,7 +157,7 @@ FocusScope {
                 }
                 RegularExpressionValidator { id: chiffresSeuls; regularExpression: /[0-9]*/ }
                 // le dernier chiffre se pose, puis le code part tout seul
-                Timer { id: envoi; interval: 140; onTriggered: if (champ.code && saisie.text.length === champ.chiffres) champ.accepted() }
+                Timer { id: envoi; interval: 140; onTriggered: if (champ.code && champ.pret && saisie.text.length === champ.chiffres) champ.accepted() }
 
                 // l'œil : voir le mot de passe (champ classique)
                 Item {
@@ -238,7 +244,7 @@ FocusScope {
                 width: parent.width
                 height: 42
                 radius: champ.rayonDedans
-                readonly property bool pret: saisie.text.length > 0 && !champ.verifie && !champ.bienvenue
+                readonly property bool pret: champ.pret && saisie.text.length > 0 && !champ.verifie && !champ.bienvenue
                 color: champ.bienvenue ? champ.pistache
                      : champ.verifie ? champ.ton(champ.cyan, 0.55)
                      : zoneBouton.pressed ? Qt.darker(champ.cyan, 1.12) : champ.cyan
@@ -265,7 +271,7 @@ FocusScope {
                 Text {
                     id: libelle
                     anchors.centerIn: parent
-                    text: champ.bienvenue ? "Bienvenue" : champ.verifie ? "Vérification…" : "Déverrouiller"
+                    text: champ.bienvenue ? champ.texteSucces : champ.verifie ? "Vérification…" : champ.texteAction
                     color: champ.surCyan
                     font.family: "Inter"; font.pixelSize: 14; font.weight: Font.DemiBold
                 }

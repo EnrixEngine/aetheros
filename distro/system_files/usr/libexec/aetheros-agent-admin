@@ -1,0 +1,15 @@
+#!/bin/sh
+# Agent du mot de passe administrateur de la session.
+# Démarre celui d'AetherOS (carte de verre). S'il ne peut pas servir (bibliothèque manquante,
+# inscription refusée, arrêt inattendu), l'agent de KDE prend le relais : la session n'est jamais
+# sans personne pour demander le mot de passe.
+kde=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/plasma-polkit-agent.service 2>/dev/null | head -n 1)
+[ -x "$kde" ] || kde=/usr/libexec/polkit-kde-authentication-agent-1
+
+if [ -z "$AETHEROS_AGENT_KDE" ]; then
+    /usr/bin/python3 /usr/share/aetheros/agent/aetheros_agent.py
+    code=$?
+    [ "$code" -eq 0 ] && exit 0
+    echo "aetheros-agent-admin : arrêt de l'agent AetherOS (code $code), l'agent de KDE prend le relais" >&2
+fi
+exec "$kde"

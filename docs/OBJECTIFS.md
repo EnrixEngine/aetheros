@@ -233,13 +233,14 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
   la page ouverte dans la barre. Jamais sur tout un écran.
 - **Onglets** (`Onglets`) : une capsule de verre et une pilule cyan qui glisse sous l'onglet ouvert
   (rubriques des Paramètres, sections du Magasin). Pas d'effet gadget.
-- **Écran de déverrouillage** (`distro/system_files/usr/share/aetheros/verrou`, posé par
-  `distro/build_files/verrou.py`) : une carte de verre avec une clé, le bouton qui dit ce qui se
-  passe (« Déverrouiller », « Vérification… », « Bienvenue »), liseré rubis et secousse si le mot de
-  passe est faux. Mot de passe avec des lettres : champ classique. Code tout en chiffres (4 à 8) :
-  une case par chiffre, qui se soulève quand on la remplit, avec toujours un lien vers le champ
-  classique. Seul le champ de KDE est remplacé ; le dialogue avec le système reste celui de Plasma,
-  et l'écran de KDE est gardé tel quel si sa forme change.
+- **Demande du mot de passe administrateur** (`distro/system_files/usr/share/aetheros/agent`) : quand
+  un programme a besoin des droits d'administrateur, une carte de verre à la place de la fenêtre de
+  KDE : une clé, le bouton qui dit ce qui se passe (« Autoriser », « Vérification… », « Autorisé »),
+  liseré rubis et légère secousse si le mot de passe est faux. Mot de passe avec des lettres : champ
+  classique. Code tout en chiffres (4 à 8) : une case par chiffre, qui se soulève quand on la remplit,
+  avec toujours un lien vers le champ classique. L'agent ne vérifie rien lui-même (c'est polkit et PAM,
+  comme avec KDE) et l'agent de KDE reprend la main si le nôtre ne peut pas servir.
+  L'écran de verrouillage reste celui de Plasma, complet (choix d'Enrix, 2026-12-05).
 - **Menu de la touche Windows** (`org.aetheros.menu`) : un panneau de verre, recherche en haut,
   catégories qui se déplient en douceur (chevron qui pivote, catégorie ouverte en cyan avec son
   liseré), Paramètres et arrêt en bas. Applications fournies par les modèles de Plasma.

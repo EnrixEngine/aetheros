@@ -10,7 +10,8 @@ VERSION="0.1"
 # clamav : analyse antivirus des programmes Windows. osslsigncode : vérification de leur signature.
 # freerdp : fenêtres des programmes du mode Windows intégré (aetheros-mode-windows).
 # xcb-util-cursor : sans elle, les outils AetherOS ne peuvent pas s'ouvrir en session X11.
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor
+# python3-gobject-base : l'agent du mot de passe administrateur parle à polkit par sa bibliothèque.
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 python3-gobject-base rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
 dnf5 clean all
@@ -180,10 +181,26 @@ grep -A3 '^\[Sounds\]' /etc/xdg/kdeglobals | grep -q '^Enable=false'
 if [ -f /etc/xdg/kscreenlockerrc ]; then
     sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
 fi
-# Écran de déverrouillage : notre carte de verre à la place du champ de KDE (clé, « Vérification… »,
-# « Bienvenue », cases pour un code à chiffres). Si l'écran de Plasma a changé de forme, verrou.py
-# garde celui de KDE et le dit ici : jamais d'écran de verrouillage cassé.
-python3 /ctx/build/verrou.py
+
+# --- Demande du mot de passe administrateur : notre carte de verre (/usr/share/aetheros/agent) à la
+# place de la fenêtre de KDE. L'écran de verrouillage, lui, reste celui de Plasma, complet.
+# Si la bibliothèque de polkit ou le service de Plasma manquent, on retire notre réglage : l'agent de
+# KDE reste alors seul en place.
+python3 -m py_compile /usr/share/aetheros/agent/aetheros_agent.py
+if [ -f /usr/lib/systemd/user/plasma-polkit-agent.service ] \
+   && python3 -c "import gi; gi.require_version('Polkit', '1.0'); gi.require_version('PolkitAgent', '1.0'); from gi.repository import Polkit, PolkitAgent, Gio, GLib; import PySide6.QtQuick"; then
+    echo "agent : demande du mot de passe administrateur AetherOS en place"
+    # la carte reste au-dessus des autres fenêtres et hors de la barre des tâches
+    if [ ! -e /etc/xdg/kwinrulesrc ]; then
+        printf '%s\n' '[General]' 'count=1' 'rules=aetheros-agent' '' '[aetheros-agent]' \
+            'Description=Demande du mot de passe administrateur AetherOS' \
+            'wmclass=org.aetheros.agent' 'wmclassmatch=1' 'above=true' 'aboverule=2' \
+            'skiptaskbar=true' 'skiptaskbarrule=2' 'skippager=true' 'skippagerrule=2' > /etc/xdg/kwinrulesrc
+    fi
+else
+    echo "agent : polkit (gi) ou plasma-polkit-agent.service introuvable, la fenêtre de KDE est gardée"
+    rm -rf /usr/lib/systemd/user/plasma-polkit-agent.service.d
+fi
 gtk-update-icon-cache -f /usr/share/icons/hicolor || true
 
 # --- Session sobre : Steam ne s'ouvre plus tout seul à chaque ouverture de session
