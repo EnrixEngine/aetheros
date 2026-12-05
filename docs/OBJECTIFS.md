@@ -170,6 +170,10 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - Lecture des partitions Windows chiffrées BitLocker (nécessaire pour la récupération des fichiers).
 - Pare-feu avec interface simple.
 - Aucune télémétrie de notre côté.
+- Gestionnaire de mots de passe intégré (choix d'Enrix, 2026-12-06) : KeePassXC, habillé à la sauce
+  AetherOS, pour les navigateurs (extension) et les applications (saisie automatique, service de
+  secrets du bureau). On n'écrit pas notre propre chiffrement. À faire après le test sur le portable ;
+  à vérifier alors : l'extension avec les navigateurs en Flatpak, le poids au démarrage.
 
 ## 16. Dual boot
 - Partition partagée entre Windows et Linux pour les fichiers communs.
