@@ -10,8 +10,8 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: Theme.dark ? "#10131b" : "#eef1f6" }
-            GradientStop { position: 1; color: Theme.dark ? "#07090d" : "#dfe4ec" }
+            GradientStop { position: 0; color: Theme.dark ? "#080a0f" : "#eef1f6" }
+            GradientStop { position: 1; color: Theme.dark ? "#020304" : "#dfe4ec" }
         }
     }
     // Sans fond d'écran lisible : deux halos de couleur donnent sa profondeur au verre
@@ -32,7 +32,7 @@ Item {
         blur: 1
         blurMax: 64
         saturation: 0.3
-        brightness: Theme.dark ? 0.06 : 0
+        brightness: Theme.dark ? -0.06 : 0
     }
     // Deux halos de couleur : ils donnent sa profondeur au verre, même sur un fond d'écran très sombre
     Shape {
@@ -60,5 +60,5 @@ Item {
             PathRectangle { width: backdrop.width; height: backdrop.height }
         }
     }
-    Rectangle { anchors.fill: parent; color: Theme.dark ? Qt.rgba(0.03, 0.04, 0.06, 0.3) : Qt.rgba(0.96, 0.97, 0.99, 0.4) }
+    Rectangle { anchors.fill: parent; color: Theme.dark ? Qt.rgba(0, 0.004, 0.012, 0.5) : Qt.rgba(0.96, 0.97, 0.99, 0.4) }
 }

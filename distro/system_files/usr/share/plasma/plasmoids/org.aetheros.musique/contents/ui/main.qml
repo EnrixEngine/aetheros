@@ -103,7 +103,7 @@ PlasmoidItem {
             radius: 6
             source: root.pochette
             fillMode: Image.PreserveAspectCrop
-            color: "#1b1f27"
+            color: "#12141a"
             Kirigami.Icon {
                 anchors.centerIn: parent
                 width: parent.width * 0.6
@@ -220,7 +220,7 @@ PlasmoidItem {
                         radius: 14
                         source: root.pochette
                         fillMode: Image.PreserveAspectCrop
-                        color: "#1b1f27"
+                        color: "#12141a"
                         shadow.size: 18
                         shadow.color: Qt.rgba(0, 0, 0, 0.45)
                         shadow.yOffset: 4

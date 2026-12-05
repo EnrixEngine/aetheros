@@ -56,7 +56,7 @@ FocusScope {
         width: parent.width
         height: contenu.height + 2 * champ.marge
         radius: champ.rayon
-        color: Qt.rgba(0.07, 0.08, 0.12, 0.66)
+        color: Qt.rgba(1, 1, 1, 0.03)
         border.width: 1
         border.color: champ.erreur ? champ.ton(champ.rubis, 0.55) : champ.voile(0.12)
         Behavior on border.color { ColorAnimation { duration: champ.duree } }

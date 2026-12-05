@@ -721,7 +721,7 @@ ApplicationWindow {
         width: Math.min(panel.width - 64, bandeauTexte.implicitWidth + 58)
         height: Math.max(44, bandeauTexte.height + 22)
         radius: 14
-        color: Theme.dark ? Qt.rgba(0.06, 0.08, 0.11, 0.94) : Qt.rgba(1, 1, 1, 0.96)
+        color: Theme.dark ? Qt.rgba(0.02, 0.026, 0.04, 0.96) : Qt.rgba(1, 1, 1, 0.96)
         border.width: 1
         border.color: Qt.rgba(teinte.r, teinte.g, teinte.b, 0.75)
         opacity: montre ? 1 : 0

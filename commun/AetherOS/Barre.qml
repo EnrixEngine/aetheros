@@ -13,7 +13,7 @@ Rectangle {
     width: Math.min(largeurMax, dockRow.implicitWidth + 16)
     height: 56
     radius: Theme.rayonPanneau
-    color: Theme.dark ? Qt.rgba(0.075, 0.085, 0.115, 0.97) : Qt.rgba(1, 1, 1, 0.96)
+    color: Theme.dark ? Qt.rgba(0.035, 0.04, 0.056, 0.97) : Qt.rgba(1, 1, 1, 0.96)
     border.width: 1
     border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.08)
     Rectangle {

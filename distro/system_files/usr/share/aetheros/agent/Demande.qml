@@ -59,7 +59,7 @@ Window {
             readonly property real marge: 14
             property real decalage: 0
             radius: 26
-            color: Qt.rgba(0.055, 0.065, 0.095, 0.96)
+            color: Qt.rgba(0.02, 0.024, 0.036, 0.97)
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.12)
             // légère secousse quand le mot de passe est faux

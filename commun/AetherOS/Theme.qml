@@ -27,12 +27,12 @@ QtObject {
     readonly property color red: dark ? rubis[1] : rubis[0]
     function teinte(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     readonly property color hairline: veil(0.07)
-    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(1, 1, 1, 0.72)
-    readonly property color popup: dark ? "#1a1d24" : "#ffffff"
+    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.042) : Qt.rgba(1, 1, 1, 0.72)
+    readonly property color popup: dark ? "#0e1015" : "#ffffff"
     // Verre dépoli : panneau principal, bord clair des cartes
-    readonly property color glass: dark ? Qt.rgba(0.08, 0.09, 0.13, 0.52) : Qt.rgba(1, 1, 1, 0.55)
+    readonly property color glass: dark ? Qt.rgba(0.012, 0.016, 0.028, 0.7) : Qt.rgba(1, 1, 1, 0.55)
     readonly property color glassEdge: dark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(1, 1, 1, 0.85)
-    readonly property color window: dark ? "#0b0d12" : "#e9edf3"
+    readonly property color window: dark ? "#05060a" : "#e9edf3"
     readonly property string face: "Inter"
 
     // ---- Coins arrondis

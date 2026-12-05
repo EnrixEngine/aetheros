@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="-220 -60 280 120">
-<g id="topleft"><rect x="0" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M0,8 A8,8 0 0 1 8,0 L8,1 A7,7 0 0 0 1,8 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M1,8 A7,7 0 0 1 8,1 L8,1 L8,8 L1,8 Z" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="topright"><rect x="32" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M40,8 A8,8 0 0 0 32,0 L32,1 A7,7 0 0 1 39,8 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M39,8 A7,7 0 0 0 32,1 L32,1 L32,8 L39,8 Z" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="bottomleft"><rect x="0" y="32" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M0,32 A8,8 0 0 0 8,40 L8,39 A7,7 0 0 1 1,32 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M1,32 A7,7 0 0 0 8,39 L8,39 L8,32 L1,32 Z" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="bottomright"><rect x="32" y="32" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M40,32 A8,8 0 0 1 32,40 L32,39 A7,7 0 0 0 39,32 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M39,32 A7,7 0 0 1 32,39 L32,39 L32,32 L39,32 Z" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="top"><rect x="8" y="0" width="24" height="1" fill="#ffffff" fill-opacity="0.11"/><rect x="8" y="1" width="24" height="7" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="bottom"><rect x="8" y="39" width="24" height="1" fill="#ffffff" fill-opacity="0.11"/><rect x="8" y="32" width="24" height="7" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="left"><rect x="0" y="8" width="1" height="24" fill="#ffffff" fill-opacity="0.11"/><rect x="1" y="8" width="7" height="24" fill="#16181e" fill-opacity="0.96"/></g>
-<g id="right"><rect x="39" y="8" width="1" height="24" fill="#ffffff" fill-opacity="0.11"/><rect x="32" y="8" width="7" height="24" fill="#16181e" fill-opacity="0.96"/></g>
-<rect id="center" x="8" y="8" width="24" height="24" fill="#16181e" fill-opacity="0.96"/>
+<g id="topleft"><rect x="0" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M0,8 A8,8 0 0 1 8,0 L8,1 A7,7 0 0 0 1,8 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M1,8 A7,7 0 0 1 8,1 L8,1 L8,8 L1,8 Z" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="topright"><rect x="32" y="0" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M40,8 A8,8 0 0 0 32,0 L32,1 A7,7 0 0 1 39,8 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M39,8 A7,7 0 0 0 32,1 L32,1 L32,8 L39,8 Z" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="bottomleft"><rect x="0" y="32" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M0,32 A8,8 0 0 0 8,40 L8,39 A7,7 0 0 1 1,32 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M1,32 A7,7 0 0 0 8,39 L8,39 L8,32 L1,32 Z" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="bottomright"><rect x="32" y="32" width="8" height="8" fill="#000" fill-opacity="0"/><path d="M40,32 A8,8 0 0 1 32,40 L32,39 A7,7 0 0 0 39,32 Z" fill="#ffffff" fill-opacity="0.11"/><path d="M39,32 A7,7 0 0 1 32,39 L32,39 L32,32 L39,32 Z" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="top"><rect x="8" y="0" width="24" height="1" fill="#ffffff" fill-opacity="0.11"/><rect x="8" y="1" width="24" height="7" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="bottom"><rect x="8" y="39" width="24" height="1" fill="#ffffff" fill-opacity="0.11"/><rect x="8" y="32" width="24" height="7" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="left"><rect x="0" y="8" width="1" height="24" fill="#ffffff" fill-opacity="0.11"/><rect x="1" y="8" width="7" height="24" fill="#0b0c10" fill-opacity="0.96"/></g>
+<g id="right"><rect x="39" y="8" width="1" height="24" fill="#ffffff" fill-opacity="0.11"/><rect x="32" y="8" width="7" height="24" fill="#0b0c10" fill-opacity="0.96"/></g>
+<rect id="center" x="8" y="8" width="24" height="24" fill="#0b0c10" fill-opacity="0.96"/>
 <rect id="hint-top-margin" x="-200" y="-50" width="8" height="6" fill="#000" fill-opacity="0"/>
 <rect id="hint-bottom-margin" x="-180" y="-50" width="8" height="6" fill="#000" fill-opacity="0"/>
 <rect id="hint-left-margin" x="-160" y="-50" width="8" height="8" fill="#000" fill-opacity="0"/>

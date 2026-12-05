@@ -16,7 +16,7 @@ ApplicationWindow {
     height: 740
     minimumWidth: 860
     minimumHeight: 600
-    color: dark ? "#0b0d12" : "#e9edf3"
+    color: dark ? "#05060a" : "#e9edf3"
 
     readonly property bool dark: backend.dark
     Binding { target: Theme; property: "dark"; value: backend.dark }
@@ -29,11 +29,11 @@ ApplicationWindow {
     readonly property color amber: Theme.amber
     readonly property color red: Theme.red
     readonly property color hairline: veil(0.07)
-    readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(1, 1, 1, 0.72)
+    readonly property color surface: Theme.surface
     // Verre dépoli : panneau principal, barre latérale, bord clair des cartes
-    readonly property color glass: dark ? Qt.rgba(0.08, 0.09, 0.13, 0.52) : Qt.rgba(1, 1, 1, 0.55)
+    readonly property color glass: Theme.glass
     readonly property color glassEdge: dark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(1, 1, 1, 0.85)
-    readonly property color popup: dark ? "#1a1d24" : "#ffffff"
+    readonly property color popup: dark ? "#0e1015" : "#ffffff"
     function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
     readonly property string face: "Inter"
     readonly property var d: backend.data
@@ -1210,7 +1210,7 @@ ApplicationWindow {
                 spacing: 14
                 Repeater {
                     model: [
-                        { key: "sombre", title: "Sombre", bg: "#111318", card: "#1c1f26", line: "#f5f5f7" },
+                        { key: "sombre", title: "Sombre", bg: "#07080b", card: "#15171c", line: "#f5f5f7" },
                         { key: "clair", title: "Clair", bg: "#f3f4f6", card: "#ffffff", line: "#1d1d1f" }
                     ]
                     delegate: Item {
