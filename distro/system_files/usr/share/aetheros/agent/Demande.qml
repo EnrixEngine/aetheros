@@ -132,46 +132,47 @@ Window {
                     }
                 }
 
-                // ---- quel compte (seulement s'il y a le choix, ou si ce n'est pas le sien)
-                Row {
+                // ---- quel compte (seulement s'il y a le choix, ou si ce n'est pas le sien) : du texte, pas de bulles
+                Item {
                     visible: agent.comptes.length > 1 || agent.autreCompte
-                    x: 4
-                    spacing: 6
+                    width: parent.width
+                    height: 20
                     Text {
+                        id: quelCompte
+                        x: 4
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Mot de passe de"
+                        width: Math.min(implicitWidth, parent.width - 8 - (changer.visible ? changer.width + 12 : 0))
+                        elide: Text.ElideRight
+                        textFormat: Text.StyledText
+                        text: "Mot de passe de <b>" + String(agent.comptes[agent.compte] || "").replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</b>"
                         color: fen.encreDouce
                         font.family: "Inter"; font.pixelSize: 13
                     }
-                    Repeater {
-                        model: agent.comptes
-                        delegate: Rectangle {
-                            id: puce
-                            required property int index
-                            required property string modelData
-                            readonly property bool choisi: index === agent.compte
-                            height: 26
-                            width: nomCompte.implicitWidth + 20
-                            radius: 13
-                            color: choisi ? Qt.rgba(0, 0.76, 1, 0.16) : Qt.rgba(1, 1, 1, zonePuce.containsMouse ? 0.08 : 0.045)
-                            border.width: 1
-                            border.color: choisi ? Qt.rgba(0, 0.76, 1, 0.5) : Qt.rgba(1, 1, 1, 0.08)
-                            Text {
-                                id: nomCompte
-                                anchors.centerIn: parent
-                                text: puce.modelData
-                                textFormat: Text.PlainText
-                                color: puce.choisi ? "#E6FCFF" : fen.encreDouce
-                                font.family: "Inter"; font.pixelSize: 13; font.weight: puce.choisi ? Font.DemiBold : Font.Normal
-                            }
-                            MouseArea {
-                                id: zonePuce
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: agent.comptes.length > 1
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: { carte.clear(); agent.choisirCompte(puce.index); carte.prendreLaMain() }
-                            }
+                    Text {
+                        id: changer
+                        visible: agent.comptes.length > 1
+                        anchors.right: parent.right; anchors.rightMargin: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Changer de compte"
+                        color: zoneChanger.containsMouse || activeFocus ? fen.cyanVif : fen.encreDouce
+                        font.family: "Inter"; font.pixelSize: 12
+                        font.underline: zoneChanger.containsMouse || activeFocus
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: text
+                        function suivant() {
+                            carte.clear()
+                            agent.choisirCompte((agent.compte + 1) % agent.comptes.length)
+                            carte.prendreLaMain()
+                        }
+                        Keys.onReturnPressed: suivant()
+                        Keys.onSpacePressed: suivant()
+                        MouseArea {
+                            id: zoneChanger
+                            anchors.fill: parent; anchors.margins: -6
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: changer.suivant()
                         }
                     }
                 }
