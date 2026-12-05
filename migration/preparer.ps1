@@ -245,10 +245,12 @@ if (-not (EstAdmin)) { Arret 'ouvrez la console en tant qu''administrateur.' }
 $reponse = Read-Host 'Tapez OUI pour lancer la préparation'
 if ($reponse -cne 'OUI') { Dire 'Abandon : rien n''a été modifié.'; exit 0 }
 
+# Attention : PowerShell confond majuscules et minuscules dans les noms de variables. La table
+# ci-dessous ne doit pas s'appeler $etat : elle écraserait $ETAT, le chemin du fichier d'état.
 New-Item -ItemType Directory -Force -Path (Split-Path $ETAT) | Out-Null
-$etat = [ordered]@{ date = (Get-Date).ToString('s'); disque = $disque.Number; lettre = $lettre; taille = $besoin
+$memo = [ordered]@{ date = (Get-Date).ToString('s'); disque = $disque.Number; lettre = $lettre; taille = $besoin
                     partition = ''; entree = ''; dossierEfi = ''; demarrageRapide = [bool]$rapide }
-function NoterEtat { $etat | ConvertTo-Json | Set-Content -LiteralPath $ETAT -Encoding UTF8 }
+function NoterEtat { $memo | ConvertTo-Json | Set-Content -LiteralPath $ETAT -Encoding UTF8 }
 
 try {
     if ($rapide) {
@@ -261,7 +263,7 @@ try {
     Etape "partition ${lettre}: réduite"
     $nouvelle = New-Partition -DiskNumber $disque.Number -Size $besoin -GptType $TYPE_LINUX
     $nouvelle = Get-Partition -DiskNumber $disque.Number -PartitionNumber $nouvelle.PartitionNumber
-    $etat.partition = [string]$nouvelle.Guid; $etat.taille = [long]$nouvelle.Size; NoterEtat
+    $memo.partition = [string]$nouvelle.Guid; $memo.taille = [long]$nouvelle.Size; NoterEtat
     Etape "partition de l'installateur créée (n° $($nouvelle.PartitionNumber))"
 
     # Garde-fous avant d'écrire sur le disque : la partition est bien la nôtre, assez grande,
@@ -322,7 +324,7 @@ try {
     try {
         if (Test-Path "${lettreEsp}:\EFI\fedora") { throw 'un dossier EFI\fedora existe déjà sur ce PC (un Linux est déjà installé ?)' }
         Copy-Item -LiteralPath "${lettreIso}:\EFI\fedora" -Destination "${lettreEsp}:\EFI\fedora" -Recurse
-        $etat.dossierEfi = 'EFI\fedora'; NoterEtat
+        $memo.dossierEfi = 'EFI\fedora'; NoterEtat
         if ($Choix -and (Test-Path -LiteralPath $Choix)) { Copy-Item -LiteralPath $Choix -Destination "${lettreEsp}:\EFI\fedora\migration.json" }
     } finally {
         $esp | Remove-PartitionAccessPath -AccessPath "${lettreEsp}:\"
@@ -334,7 +336,7 @@ try {
     $sortie = & bcdedit /copy '{bootmgr}' /d $NOM_ENTREE
     $guid = [regex]::Match(($sortie -join ' '), '\{[0-9a-fA-F-]{36}\}').Value
     if (-not $guid) { throw "bcdedit n'a pas créé l'entrée : $sortie" }
-    $etat.entree = $guid; NoterEtat
+    $memo.entree = $guid; NoterEtat
     $sortie = & bcdedit /set $guid path '\EFI\fedora\shimx64.efi'
     if ($LASTEXITCODE -ne 0) { throw "bcdedit n'a pas réglé le chemin du chargeur : $sortie" }
     $sortie = & bcdedit /set '{fwbootmgr}' bootsequence $guid
