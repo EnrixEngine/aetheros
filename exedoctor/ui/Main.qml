@@ -107,7 +107,7 @@ ApplicationWindow {
         contentItem: Text {
             text: btn.text
             font: btn.font
-            color: btn.primary ? "#04181a" : win.ink
+            color: btn.primary ? Theme.surAccent : win.ink
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -137,7 +137,7 @@ ApplicationWindow {
                 radius: Theme.rayonDehors(face.radius, 4)
                 color: "transparent"
                 border.width: btn.visualFocus && !btn.primary ? 2 : 0
-                border.color: Qt.rgba(0.24, 0.88, 0.88, 0.6)
+                border.color: Theme.teinte(Theme.accent, 0.6)
             }
         }
         Keys.onReturnPressed: clicked()
@@ -162,8 +162,8 @@ ApplicationWindow {
                 border.width: 1
                 border.color: win.hairline
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: backend.programIcon !== "" ? win.veil(0.07) : "#2a6f73" }
-                    GradientStop { position: 1.0; color: backend.programIcon !== "" ? win.veil(0.03) : "#16383b" }
+                    GradientStop { position: 0.0; color: backend.programIcon !== "" ? win.veil(0.07) : Theme.cyan[1] }
+                    GradientStop { position: 1.0; color: backend.programIcon !== "" ? win.veil(0.03) : Theme.cyan[0] }
                 }
                 Image {
                     visible: backend.programIcon !== ""

@@ -63,7 +63,7 @@ Item {
                     x: 38 + 37 * Math.cos(a) - width / 2
                     y: 13 + 12 * Math.sin(a) - height / 2
                     width: taille; height: taille; radius: taille / 2
-                    color: index === 0 ? (Theme.dark ? "#eaffff" : Theme.accentInk) : Theme.accent
+                    color: index === 0 ? (Theme.dark ? Theme.accentPale : Theme.accentInk) : Theme.accent
                     opacity: index === 0 ? 1 : 0.55 * (1 - index / 12)
                 }
             }
@@ -134,7 +134,7 @@ Item {
                         centerX: 15; centerY: 15; focalX: 15; focalY: 15
                         centerRadius: 15
                         GradientStop { position: 0; color: "#ffffff" }
-                        GradientStop { position: 0.22; color: Theme.dark ? "#d9ffff" : "#b9f6f6" }
+                        GradientStop { position: 0.22; color: Theme.dark ? "#e6fcff" : "#b3f6ff" }
                         GradientStop { position: 0.5; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.78) }
                         GradientStop { position: 1; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0) }
                     }

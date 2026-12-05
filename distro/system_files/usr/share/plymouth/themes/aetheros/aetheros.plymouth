@@ -18,7 +18,7 @@ TransitionDuration=0.0
 BackgroundStartColor=0x000000
 BackgroundEndColor=0x000000
 ProgressBarBackgroundColor=0x2a2d34
-ProgressBarForegroundColor=0x3ee0e0
+ProgressBarForegroundColor=0x00c2ff
 MessageBelowAnimation=true
 
 [boot-up]

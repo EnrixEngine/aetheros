@@ -28,20 +28,20 @@ MODELE = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.o
       <stop offset="0" stop-color="#e2e4ea"/><stop offset="1" stop-color="#7d828f"/>
     </linearGradient>
     <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#3ee0e0" stop-opacity="0.50"/>
-      <stop offset="0.45" stop-color="#3ee0e0" stop-opacity="0.13"/>
-      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0" stop-color="#00c2ff" stop-opacity="0.50"/>
+      <stop offset="0.45" stop-color="#00c2ff" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#00c2ff" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="noyau" cx="0.5" cy="0.5" r="0.5">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.22" stop-color="#d9ffff"/>
-      <stop offset="0.5" stop-color="#3ee0e0" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0.22" stop-color="#e6fcff"/>
+      <stop offset="0.5" stop-color="#00c2ff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#00c2ff" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="rayon" cx="0.5" cy="0.5" r="0.5">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
-      <stop offset="0.35" stop-color="#9af4f4" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#7befff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#00c2ff" stop-opacity="0"/>
     </radialGradient>
     <filter id="flou" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
   </defs>
@@ -59,7 +59,7 @@ MODELE = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.o
   <line x1="256" y1="93" x2="256" y2="198" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5"/>
   <line x1="255" y1="94" x2="61" y2="419" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.5"/>
   <text x="263" y="566" text-anchor="middle" font-family="Inter" font-size="38" fill="#f5f5f7"
-        ><tspan font-weight="600" letter-spacing="15">AETHER</tspan><tspan font-weight="300" letter-spacing="3" fill="#3ee0e0">os</tspan></text>
+        ><tspan font-weight="600" letter-spacing="15">AETHER</tspan><tspan font-weight="300" letter-spacing="3" fill="#00c2ff">os</tspan></text>
 </svg>
 """
 
@@ -81,9 +81,9 @@ def orbites(t):
     for angle, tours, depart in ORBITES:
         tete = tours * t + depart
         out += (f'    <g transform="rotate({angle} 256 346)">\n'
-                f'      <ellipse cx="256" cy="346" rx="70" ry="23" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>\n'
-                f'      <path d="{trainee(tete - 0.26, 0.26)}" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" filter="url(#flou)"/>\n'
-                f'      <path d="{trainee(tete - 0.09, 0.09)}" stroke="#e6ffff" stroke-width="2.2"/>\n'
+                f'      <ellipse cx="256" cy="346" rx="70" ry="23" stroke="#00c2ff" stroke-opacity="0.16" stroke-width="1.2"/>\n'
+                f'      <path d="{trainee(tete - 0.26, 0.26)}" stroke="#00c2ff" stroke-opacity="0.55" stroke-width="3" filter="url(#flou)"/>\n'
+                f'      <path d="{trainee(tete - 0.09, 0.09)}" stroke="#e6fcff" stroke-width="2.2"/>\n'
                 f'    </g>\n')
     return out
 

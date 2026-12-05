@@ -90,7 +90,7 @@ def svg(body, w, h):
             f'{body}\n<rect id="hint-stretch-borders" x="-100" y="-40" width="8" height="8" fill="#000" fill-opacity="0"/>\n</svg>\n')
 
 
-CYAN = "#3ee0e0"
+CYAN = "#00c2ff"
 AMBER = "#f5c56b"
 
 
@@ -140,4 +140,4 @@ def build(name, label, ink, panel, dialog, tooltip, focus, panel_alpha, border_a
 
 
 build("AETHER", "Panneaux de verre sombre d'AetherOS", "#ffffff", "#12141a", "#111318", "#16181e", CYAN, 0.80, 0.11)
-build("AETHER-clair", "Panneaux de verre clair d'AetherOS", "#000000", "#ffffff", "#fbfbfc", "#ffffff", "#12b5ba", 0.78, 0.10)
+build("AETHER-clair", "Panneaux de verre clair d'AetherOS", "#000000", "#ffffff", "#fbfbfc", "#ffffff", "#0398c9", 0.78, 0.10)

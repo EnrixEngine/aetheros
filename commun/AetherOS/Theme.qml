@@ -10,11 +10,22 @@ QtObject {
     readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
     readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
     readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
-    readonly property color accent: "#3ee0e0"
-    readonly property color accentInk: dark ? "#3ee0e0" : "#0a959b"     // accent lisible en trait fin
-    readonly property color good: dark ? "#4ade9c" : "#12925a"
+    // ---- Palette (choisie par Enrix le 2026-12-05). Le cyan est le seul accent ; le bleu glacier
+    // sert de contraste (information, second plan) ; le rouge et le vert ne disent qu'un état.
+    readonly property var cyan: ["#001F2E", "#003E5C", "#007EA7", "#00C2FF", "#7BEFFF", "#E6FCFF"]   // Electric Cyan
+    readonly property var glacier: ["#0A1F44", "#0D3E7C", "#1579E6", "#5BAFF9"]                     // Glacier Blue
+    readonly property var rubis: ["#E11D3A", "#FF4757"]                                             // Ruby Red
+    readonly property var pistache: ["#5B8F43", "#8FCF6A"]                                          // Pistachio
+    readonly property color accent: cyan[3]
+    readonly property color accentInk: dark ? cyan[3] : cyan[2]         // accent lisible en trait fin
+    readonly property color accentVif: cyan[4]                           // lueur, liseré, point lumineux
+    readonly property color accentPale: cyan[5]                          // cœur blanc d'une lueur
+    readonly property color surAccent: cyan[0]                           // texte posé sur l'accent
+    readonly property color info: dark ? glacier[3] : glacier[2]
+    readonly property color good: dark ? pistache[1] : pistache[0]
     readonly property color amber: dark ? "#f5c56b" : "#b97800"
-    readonly property color red: dark ? "#ff6b6b" : "#d1383f"
+    readonly property color red: dark ? rubis[1] : rubis[0]
+    function teinte(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     readonly property color hairline: veil(0.07)
     readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(1, 1, 1, 0.72)
     readonly property color popup: dark ? "#1a1d24" : "#ffffff"

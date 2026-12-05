@@ -27,7 +27,7 @@ PlasmoidItem {
     readonly property bool peutAvancer: lecteur?.canSeek ?? false
 
     // Couleurs AETHER
-    readonly property color cyan: "#3ee0e0"
+    readonly property color cyan: "#00c2ff"
 
     Plasmoid.status: actif ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
@@ -345,7 +345,7 @@ PlasmoidItem {
         id: vague
         property real avance: 0           // 0 à 1
         property bool anime: false
-        property color couleur: "#3ee0e0"
+        property color couleur: "#00c2ff"
         property bool interactive: false
         property real phase: 0
         signal demande(real fraction)

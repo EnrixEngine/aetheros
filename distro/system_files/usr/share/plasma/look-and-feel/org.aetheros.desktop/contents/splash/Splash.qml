@@ -86,7 +86,7 @@ Rectangle {
             }
             Text {
                 text: "OS"
-                color: "#3ee0e0"
+                color: "#00c2ff"
                 font.family: "Inter"
                 font.pixelSize: Math.round(root.unit * 0.022)
                 font.letterSpacing: Math.round(root.unit * 0.022) * 0.18
@@ -111,7 +111,7 @@ Rectangle {
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 1.0; color: "#3ee0e0" }
+                    GradientStop { position: 1.0; color: "#00c2ff" }
                 }
                 SequentialAnimation on x {
                     loops: Animation.Infinite

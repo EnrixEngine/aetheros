@@ -175,11 +175,12 @@ ApplicationWindow {
             border.width: tg.activeFocus ? 1 : 0
             border.color: win.ink
             Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
+            Lisere { force: tg.on ? 1 : 0; halo: tg.on; teinte: win.accent; Behavior on force { NumberAnimation { duration: Theme.dureeBreve } } }
             Rectangle {
                 implicitWidth: 20; implicitHeight: 20; radius: 10
                 y: 3
                 x: tg.on ? parent.width - width - 3 : 3
-                color: tg.on ? "#04181a" : win.ink
+                color: tg.on ? Theme.surAccent : win.ink
                 Behavior on x { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
             }
         }
@@ -200,7 +201,7 @@ ApplicationWindow {
             border.width: ck.on ? 0 : 1.5
             border.color: ck.activeFocus ? win.ink : win.veil(0.3)
         }
-        Glyph { visible: ck.on; anchors.centerIn: parent; width: 14; height: 14; d: "M2.5 7.5l3 3 6-7"; tint: "#04181a"; weight: 2 }
+        Glyph { visible: ck.on; anchors.centerIn: parent; width: 14; height: 14; d: "M2.5 7.5l3 3 6-7"; tint: Theme.surAccent; weight: 2 }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ck.toggled() }
     }
 
@@ -221,7 +222,7 @@ ApplicationWindow {
         contentItem: Text {
             text: pill.text
             font: pill.font
-            color: pill.primary ? (pill.danger ? "#2a0606" : "#04181a") : pill.danger ? win.red : win.ink
+            color: pill.primary ? (pill.danger ? "#2a0606" : Theme.surAccent) : pill.danger ? win.red : win.ink
             opacity: pill.enabled ? 1 : 0.45
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -234,6 +235,7 @@ ApplicationWindow {
             opacity: pill.enabled ? 1 : 0.4
             border.width: 1
             border.color: pill.activeFocus ? win.ink : (pill.primary ? "transparent" : win.hairline)
+            Lisere { visible: pill.primary && pill.enabled; teinte: parent.base }
         }
     }
 
@@ -257,7 +259,7 @@ ApplicationWindow {
         color: win.ink
         placeholderTextColor: win.inkFaint
         selectionColor: win.accent
-        selectedTextColor: "#04181a"
+        selectedTextColor: Theme.surAccent
         background: Rectangle {
             radius: Theme.rayonDedans(Theme.rayonFiche, 16)     // champ posé dans une carte
             color: win.veil(0.05)
@@ -349,7 +351,7 @@ ApplicationWindow {
         Layout.fillWidth: true
         implicitHeight: optCol.implicitHeight + 32
         radius: Theme.rayonFiche
-        color: selected ? (danger ? Qt.rgba(1, 0.42, 0.42, 0.07) : Qt.rgba(0.24, 0.88, 0.88, 0.08)) : optArea.containsMouse && enabled ? win.veil(0.06) : win.surface
+        color: selected ? (danger ? Theme.teinte(Theme.red, 0.07) : Theme.teinte(Theme.accent, 0.08)) : optArea.containsMouse && enabled ? win.veil(0.06) : win.surface
         border.width: selected ? 1.5 : 1
         border.color: selected ? (danger ? win.red : win.accent) : win.hairline
         opacity: enabled ? 1 : 0.55
@@ -364,7 +366,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.alignment: Qt.AlignTop
                 implicitWidth: 40; implicitHeight: 40; radius: Theme.rayonDedans(opt.radius, 16)
-                color: opt.selected ? (opt.danger ? Qt.rgba(1, 0.42, 0.42, 0.16) : Qt.rgba(0.24, 0.88, 0.88, 0.16)) : win.veil(0.06)
+                color: opt.selected ? (opt.danger ? Theme.teinte(Theme.red, 0.16) : Theme.teinte(Theme.accent, 0.16)) : win.veil(0.06)
                 Glyph { anchors.centerIn: parent; d: opt.glyph; tint: opt.selected ? (opt.danger ? win.red : win.accent) : win.inkSoft }
             }
             ColumnLayout {
@@ -514,7 +516,7 @@ ApplicationWindow {
                         PathAngleArc { centerX: 16; centerY: 16; radiusX: 16; radiusY: 16; startAngle: 0; sweepAngle: 360 }
                     }
                 }
-                Rectangle { x: -4.5; y: -4.5; width: 9; height: 9; radius: 4.5; color: "#eaffff" }
+                Rectangle { x: -4.5; y: -4.5; width: 9; height: 9; radius: 4.5; color: Theme.accentPale }
             }
         }
 
@@ -919,7 +921,7 @@ ApplicationWindow {
                     Layout.topMargin: 6
                     implicitHeight: reseauRow.implicitHeight + 28
                     radius: 14
-                    color: backend.reseau ? Qt.rgba(0.29, 0.87, 0.61, 0.08) : Qt.rgba(0.96, 0.77, 0.42, 0.1)
+                    color: backend.reseau ? Theme.teinte(Theme.good, 0.08) : Theme.teinte(Theme.amber, 0.1)
                     RowLayout {
                         id: reseauRow
                         anchors.fill: parent
@@ -977,7 +979,7 @@ ApplicationWindow {
                 }
                 Rectangle {
                     width: 9; height: 9; radius: 4.5
-                    color: "#eaffff"
+                    color: Theme.accentPale
                     x: 95 + 88 * Math.cos((3.6 * tour.pct - 90) * Math.PI / 180) - 4.5
                     y: 95 + 88 * Math.sin((3.6 * tour.pct - 90) * Math.PI / 180) - 4.5
                 }
@@ -1036,7 +1038,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.leftMargin: 60
                 implicitWidth: 64; implicitHeight: 64; radius: 32
-                color: Qt.rgba(0.29, 0.87, 0.61, 0.14)
+                color: Theme.teinte(Theme.good, 0.14)
                 Glyph { anchors.centerIn: parent; width: 28; height: 28; d: "M5 14.5l5.5 5.5 12-13"; tint: win.good; weight: 2.6 }
             }
             Titre { Layout.leftMargin: 60; Layout.rightMargin: 60; text: "AetherOS est installé" }
@@ -1064,7 +1066,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.leftMargin: 60
                 implicitWidth: 64; implicitHeight: 64; radius: 32
-                color: Qt.rgba(1, 0.42, 0.42, 0.14)
+                color: Theme.teinte(Theme.red, 0.14)
                 Glyph { anchors.centerIn: parent; width: 28; height: 28; d: "M14 7v9M14 20.5v.5"; tint: win.red; weight: 2.6 }
             }
             Titre { Layout.leftMargin: 60; Layout.rightMargin: 60; text: "L'installation n'a pas abouti" }

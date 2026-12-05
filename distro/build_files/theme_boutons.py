@@ -12,7 +12,7 @@ import sys
 R = 8            # rayon des coins
 S = 40           # côté d'un bouton modèle
 PAD = 4          # marge vide autour des états dessinés en débord
-ACCENT = {"AETHER": "#3ee0e0", "AETHER-clair": "#0a959b"}
+ACCENT = {"AETHER": "#00c2ff", "AETHER-clair": "#007ea7"}
 INK = {"AETHER": "#ffffff", "AETHER-clair": "#000000"}
 
 

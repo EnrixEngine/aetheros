@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
     <linearGradient id="dos" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1f7880"/>
-      <stop offset="1" stop-color="#165860"/>
+      <stop offset="0" stop-color="#005f86"/>
+      <stop offset="1" stop-color="#003e5c"/>
     </linearGradient>
     <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5fdfe1"/>
-      <stop offset="1" stop-color="#2a9aa3"/>
+      <stop offset="0" stop-color="#7befff"/>
+      <stop offset="1" stop-color="#007ea7"/>
     </linearGradient>
     <linearGradient id="reflet" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>

@@ -72,9 +72,9 @@ def icons():
             text = text.replace('fill="#050506" fill-opacity="0.78" stroke="#ffffff" stroke-opacity="0.2"',
                                 'fill="#ffffff" fill-opacity="0.9" stroke="#000000" stroke-opacity="0.12"')
             text = text.replace('polygon fill="#f5f5f7"', 'polygon fill="#1d1d1f"')
-            text = text.replace('fill="#3ee0e0"', 'fill="#12b5ba"')
+            text = text.replace('fill="#00c2ff"', 'fill="#0398c9"')
         else:
-            text = text.replace("#f5f5f7", "#2a2b30").replace("#3ee0e0", "#12a4aa")
+            text = text.replace("#f5f5f7", "#2a2b30").replace("#00c2ff", "#048bb8")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     index = os.path.join(dst, "index.theme")
@@ -100,7 +100,7 @@ def lookandfeel():
     with open(os.path.join(src, "contents", "defaults"), encoding="utf-8") as f:
         text = f.read()
     text = (text.replace("ColorScheme=AETHER\n", "ColorScheme=AETHERClair\n")
-                .replace("AccentColor=62,224,224\n", "AccentColor=24,184,190\n")
+                .replace("AccentColor=0,194,255\n", "AccentColor=24,184,190\n")
                 .replace("[kdeglobals][Icons]\nTheme=AETHER\n", "[kdeglobals][Icons]\nTheme=AETHER-clair\n")
                 .replace("[plasmarc][Theme]\nname=AETHER\n", "[plasmarc][Theme]\nname=AETHER-clair\n")
                 .replace("[Wallpaper]\nImage=AetherOS\n", "[Wallpaper]\nImage=AetherOS-clair\n"))

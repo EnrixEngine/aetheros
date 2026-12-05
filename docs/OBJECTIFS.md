@@ -221,6 +221,16 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
   animations » du bureau (0 = aucune animation). Zone de dépôt commune (`ZoneDepot`) : une capsule en
   pointillé cyan qui s'étire vers le fichier glissé (Magasin, Compatibilité). Pas d'animation d'ambiance
   en rendu logiciel (`Theme.calme`).
+- **Palette** (choisie par Enrix le 2026-12-05, dans `Theme.qml`) : Electric Cyan en gamme principale
+  (`#001F2E #003E5C #007EA7 #00C2FF #7BEFFF #E6FCFF`), Glacier Blue pour le contraste et les
+  informations (`#0A1F44 #0D3E7C #1579E6 #5BAFF9`), Ruby Red pour les alertes et erreurs
+  (`#E11D3A #FF4757`), Pistachio pour le succès (`#5B8F43 #8FCF6A`), ambre `#f5c56b` pour
+  « attention ». Le cyan reste le seul accent ; rouge et vert ne servent qu'aux états. Jamais de
+  couleur écrite à la main dans une appli : `Theme.accent`, `Theme.surAccent`, `Theme.red`,
+  `Theme.teinte(couleur, opacité)`…
+- **Liseré lumineux** (`Lisere`) : filet clair en haut, dégradé intérieur et halo de la couleur de
+  l'élément, sur quelques éléments choisis seulement : le bouton principal, les interrupteurs allumés,
+  la page ouverte dans la barre. Jamais sur tout un écran.
 - **Style « tableau de bord en verre », à la sauce AetherOS** (idée générale reprise d'une inspiration du
   2026-12-03, sans la copier), à décliner dans les applis maison (Paramètres, Compatibilité,
   Périphériques, Magasin). Fait dans Paramètres :
@@ -237,8 +247,8 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
   - Verre sombre : panneaux translucides avec flou d'arrière-plan, coins arrondis (18 px, 11 px pour
     les éléments internes).
   - Filets de lumière : bordures d'un pixel, reflet discret en haut des panneaux, ombres profondes et douces.
-  - Un seul accent, le cyan `#3ee0e0`, réservé à l'action principale et aux états actifs.
-    Vert `#4ade9c` pour « validé », ambre `#f5c56b` pour « attention ».
+  - Un seul accent, le cyan `#00c2ff`, réservé à l'action principale et aux états actifs
+    (palette ci-dessous).
   - Fond : noir profond avec halos de couleur très diffus (cyan, bleu).
   - Typographie Inter : titres en semi-gras, texte courant 14 px, étiquettes en capitales espacées.
   - Icônes au trait, épaisseur constante.

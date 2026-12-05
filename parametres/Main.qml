@@ -23,11 +23,11 @@ ApplicationWindow {
     readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
     readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
     readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
-    readonly property color accent: "#3ee0e0"
-    readonly property color accentInk: dark ? "#3ee0e0" : "#0a959b"     // accent lisible en trait fin
-    readonly property color good: dark ? "#4ade9c" : "#12925a"
-    readonly property color amber: dark ? "#f5c56b" : "#b97800"
-    readonly property color red: dark ? "#ff6b6b" : "#d1383f"
+    readonly property color accent: Theme.accent
+    readonly property color accentInk: Theme.accentInk
+    readonly property color good: Theme.good
+    readonly property color amber: Theme.amber
+    readonly property color red: Theme.red
     readonly property color hairline: veil(0.07)
     readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(1, 1, 1, 0.72)
     // Verre dépoli : panneau principal, barre latérale, bord clair des cartes
@@ -246,11 +246,12 @@ ApplicationWindow {
             border.width: tg.activeFocus ? 1 : 0
             border.color: win.ink
             Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
+            Lisere { force: tg.on ? 1 : 0; halo: tg.on; teinte: win.accent; Behavior on force { NumberAnimation { duration: Theme.dureeBreve } } }
             Rectangle {
                 width: 20; height: 20; radius: 10
                 y: 3
                 x: tg.on ? parent.width - width - 3 : 3
-                color: tg.on ? "#04181a" : (win.dark ? win.ink : "#ffffff")
+                color: tg.on ? Theme.surAccent : (win.dark ? win.ink : "#ffffff")
                 Behavior on x { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
             }
         }
@@ -273,7 +274,7 @@ ApplicationWindow {
         contentItem: Text {
             text: pill.text
             font: pill.font
-            color: pill.primary ? "#04181a" : pill.danger ? win.red : win.ink
+            color: pill.primary ? Theme.surAccent : pill.danger ? win.red : win.ink
             opacity: pill.enabled ? 1 : 0.45
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -285,6 +286,7 @@ ApplicationWindow {
             opacity: pill.enabled ? 1 : 0.5
             border.width: 1
             border.color: pill.activeFocus ? win.ink : (pill.primary ? "transparent" : win.hairline)
+            Lisere { visible: pill.primary && pill.enabled; teinte: win.accent }
         }
     }
 
@@ -409,7 +411,7 @@ ApplicationWindow {
         color: win.ink
         placeholderTextColor: win.inkFaint
         selectionColor: win.accent
-        selectedTextColor: "#04181a"
+        selectedTextColor: Theme.surAccent
         background: Rectangle {
             radius: Theme.rayonBouton
             color: win.veil(0.045)
@@ -499,7 +501,7 @@ ApplicationWindow {
                     font.family: win.face
                     font.pixelSize: 13
                     selectionColor: win.accent
-                    selectedTextColor: "#04181a"
+                    selectedTextColor: Theme.surAccent
                     background: Item {}
                     Accessible.name: "Rechercher un réglage"
                     Keys.onEscapePressed: { text = ""; scroll.forceActiveFocus() }
@@ -773,8 +775,8 @@ ApplicationWindow {
         radius: 12
         color: win.popup
         border.width: 1
-        border.color: backend.notice.level === "bad" ? Qt.rgba(1, 0.42, 0.42, 0.5)
-                    : backend.notice.level === "ok" ? Qt.rgba(0.29, 0.87, 0.61, 0.45) : win.veil(0.14)
+        border.color: backend.notice.level === "bad" ? Theme.teinte(Theme.red, 0.5)
+                    : backend.notice.level === "ok" ? Theme.teinte(Theme.good, 0.45) : win.veil(0.14)
         opacity: shown ? 1 : 0
         Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeRebond; easing.overshoot: Theme.rebond } }
         Behavior on opacity { NumberAnimation { duration: Theme.duree } }
@@ -823,7 +825,7 @@ ApplicationWindow {
                     x: orb.c + ring.r * Math.cos(a) - width / 2
                     y: orb.c + ring.r * Math.sin(a) - height / 2
                     width: 10; height: 10; radius: 5
-                    color: win.dark ? "#eaffff" : "#ffffff"
+                    color: win.dark ? Theme.accentPale : "#ffffff"
                     border.width: 2
                     border.color: ring.tone
                 }
@@ -990,9 +992,9 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 implicitHeight: 64
                 radius: 14
-                color: Qt.rgba(0.24, 0.88, 0.88, 0.09)
+                color: Theme.teinte(Theme.accent, 0.09)
                 border.width: 1
-                border.color: Qt.rgba(0.24, 0.88, 0.88, 0.4)
+                border.color: Theme.teinte(Theme.accent, 0.4)
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 18
@@ -1297,7 +1299,7 @@ ApplicationWindow {
                     title: a.accentFond ? "Du fond d'écran" : "Accent"
                     sub: ""
                     Repeater {
-                        model: ["#3ee0e0", "#4c8dff", "#9a7bff", "#ff6ba6", "#ff5c5c", "#ff9f43", "#f5c56b", "#4ade9c", "#9aa0a6"]
+                        model: ["#00c2ff", "#4c8dff", "#9a7bff", "#ff6ba6", "#ff5c5c", "#ff9f43", "#f5c56b", "#4ade9c", "#9aa0a6"]
                         delegate: Item {
                             id: sw
                             required property string modelData
@@ -1315,7 +1317,7 @@ ApplicationWindow {
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setAccent(sw.modelData) }
                             ToolTip.visible: swHover.hovered
                             ToolTip.delay: 600
-                            ToolTip.text: sw.modelData === "#3ee0e0" ? "Cyan AetherOS (par défaut)" : sw.modelData
+                            ToolTip.text: sw.modelData === "#00c2ff" ? "Cyan AetherOS (par défaut)" : sw.modelData
                             HoverHandler { id: swHover }
                         }
                     }

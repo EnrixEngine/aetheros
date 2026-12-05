@@ -59,7 +59,7 @@ Item {
                 x1: 0; y1: 0; x2: horizon.width; y2: 0
                 GradientStop { position: 0.04; color: Qt.rgba(Theme.accentInk.r, Theme.accentInk.g, Theme.accentInk.b, 0) }
                 GradientStop { position: 0.32; color: Qt.rgba(Theme.accentInk.r, Theme.accentInk.g, Theme.accentInk.b, 0.6) }
-                GradientStop { position: 0.5; color: Theme.dark ? "#eaffff" : Theme.accentInk }
+                GradientStop { position: 0.5; color: Theme.dark ? Theme.accentPale : Theme.accentInk }
                 GradientStop { position: 0.68; color: Qt.rgba(Theme.accentInk.r, Theme.accentInk.g, Theme.accentInk.b, 0.6) }
                 GradientStop { position: 0.96; color: Qt.rgba(Theme.accentInk.r, Theme.accentInk.g, Theme.accentInk.b, 0) }
             }

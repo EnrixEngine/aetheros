@@ -4,7 +4,7 @@
 :root{
   --noir:#050506; --fond:#0b0c10; --panneau:rgba(22,24,30,.72); --trait:rgba(255,255,255,.08);
   --trait-fort:rgba(255,255,255,.16); --encre:#f5f5f7; --encre-2:#a1a1a6; --encre-3:#6e6e73;
-  --cyan:#3ee0e0; --cyan-doux:rgba(62,224,224,.14); --ok:#4ade9c; --attention:#f5c56b;
+  --cyan:#00c2ff; --cyan-doux:rgba(0,194,255,.14); --ok:#4ade9c; --attention:#f5c56b;
   --rayon:18px; --rayon-s:11px;
 }
 *{box-sizing:border-box}
@@ -16,7 +16,7 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
 /* ---------- 1. démarrage ---------- */
 .boot{height:620px;background:radial-gradient(ellipse 60% 55% at 50% 58%,#0f2a33 0%,#07090c 55%,#030304 100%);
   display:flex;flex-direction:column;align-items:center;justify-content:center}
-.boot img{width:230px;filter:drop-shadow(0 18px 50px rgba(62,224,224,.25))}
+.boot img{width:230px;filter:drop-shadow(0 18px 50px rgba(0,194,255,.25))}
 .boot .nom{margin-top:26px;font-size:30px;font-weight:600;letter-spacing:.42em;padding-left:.42em}
 .boot .nom span{font-weight:300;letter-spacing:.08em;color:var(--cyan)}
 .barre{margin-top:44px;width:220px;height:2px;background:rgba(255,255,255,.09);border-radius:2px;overflow:hidden}
@@ -25,7 +25,7 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
 
 /* ---------- 2. bureau ---------- */
 .bureau{height:900px;background:
-  radial-gradient(ellipse 55% 45% at 78% 18%,rgba(62,224,224,.20),transparent 70%),
+  radial-gradient(ellipse 55% 45% at 78% 18%,rgba(0,194,255,.20),transparent 70%),
   radial-gradient(ellipse 50% 50% at 14% 86%,rgba(74,92,220,.22),transparent 70%),
   radial-gradient(ellipse 80% 70% at 50% 50%,#12151c,#06070a)}
 .heure{position:absolute;top:20px;right:28px;text-align:right;font-size:13px;color:var(--encre-2)}
@@ -47,7 +47,7 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
   background:conic-gradient(var(--cyan) 0 94%,rgba(255,255,255,.08) 94% 100%);position:relative}
 .jauge::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#14161c}
 .jauge span{position:relative;font-size:19px;font-weight:600}.jauge span small{font-size:11px;color:var(--encre-2);font-weight:400}
-.etat{margin:0 28px;padding:13px 16px;border-radius:var(--rayon-s);background:var(--cyan-doux);border:1px solid rgba(62,224,224,.28);
+.etat{margin:0 28px;padding:13px 16px;border-radius:var(--rayon-s);background:var(--cyan-doux);border:1px solid rgba(0,194,255,.28);
   font-size:14px;display:flex;gap:11px;align-items:center}
 .liste{padding:12px 28px 6px}
 .ligne{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--trait);font-size:14px}
@@ -57,8 +57,8 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
 .pied{display:flex;gap:10px;justify-content:flex-end;padding:16px 28px 24px}
 .btn{height:40px;padding:0 22px;border-radius:var(--rayon-s);display:grid;place-items:center;font-size:14px;font-weight:500;
   border:1px solid var(--trait-fort);background:rgba(255,255,255,.05)}
-.btn.p{background:linear-gradient(180deg,#5ff0ee,#2bc9cc);color:#031a1b;border:0;font-weight:600;
-  box-shadow:0 8px 24px rgba(62,224,224,.32),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.p{background:linear-gradient(180deg,#7befff,#18addf);color:#01161d;border:0;font-weight:600;
+  box-shadow:0 8px 24px rgba(0,194,255,.32),inset 0 1px 0 rgba(255,255,255,.5)}
 
 /* fenêtre store */
 .store{left:820px;top:150px;width:630px}
@@ -72,7 +72,7 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
 .carte b{display:block;font-size:14px;font-weight:600;white-space:nowrap}.carte small{font-size:12px;color:var(--encre-2)}
 .tag{margin-left:auto;font-size:11px;padding:4px 9px;border-radius:20px;border:1px solid rgba(74,222,156,.35);color:var(--ok);white-space:nowrap}
-.tag.n{border-color:rgba(62,224,224,.4);color:var(--cyan)}.tag.a{border-color:rgba(245,197,107,.4);color:var(--attention)}
+.tag.n{border-color:rgba(0,194,255,.4);color:var(--cyan)}.tag.a{border-color:rgba(245,197,107,.4);color:var(--attention)}
 
 /* barre des tâches */
 .dock{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);height:62px;padding:0 12px;display:flex;align-items:center;gap:8px;
@@ -115,7 +115,7 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
       <div class="jauge"><span>94<small> %</small></span></div>
     </div>
     <div class="etat">
-      <svg class="pastille" viewBox="0 0 24 24" fill="none" stroke="#3ee0e0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/></svg>
+      <svg class="pastille" viewBox="0 0 24 24" fill="none" stroke="#00c2ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/></svg>
       Prêt à lancer. La configuration a été choisie pour votre matériel.
     </div>
     <div class="liste">
@@ -167,11 +167,11 @@ h2{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
 <div class="sys">
   <div class="bloc"><h4>Couleurs</h4><div class="couleurs">
     <div class="c"><i style="background:#050506"></i><small>Noir #050506</small></div>
-    <div class="c"><i style="background:#16181e"></i><small>Panneau #16181E</small></div>
-    <div class="c"><i style="background:#f5f5f7"></i><small>Encre #F5F5F7</small></div>
-    <div class="c"><i style="background:#3ee0e0"></i><small>Cyan #3EE0E0</small></div>
-    <div class="c"><i style="background:#4ade9c"></i><small>Validé #4ADE9C</small></div>
-    <div class="c"><i style="background:#f5c56b"></i><small>Attention #F5C56B</small></div></div></div>
+    <div class="c"><i style="background:#16181e"></i><small>Panneau #16181e</small></div>
+    <div class="c"><i style="background:#f5f5f7"></i><small>Encre #f5f5f7</small></div>
+    <div class="c"><i style="background:#00c2ff"></i><small>Cyan #00c2ff</small></div>
+    <div class="c"><i style="background:#4ade9c"></i><small>Validé #4ade9c</small></div>
+    <div class="c"><i style="background:#f5c56b"></i><small>Attention #f5c56b</small></div></div></div>
   <div class="bloc"><h4>Typographie</h4><div class="t1">Inter Semibold</div><div class="t2">Texte courant en Inter Regular, 14 px</div><div class="t3">ÉTIQUETTES EN CAPITALES ESPACÉES, 12 PX</div></div>
   <div class="bloc"><h4>Principes</h4><ul class="regles">
     <li><b>Verre sombre</b> : panneaux translucides, flou d'arrière-plan</li>

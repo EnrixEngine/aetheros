@@ -43,7 +43,7 @@ ApplicationWindow {
         { key: "programmes", groupe: "moi", title: "Mes programmes", sub: "Les programmes Windows installés par double-clic", glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" }
     ]
 
-    function badgeColor(b) { return b === "natif" ? win.good : b === "compatible" ? win.accentInk : b === "reglages" ? win.amber : win.red }
+    function badgeColor(b) { return b === "natif" ? win.good : b === "compatible" ? Theme.info : b === "reglages" ? win.amber : win.red }
 
     Connections {
         target: backend
@@ -95,7 +95,7 @@ ApplicationWindow {
         font.family: win.face; font.pixelSize: 13; font.weight: Font.DemiBold
         contentItem: Text {
             text: pill.text; font: pill.font
-            color: pill.primary ? "#04181a" : pill.danger ? win.red : pill.accentue ? win.accentInk : win.ink
+            color: pill.primary ? Theme.surAccent : pill.danger ? win.red : pill.accentue ? win.accentInk : win.ink
             opacity: pill.enabled ? 1 : 0.45
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
@@ -107,6 +107,7 @@ ApplicationWindow {
             border.color: pill.activeFocus ? win.ink : pill.primary ? "transparent"
                         : pill.accentue ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.45) : win.hairline
             Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
+            Lisere { force: pill.primary && pill.enabled ? 1 : 0; halo: force > 0; teinte: win.accent; Behavior on force { NumberAnimation { duration: Theme.dureeBreve } } }
         }
     }
     // Niveau de compatibilité : un petit anneau, comme l'estimation de la fenêtre de compatibilité.
@@ -221,7 +222,7 @@ ApplicationWindow {
                         PathAngleArc { centerX: 11; centerY: 11; radiusX: 11; radiusY: 11; startAngle: 0; sweepAngle: 360 }
                     }
                 }
-                Rectangle { x: 26 - 2.4; y: 1 - 2.4; width: 4.8; height: 4.8; radius: 2.4; color: win.dark ? "#f2ffff" : win.accentInk }
+                Rectangle { x: 26 - 2.4; y: 1 - 2.4; width: 4.8; height: 4.8; radius: 2.4; color: win.dark ? Theme.accentPale : win.accentInk }
             }
             Label { anchors.centerIn: parent; visible: !tile.image && tile.logo === ""; text: tile.letter; font.pixelSize: 18; font.weight: Font.DemiBold }
             Shape {
@@ -431,7 +432,7 @@ ApplicationWindow {
                     color: win.ink
                     font.family: win.face; font.pixelSize: 13
                     selectionColor: win.accent
-                    selectedTextColor: "#04181a"
+                    selectedTextColor: Theme.surAccent
                     placeholderText: "Rechercher une application, un jeu, un lanceur"
                     placeholderTextColor: win.inkFaint
                     Accessible.name: "Rechercher dans le magasin"

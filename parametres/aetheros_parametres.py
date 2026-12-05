@@ -450,7 +450,7 @@ THEMES = {"sombre": ("org.aetheros.desktop", "AetherOS"), "clair": ("org.aethero
 
 STYLES = os.path.join(HOME, ".local/share/aetheros/styles")
 PRECEDENT = os.path.join(STYLES, ".precedent.json")
-ACCENT_DEFAUT = "#3ee0e0"
+ACCENT_DEFAUT = "#00c2ff"
 
 
 def kread(group, key, file="kdeglobals"):

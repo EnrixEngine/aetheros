@@ -10,20 +10,20 @@
       <stop offset="0" stop-color="#e2e4ea"/><stop offset="1" stop-color="#7d828f"/>
     </linearGradient>
     <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#3ee0e0" stop-opacity="0.50"/>
-      <stop offset="0.45" stop-color="#3ee0e0" stop-opacity="0.13"/>
-      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0" stop-color="#00c2ff" stop-opacity="0.50"/>
+      <stop offset="0.45" stop-color="#00c2ff" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#00c2ff" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="noyau" cx="0.5" cy="0.5" r="0.5">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.22" stop-color="#d9ffff"/>
-      <stop offset="0.5" stop-color="#3ee0e0" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0.22" stop-color="#e6fcff"/>
+      <stop offset="0.5" stop-color="#00c2ff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#00c2ff" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="rayon" cx="0.5" cy="0.5" r="0.5">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/>
-      <stop offset="0.35" stop-color="#9af4f4" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#3ee0e0" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#7befff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#00c2ff" stop-opacity="0"/>
     </radialGradient>
     <filter id="flou" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
     <!-- une orbite ; pathLength=100 pour régler les traînées en pourcentage du tour -->
@@ -41,24 +41,24 @@
   <!-- orbites : trait fin presque invisible, traînée douce, puis tête brillante -->
   <g fill="none" stroke-linecap="round">
     <g transform="rotate(-22 256 346)">
-      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>
-      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
+      <use xlink:href="#orbite" href="#orbite" stroke="#00c2ff" stroke-opacity="0.16" stroke-width="1.2"/>
+      <use xlink:href="#orbite" href="#orbite" stroke="#00c2ff" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
         <animate attributeName="stroke-dashoffset" dur="3.4s" repeatCount="indefinite" from="26" to="-74"/></use>
-      <use xlink:href="#orbite" href="#orbite" stroke="#e6ffff" stroke-width="2.2" stroke-dasharray="9 91">
+      <use xlink:href="#orbite" href="#orbite" stroke="#e6fcff" stroke-width="2.2" stroke-dasharray="9 91">
         <animate attributeName="stroke-dashoffset" dur="3.4s" repeatCount="indefinite" from="9" to="-91"/></use>
     </g>
     <g transform="rotate(38 256 346)">
-      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>
-      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
+      <use xlink:href="#orbite" href="#orbite" stroke="#00c2ff" stroke-opacity="0.16" stroke-width="1.2"/>
+      <use xlink:href="#orbite" href="#orbite" stroke="#00c2ff" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
         <animate attributeName="stroke-dashoffset" dur="4.3s" begin="-1.3s" repeatCount="indefinite" from="26" to="-74"/></use>
-      <use xlink:href="#orbite" href="#orbite" stroke="#e6ffff" stroke-width="2.2" stroke-dasharray="9 91">
+      <use xlink:href="#orbite" href="#orbite" stroke="#e6fcff" stroke-width="2.2" stroke-dasharray="9 91">
         <animate attributeName="stroke-dashoffset" dur="4.3s" begin="-1.3s" repeatCount="indefinite" from="9" to="-91"/></use>
     </g>
     <g transform="rotate(98 256 346)">
-      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.16" stroke-width="1.2"/>
-      <use xlink:href="#orbite" href="#orbite" stroke="#3ee0e0" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
+      <use xlink:href="#orbite" href="#orbite" stroke="#00c2ff" stroke-opacity="0.16" stroke-width="1.2"/>
+      <use xlink:href="#orbite" href="#orbite" stroke="#00c2ff" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="26 74" filter="url(#flou)">
         <animate attributeName="stroke-dashoffset" dur="5.5s" begin="-3.1s" repeatCount="indefinite" from="26" to="-74"/></use>
-      <use xlink:href="#orbite" href="#orbite" stroke="#e6ffff" stroke-width="2.2" stroke-dasharray="9 91">
+      <use xlink:href="#orbite" href="#orbite" stroke="#e6fcff" stroke-width="2.2" stroke-dasharray="9 91">
         <animate attributeName="stroke-dashoffset" dur="5.5s" begin="-3.1s" repeatCount="indefinite" from="9" to="-91"/></use>
     </g>
   </g>

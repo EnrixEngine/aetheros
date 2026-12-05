@@ -12,7 +12,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..", "system_files", "usr", "sha
 
 # couleur : (face haut, face bas, dos haut, dos bas)
 COLORS = {
-    "cyan":   ("#5fdfe1", "#2a9aa3", "#1f7880", "#165860"),
+    "cyan":   ("#7befff", "#007ea7", "#005f86", "#003e5c"),
     "bleu":   ("#78aaff", "#3f6fe0", "#2f55b8", "#243f8c"),
     "vert":   ("#66e3ad", "#2aa873", "#1f8259", "#176143"),
     "rose":   ("#ff97a8", "#e0506e", "#b33d58", "#872c42"),

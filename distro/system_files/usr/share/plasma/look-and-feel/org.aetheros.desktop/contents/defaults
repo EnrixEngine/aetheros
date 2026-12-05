@@ -3,7 +3,7 @@ widgetStyle=Union
 
 [kdeglobals][General]
 ColorScheme=AETHER
-AccentColor=62,224,224
+AccentColor=0,194,255
 
 [kdeglobals][Icons]
 Theme=AETHER
