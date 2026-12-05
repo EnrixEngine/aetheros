@@ -36,9 +36,9 @@ Rectangle {
                     centerX: halo.width / 2; centerY: halo.height / 2
                     focalX: centerX; focalY: centerY
                     centerRadius: halo.width / 2
-                    GradientStop { position: 0.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.17) }
-                    GradientStop { position: 0.45; color: Qt.rgba(0.24, 0.88, 0.88, 0.05) }
-                    GradientStop { position: 1.0; color: Qt.rgba(0.24, 0.88, 0.88, 0.0) }
+                    GradientStop { position: 0.0; color: Qt.rgba(0, 0.76, 1, 0.17) }
+                    GradientStop { position: 0.45; color: Qt.rgba(0, 0.76, 1, 0.05) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0.76, 1, 0.0) }
                 }
                 startX: 0; startY: 0
                 PathLine { x: halo.width; y: 0 }

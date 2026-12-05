@@ -204,7 +204,7 @@ ApplicationWindow {
                         width: taille; height: taille; radius: taille / 2
                         x: 26 + 25 * Math.cos(a) - taille / 2
                         y: 26 + 25 * Math.sin(a) - taille / 2
-                        color: win.dark ? Qt.rgba(0.24 + 0.7 * (1 - recul) * (1 - recul), 0.88 + 0.12 * (1 - recul), 0.88 + 0.12 * (1 - recul), 1) : win.accentInk
+                        color: win.dark ? Qt.rgba(0.9 * (1 - recul) * (1 - recul), 0.76 + 0.23 * (1 - recul), 1, 1) : win.accentInk
                         opacity: (1 - recul) * (1 - recul)
                     }
                 }
@@ -498,6 +498,14 @@ ApplicationWindow {
                     Label { text: win.rayon.title; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.fillWidth: true }
                     Label { text: win.rayon.sub; color: win.inkSoft; font.pixelSize: 13; Layout.fillWidth: true }
                 }
+                // Applications : onglets des sections, la pilule suit la section lue
+                Onglets {
+                    visible: backend.rayon === "applications" && (win.d.sections || []).length > 1
+                    Layout.alignment: Qt.AlignBottom
+                    titres: (win.d.sections || []).map(function (s) { return s.titre })
+                    courant: appsFlick.rubrique
+                    onChoisi: (i) => appsFlick.aller(i)
+                }
                 // ce PC : la compatibilité affichée est calculée pour lui
                 Rectangle {
                     visible: backend.rayon === "lanceurs" && !!win.d.pc && !win.d.pc.probleme
@@ -558,16 +566,31 @@ ApplicationWindow {
 
             // Applications : sections
             Flickable {
+                id: appsFlick
                 visible: backend.rayon === "applications"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 contentHeight: sectionsCol.implicitHeight + 84
+                // section lue : la dernière dont le titre est passé en haut (la dernière si on est en bas)
+                readonly property int rubrique: {
+                    var y = contentY, n = sectionsRep.count, r = 0
+                    if (n > 0 && contentHeight > height && y >= contentHeight - height - 2) return n - 1
+                    for (var i = 1; i < n; i++) { var it = sectionsRep.itemAt(i); if (it && it.y <= y + 30) r = i }
+                    return r
+                }
+                function aller(i) {
+                    var it = sectionsRep.itemAt(i)
+                    glisse.to = Math.max(0, Math.min(it ? it.y : 0, contentHeight - height))
+                    glisse.restart()
+                }
+                NumberAnimation { id: glisse; target: appsFlick; property: "contentY"; duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement }
                 ColumnLayout {
                     id: sectionsCol
                     width: parent.width
                     spacing: 12
                     Repeater {
+                        id: sectionsRep
                         model: backend.rayon === "applications" ? (win.d.sections || []) : []
                         delegate: ColumnLayout {
                             id: section

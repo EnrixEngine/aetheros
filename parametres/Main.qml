@@ -589,49 +589,17 @@ ApplicationWindow {
                 // masquée plutôt que coupée quand les rubriques prennent la place
                 Label { text: win.current.sub; color: win.inkSoft; font.pixelSize: 13; Layout.fillWidth: true; opacity: implicitWidth <= width + 1 ? 1 : 0 }
             }
-            RowLayout {
+            // rubriques de la page : onglets en pilule qui glisse vers la rubrique lue
+            Onglets {
                 id: sectionRow
                 visible: win.sections.length > 1
                 anchors.right: parent.right
                 anchors.rightMargin: scroll.gutter + 2
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
-                spacing: 4
-                Repeater {
-                    model: win.sections
-                    delegate: Item {
-                        id: tab
-                        required property var modelData
-                        required property int index
-                        readonly property bool active: index === win.section
-                        implicitWidth: tabLabel.implicitWidth + 20
-                        implicitHeight: 30
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData.title
-                        Keys.onReturnPressed: win.reveal(index)
-                        Keys.onSpacePressed: win.reveal(index)
-                        Rectangle { anchors.fill: parent; radius: 9; color: tabArea.containsMouse || tab.activeFocus ? win.veil(0.06) : "transparent" }
-                        Label {
-                            id: tabLabel
-                            anchors.centerIn: parent
-                            text: tab.modelData.title
-                            font.pixelSize: 13
-                            font.weight: tab.active ? Font.DemiBold : Font.Normal
-                            color: tab.active ? win.ink : win.inkSoft
-                        }
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: tab.active ? 14 : 0
-                            height: 2.5
-                            radius: 1.25
-                            color: win.accent
-                            Behavior on width { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeEntree } }
-                        }
-                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.reveal(tab.index) }
-                    }
-                }
+                anchors.bottomMargin: 10
+                titres: win.sections
+                courant: win.section
+                onChoisi: (i) => win.reveal(i)
             }
         }
 
