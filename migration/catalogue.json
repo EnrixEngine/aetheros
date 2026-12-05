@@ -29,7 +29,7 @@
     {"motif": "google chrome", "statut": "natif", "remplace": "Google Chrome", "flatpak": "com.google.Chrome", "note": "Connectez-vous à votre compte Google pour retrouver favoris et mots de passe."},
     {"motif": "^brave", "statut": "natif", "remplace": "Brave", "flatpak": "com.brave.Browser"},
     {"motif": "opera gx|^opera", "statut": "natif", "remplace": "Opera", "flatpak": "com.opera.Opera"},
-    {"motif": "microsoft edge(?! webview| update)", "statut": "natif", "remplace": "Microsoft Edge", "flatpak": "com.microsoft.Edge"},
+    {"motif": "microsoft edge(?! webview| update)", "statut": "inclus", "remplace": "Firefox", "note": "Edge est livré avec tous les Windows : AetherOS a déjà Firefox. Si vous tenez à Edge, il s'installe depuis le Magasin."},
     {"motif": "thunderbird", "statut": "natif", "remplace": "Thunderbird", "flatpak": "org.mozilla.thunderbird"},
 
     {"motif": "obs studio", "statut": "natif", "remplace": "OBS Studio", "flatpak": "com.obsproject.Studio", "note": "Scènes et profils peuvent être recopiés."},
@@ -82,6 +82,7 @@
     {"motif": "^git( |$)|github desktop", "statut": "inclus", "remplace": "Git, déjà dans AetherOS"},
     {"motif": "^python |node\\.js|^go programming|rustup", "statut": "natif", "remplace": "Disponible sous Linux", "note": "À installer dans un conteneur de développement."},
     {"motif": "postman", "statut": "natif", "remplace": "Postman", "flatpak": "com.getpostman.Postman"},
+    {"motif": "guest additions|vmware tools|virtio|qemu guest|spice (guest|agent)|hyper-v integration", "statut": "ignore"},
     {"motif": "virtualbox", "statut": "equivalent", "remplace": "Machines virtuelles d'AetherOS (virt-manager)", "note": "Les disques de vos machines virtuelles se réutilisent."},
 
     {"motif": "logitech g hub|logi options", "statut": "equivalent", "remplace": "Réglage des périphériques d'AetherOS (à venir) ou Piper", "flatpak": "org.freedesktop.Piper", "note": "Les réglages enregistrés dans la souris sont conservés."},

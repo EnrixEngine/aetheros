@@ -220,7 +220,8 @@ if ($null -eq $reductible) { Etape '  (possibilité de réduction non vérifiée
 Etape "créer une partition de $(Taille $besoin) et y écrire l'installateur"
 if ($espace -gt 0) {
     Etape "laisser $(Taille $espace) libres pour AetherOS à côté de Windows$(if ($aImporter) { " (dont $(Taille $aImporter) de dossiers à importer)" })"
-    if ($EspaceGo -lt 0 -and $espace -lt $ideal) { Etape "  (moins que les $(Taille $ideal) conseillés : le disque n'a pas plus de place à donner)" }
+    # $espace est arrondi au Mo : sans cette marge, 64,0 Go passaient pour « moins que conseillé »
+    if ($EspaceGo -lt 0 -and $espace -lt $ideal - 1MB) { Etape "  (moins que les $(Taille $ideal) conseillés : le disque n'a pas plus de place à donner)" }
 }
 else { Etape 'aucune place réservée pour AetherOS (-EspaceGo 0) : il faudra l''installer sur un autre disque' }
 Etape 'copier le chargeur de démarrage d''AetherOS sur la partition système EFI (environ 7 Mo)'

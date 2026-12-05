@@ -53,7 +53,9 @@ $logiciels = foreach ($nom in ($noms.Keys | Sort-Object)) {
 function Mesure($chemin) {
     $octets = 0; $fichiers = 0
     if (Test-Path -LiteralPath $chemin) {
-        Get-ChildItem -LiteralPath $chemin -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        # desktop.ini et Thumbs.db sont à Windows, pas à la personne : un dossier vide reste « 0 fichier »
+        Get-ChildItem -LiteralPath $chemin -Recurse -File -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notin 'desktop.ini', 'Thumbs.db' } | ForEach-Object {
             $octets += $_.Length; $fichiers++
         }
     }
@@ -156,7 +158,7 @@ $titres = [ordered]@{
 "$($machine.processeur), $(Taille $machine.memoire) de mémoire, $($machine.windows)"
 ''
 'DOSSIERS PERSONNELS'
-foreach ($d in $dossiers) { '  {0,-16} {1,10}   {2,7} fichiers{3}' -f $d.nom, (Taille $d.octets), $d.fichiers, $(if ($d.dansLeNuage) { '   (OneDrive)' } else { '' }) }
+foreach ($d in $dossiers) { '  {0,-16} {1,10}   {2,7} {3}{4}' -f $d.nom, (Taille $d.octets), $d.fichiers, $(if ($d.fichiers -gt 1) { 'fichiers' } else { 'fichier' }), $(if ($d.dansLeNuage) { '   (OneDrive)' } else { '' }) }
 "  Total à transférer : $(Taille $aTransferer)"
 foreach ($cle in $titres.Keys) {
     $groupe = @($logiciels | Where-Object statut -eq $cle)
