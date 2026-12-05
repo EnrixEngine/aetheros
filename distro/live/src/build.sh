@@ -39,6 +39,8 @@ systemctl mask aetheros-applications.service clamav-freshclam.service
 # Ces services règlent le système installé (chargeur de démarrage, contrôle après mise à jour,
 # réglages matériels par rpm-ostree) : sur la session live ils échouent tous et ralentissent le démarrage.
 systemctl mask bootloader-update.service greenboot-healthcheck.service bazzite-hardware-setup.service
+# Le menu de démarrage du système installé n'a rien à habiller ici (pas de /boot à rouvrir)
+systemctl mask aetheros-demarrage.service
 
 # ---------------------------------------------------------------- installateur
 # Anaconda fait le travail délicat (partitionnement, cohabitation avec Windows, comptes, chargeur
@@ -62,6 +64,34 @@ demarrage_py=$(find /usr/lib64/python3*/site-packages/pyanaconda -maxdepth 1 -na
 grep -q 'if options.ksfile and not options.liveinst:' "$demarrage_py"
 sed -i 's/if options.ksfile and not options.liveinst:/if options.ksfile:/' "$demarrage_py"
 python3 -m py_compile "$demarrage_py"
+
+# Préparation depuis Windows (migration/preparer.ps1) : la session d'installation démarre d'une
+# partition du disque sur lequel on installe. D'origine, Anaconda protège alors le disque entier et
+# toutes ses partitions (« No usable disks ») ; pour ce seul cas, signalé par notre installateur
+# (/run/aetheros-installateur/partition), il ne protège que la partition de l'installateur.
+modele_py=$(find /usr/lib64/python3*/site-packages/pyanaconda/modules/storage/devicetree -name model.py)
+python3 - "$modele_py" <<'PY'
+import sys
+chemin = sys.argv[1]
+source = open(chemin, encoding="utf-8").read()
+ancre = """        device.protected = True
+        log.debug("Marking device %s as protected.", device.name)
+        if include_subtree:
+"""
+assert source.count(ancre) == 1, "model.py d'Anaconda a changé : rustine à revoir"
+ajout = """        # AetherOS : installateur sur le disque de destination, on ne protège que sa partition
+        try:
+            with open("/run/aetheros-installateur/partition") as _f:
+                if include_subtree and device.type == "partition" and device.name == _f.read().strip():
+                    include_subtree = False
+                    log.debug("AetherOS: only the installer partition %s is protected.", device.name)
+        except OSError:
+            pass
+"""
+ligne = '        log.debug("Marking device %s as protected.", device.name)\n'
+open(chemin, "w", encoding="utf-8").write(source.replace(ancre, ancre.replace(ligne, ligne + ajout)))
+PY
+python3 -m py_compile "$modele_py"
 
 # En français, certains libellés des formulaires (« Confirmez la phrase secrète ») sont plus larges
 # que leur colonne et passent sous le champ voisin : on élargit la colonne des libellés.

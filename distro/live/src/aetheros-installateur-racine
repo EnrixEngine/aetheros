@@ -38,6 +38,33 @@ def rapport():
     return 0
 
 
+def signaler_partition(ks):
+    """Installateur lancé depuis une partition du disque de destination (préparation depuis Windows).
+
+    Anaconda protégerait le disque entier : on lui indique la partition de l'installateur, la seule à
+    protéger (rustine de model.py, voir build.sh). Dans tous les autres cas, rien n'est signalé.
+    """
+    marque = os.path.join(PRIVE, "partition")
+    try:
+        os.remove(marque)
+    except OSError:
+        pass
+    try:
+        source = subprocess.run(["findmnt", "-no", "SOURCE", "/run/initramfs/live"], capture_output=True,
+                                text=True, timeout=20).stdout.strip()
+        if not source.startswith("/dev/"):
+            return
+        infos = subprocess.run(["lsblk", "-dno", "TYPE,PKNAME", source], capture_output=True, text=True,
+                               timeout=20).stdout.split()
+        with open(ks, encoding="utf-8") as f:
+            cible = re.search(r"^ignoredisk --only-use=(\S+)$", f.read(), re.M)
+        if len(infos) == 2 and infos[0] == "part" and cible and infos[1] == cible.group(1):
+            with open(marque, "w", encoding="utf-8") as f:
+                f.write(os.path.basename(source) + "\n")
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def installer(dossier):
     utilisateur = os.environ.get("SUDO_USER") or "liveuser"
     try:
@@ -60,6 +87,7 @@ def installer(dossier):
     if os.path.exists(os.path.join(dossier, "migration.json")):
         shutil.copyfile(os.path.join(dossier, "migration.json"), os.path.join(ETAT, "migration.json"))
         os.chmod(os.path.join(ETAT, "migration.json"), 0o600)
+    signaler_partition(ks)
     env = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8")
     # Anaconda empêche le verrouillage de l'écran par le bus de la session : il lui faut le compte
     # qui a ouvert cette session (il lit PKEXEC_UID, comme quand liveinst le lance).
@@ -74,10 +102,11 @@ def installer(dossier):
                                 "--why=Installation en cours",
                                 "anaconda", "--liveinst", "--cmdline", f"--kickstart={ks}"], env=env)
     finally:
-        try:
-            os.remove(ks)
-        except OSError:
-            pass
+        for chemin in (ks, os.path.join(PRIVE, "partition")):
+            try:
+                os.remove(chemin)
+            except OSError:
+                pass
     # Journaux d'Anaconda lisibles par la session live (rapport d'essai en cas d'échec)
     for nom in ("anaconda.log", "storage.log", "program.log", "packaging.log"):
         try:

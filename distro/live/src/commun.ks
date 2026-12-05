@@ -15,8 +15,12 @@ rm -rf /mnt/sysroot/boot/efi/EFI/fedora
 bureau=/home/liveuser/Bureau; [ -d "$bureau" ] || bureau=/home/liveuser/Desktop; mkdir -p "$bureau"
 /usr/bin/aetheros-rapport --sortie "$bureau/AetherOS-rapport-installation.txt" || :
 chown -R liveuser: "$bureau" || :
-run0 --user=liveuser yad --center --text-info --width=700 --height=420 --title="AetherOS" \
-    --text="L'installation a rencontré une erreur. Voici le journal :" --button="Fermer":0 < /tmp/anaconda.log
+# L'installateur AetherOS affiche lui-même l'erreur ; la fenêtre ne sert qu'à l'installateur avancé
+if [ ! -e /run/aetheros-installateur/ks.cfg ]; then
+    run0 --user=liveuser --setenv=XDG_RUNTIME_DIR="/run/user/$(id -u liveuser)" --setenv=WAYLAND_DISPLAY=wayland-0 \
+        --setenv=DISPLAY=:0 yad --center --text-info --width=700 --height=420 --title="AetherOS" \
+        --text="L'installation a rencontré une erreur. Voici le journal :" --button="Fermer":0 < /tmp/anaconda.log || :
+fi
 %end
 
 # Langue et clavier : ceux de la session d'installation sont reportés sur le système installé
