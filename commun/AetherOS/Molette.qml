@@ -1,7 +1,7 @@
 // Défilement à la molette : un cran fait avancer d'un vrai pas, d'un mouvement court et lissé.
 // À poser dans une zone qui défile (Flickable, ListView, GridView) :
 //     Flickable { Molette {} … }
-// Le pavé tactile garde le défilement d'origine, au pixel près.
+// Au pavé tactile, le contenu suit le doigt, au pixel près.
 import QtQuick
 
 WheelHandler {
@@ -14,16 +14,29 @@ WheelHandler {
     signal bouge()                      // la molette vient de faire défiler
 
     target: null
-    acceptedDevices: PointerDevice.Mouse
-    acceptedModifiers: Qt.NoModifier
+    // Souris et pavé tactile : sous Wayland, certains défilements (pavé, souris sans crans, machine
+    // virtuelle) n'arrivent pas comme ceux d'une molette classique ; on les prend tous, et on distingue ici.
+    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
     enabled: cible !== null && cible.interactive && cible.visible
 
     readonly property real debut: cible ? cible.originY - cible.topMargin : 0
     readonly property real fin: cible ? Math.max(debut, cible.originY + cible.contentHeight - cible.height + cible.bottomMargin) : 0
 
     onWheel: (event) => {
+        if (fin <= debut)
+            return
+        // geste au pavé tactile (il a un début et une fin) : le contenu suit le doigt, au pixel près
+        if (event.phase !== Qt.NoScrollPhase) {
+            if (event.pixelDelta.y === 0)
+                return
+            glisse.stop()
+            cible.cancelFlick()
+            cible.contentY = Math.max(debut, Math.min(fin, cible.contentY - event.pixelDelta.y))
+            bouge()
+            return
+        }
         const crans = event.angleDelta.y / 120
-        if (crans === 0 || fin <= debut)
+        if (crans === 0)
             return
         const depart = glisse.running ? but : cible.contentY
         but = Math.max(debut, Math.min(fin, depart - crans * pas))

@@ -21,7 +21,7 @@ PlasmoidItem {
     switchHeight: Kirigami.Units.gridUnit * 10
 
     function fermer() { root.expanded = false }
-    onExpandedChanged: if (!expanded) modeleRecherche.query = ""
+    onExpandedChanged: if (!root.expanded) modeleRecherche.query = ""
 
     P5Support.DataSource {
         id: lanceur

@@ -2340,4 +2340,7 @@ ApplicationWindow {
             }
         }
     }
+
+    // bords et coins qu'on tire pour redimensionner (la fenêtre n'a plus le cadre du système)
+    Bords {}
 }

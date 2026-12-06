@@ -230,10 +230,13 @@ def mesures(avant=None):
 
     try:
         du = shutil.disk_usage(HOME)
-        r = du.used / du.total if du.total else 0
+        # place prise = ce qui n'est plus libre (même calcul que la rubrique Disques ; sur btrfs,
+        # « utilisé » + « libre » ne font pas le total)
+        pris = du.total - du.free
+        r = pris / du.total if du.total else 0
         disque = {"ratio": r, "pct": pct(r), "detail": f"{human(du.free)} libres sur {human(du.total)}",
                   "etat": "Presque plein" if r > 0.9 else "Correct", "alerte": r > 0.9,
-                  "stats": [["Utilisé", human(du.used)], ["Libre", human(du.free)], ["Total", human(du.total)]]}
+                  "stats": [["Utilisé", human(pris)], ["Libre", human(du.free)], ["Total", human(du.total)]]}
     except OSError:
         disque = {"ratio": 0, "pct": "", "detail": "", "etat": "", "alerte": False, "stats": []}
 

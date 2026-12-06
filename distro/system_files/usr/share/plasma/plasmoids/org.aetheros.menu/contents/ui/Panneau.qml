@@ -69,10 +69,15 @@ FocusScope {
         readonly property Flickable cible: parent instanceof Flickable ? parent : parent.parent
         property real but: 0
         target: null
-        acceptedDevices: PointerDevice.Mouse
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: (event) => {
             const debut = cible.originY
             const fin = Math.max(debut, cible.originY + cible.contentHeight - cible.height)
+            if (event.phase !== Qt.NoScrollPhase) {     // pavé tactile : au pixel près
+                glisse.stop()
+                cible.contentY = Math.max(debut, Math.min(fin, cible.contentY - event.pixelDelta.y))
+                return
+            }
             but = Math.max(debut, Math.min(fin, (glisse.running ? but : cible.contentY) - event.angleDelta.y / 120 * 126))
             glisse.to = but
             glisse.restart()

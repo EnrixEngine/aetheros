@@ -533,4 +533,7 @@ ApplicationWindow {
         bas: 40
         onDepose: (url) => backend.deposer(url)
     }
+
+    // bords et coins qu'on tire pour redimensionner (la fenêtre n'a plus le cadre du système)
+    Bords {}
 }
