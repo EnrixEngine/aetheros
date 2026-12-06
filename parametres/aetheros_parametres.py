@@ -674,12 +674,16 @@ def bt_cards():
     return res
 
 
+# Appareils à portée trouvés par la dernière recherche (« Ajouter un appareil »), gardés entre deux lectures de la page.
+BT_RECHERCHE = {"en_cours": False, "faite": False, "proches": []}
+
+
 def load_bluetooth():
     code, out, _ = btctl("show")
     if code != 0 or "Controller" not in out:
         return {"present": False, "on": False, "devices": []}
     on = "Powered: yes" in out
-    devices = []
+    devices, proches = [], []
     if on:
         for line in btctl("devices")[1].splitlines():
             f = line.split(" ", 2)
@@ -687,6 +691,9 @@ def load_bluetooth():
                 continue
             info = btctl("info", f[1])[1]
             if "Paired: yes" not in info and "Connected: yes" not in info:
+                # pas encore enregistré : proposé à l'ajout s'il a un vrai nom (pas seulement son adresse)
+                if BT_RECHERCHE["faite"] and f[2].replace("-", ":").upper() != f[1].upper():
+                    proches.append({"mac": f[1], "name": f[2]})
                 continue
             phone = "Icon: phone" in info
             devices.append({"mac": f[1], "name": f[2], "connected": "Connected: yes" in info, "phone": phone,
@@ -695,7 +702,9 @@ def load_bluetooth():
     for d in devices:
         d.update(cards.get(d["mac"].upper(), {}))
     devices.sort(key=lambda d: (not d["connected"], d["name"].lower()))
-    return {"present": True, "on": on, "devices": devices}
+    proches.sort(key=lambda d: d["name"].lower())
+    return {"present": True, "on": on, "devices": devices, "proches": proches,
+            "recherche": BT_RECHERCHE["en_cours"], "cherche": BT_RECHERCHE["faite"]}
 
 
 # --------------------------------------------------------------------------- Apparence
@@ -1584,6 +1593,37 @@ class Backend(QObject):
     def setBluetoothDevice(self, mac, connect):
         self._act("bluetooth", ["timeout", "25", "bluetoothctl", "connect" if connect else "disconnect", mac],
                   fail="L'appareil n'a pas répondu.", timeout=30)
+
+    @Slot()
+    def chercherBluetooth(self):
+        """Cherche pendant dix secondes les appareils à portée qui attendent d'être associés."""
+        if BT_RECHERCHE["en_cours"]:
+            return
+        BT_RECHERCHE["en_cours"] = True
+        self._load("bluetooth")
+
+        def job():
+            sh(["bluetoothctl", "--timeout", "10", "scan", "on"], 20)
+            BT_RECHERCHE.update(en_cours=False, faite=True)
+            self._load("bluetooth")
+        self._thread(job)
+
+    @Slot(str, str)
+    def associerBluetooth(self, mac, nom):
+        if not re.fullmatch(r"[0-9A-Fa-f:]{17}", mac):
+            return
+        self._on_said(f"Association avec {nom}…", "info")
+
+        def job():
+            code = btctl("pair", mac, timeout=40)[0]
+            if code == 0:
+                btctl("trust", mac)
+                btctl("connect", mac, timeout=25)
+                self._said.emit(f"{nom} est enregistré.", "ok")
+            else:
+                self._said.emit(f"{nom} n'a pas répondu. Remettez-le en mode association et réessayez.", "bad")
+            self._load("bluetooth")
+        self._thread(job)
 
     @Slot(str, str)
     def setCardProfile(self, card, profile):

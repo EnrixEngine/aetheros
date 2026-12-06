@@ -1462,11 +1462,33 @@ ApplicationWindow {
                     glyph: "M10 2.8a2.4 2.4 0 0 1 2.4 2.4v4.2a2.4 2.4 0 0 1-4.8 0V5.2A2.4 2.4 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.6"
                 }
             }
-            Pill {
-                visible: b.present === true
-                text: "Ajouter un appareil"
-                primary: true
-                onClicked: backend.openAdvanced("bluetooth")
+            // ajout d'un appareil : recherche de dix secondes, puis association d'un clic
+            Caption { visible: b.on === true; text: "Ajouter un appareil"; Layout.leftMargin: 4 }
+            Card {
+                id: ajoutBt
+                readonly property var proches: b.proches || []
+                visible: b.on === true
+                SettingRow {
+                    last: ajoutBt.proches.length === 0
+                    title: b.recherche === true ? "Recherche en cours…" : "Chercher les appareils à portée"
+                    sub: "Mettez d'abord l'appareil en mode association (souvent un appui long sur son bouton)"
+                    glyph: "M9 3.400a5.600 5.600 0 1 0 0 11.200a5.600 5.600 0 1 0 0-11.200zM13.200 13.200l3.600 3.600"
+                    glyphTint: b.recherche === true ? win.accentInk : win.inkSoft
+                    Pill { text: b.cherche === true ? "Chercher encore" : "Chercher"; primary: b.cherche !== true; enabled: b.recherche !== true; onClicked: backend.chercherBluetooth() }
+                }
+                Repeater {
+                    model: ajoutBt.proches
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.name
+                        sub: "À portée"
+                        glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7"
+                        last: index === ajoutBt.proches.length - 1
+                        Pill { text: "Associer"; primary: true; onClicked: backend.associerBluetooth(modelData.mac, modelData.name) }
+                    }
+                }
+                Empty { visible: b.cherche === true && b.recherche !== true && ajoutBt.proches.length === 0; text: "Aucun nouvel appareil trouvé." }
             }
         }
     }
