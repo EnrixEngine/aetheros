@@ -114,6 +114,8 @@ ApplicationWindow {
           glyph: "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.300 7.600a3.400 3.400 0 0 1 0 4.800M15.400 5.600a6.200 6.200 0 0 1 0 8.800" },
         { key: "notifications", groupe: "appareil", mots: "notification ne pas déranger silence alerte message bulle cloche", title: "Notifications", sub: "Ne pas déranger, emplacement et applications",
           glyph: "M10 3.200a4.600 4.600 0 0 0-4.600 4.600v2.900l-1.300 2.600h11.800l-1.300-2.600V7.800A4.600 4.600 0 0 0 10 3.200zM8.300 15.900a1.800 1.800 0 0 0 3.400 0" },
+        { key: "energie", groupe: "appareil", mots: "veille écran éteindre alimentation batterie bouton économie", title: "Énergie", sub: "Extinction de l'écran, veille et bouton d'alimentation",
+          glyph: "M10 3v6.200M6.300 5.400a6.200 6.200 0 1 0 7.400 0" },
         { key: "reseau", groupe: "appareil", mots: "wifi wi-fi internet ethernet câble connexion", title: "Réseau", sub: "Wi-Fi et connexion par câble",
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
         { key: "bluetooth", groupe: "appareil", mots: "casque manette écouteurs téléphone appairer", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
@@ -672,6 +674,7 @@ ApplicationWindow {
                                    : backend.page === "affichage" ? pageAffichage
                                    : backend.page === "son" ? pageSon
                                    : backend.page === "notifications" ? pageNotifications
+                                   : backend.page === "energie" ? pageEnergie
                                    : backend.page === "reseau" ? pageReseau
                                    : backend.page === "bluetooth" ? pageBluetooth
                                    : backend.page === "apparence" ? pageApparence
@@ -684,7 +687,7 @@ ApplicationWindow {
 
                 Item {
                     // Affichage : tout est dans la page (demande d'Enrix : pas de fenêtre à part)
-                    visible: backend.advanced[backend.page] !== undefined && backend.page !== "affichage"
+                    visible: false   // tout se règle dans les pages ; le rare reste derrière « Tous les réglages », en haut
                     Layout.alignment: Qt.AlignRight
                     implicitWidth: more.implicitWidth + 28
                     implicitHeight: 30
@@ -1290,6 +1293,29 @@ ApplicationWindow {
                     }
                 }
             }
+            // chaque application sur la sortie voulue (casque, enceintes, canaux d'une carte son de diffusion)
+            Caption { text: "Applications"; Layout.leftMargin: 4 }
+            Card {
+                id: applisSon
+                readonly property var applis: win.d.son.applis || []
+                Repeater {
+                    model: applisSon.applis
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.nom
+                        sub: modelData.titre
+                        last: index === applisSon.applis.length - 1
+                        Choice {
+                            implicitWidth: 260
+                            model: win.d.son.sorties || []
+                            current: modelData.sortie
+                            onPicked: i => backend.setSortieAppli(modelData.id, win.d.son.sinks[i].name)
+                        }
+                    }
+                }
+                Empty { visible: applisSon.applis.length === 0; text: win.loading ? "Lecture…" : "Une application apparaît ici dès qu'elle joue du son : vous choisissez alors sa sortie." }
+            }
         }
     }
 
@@ -1842,11 +1868,93 @@ ApplicationWindow {
     }
 
     Component {
+        id: pageEnergie
+        ColumnLayout {
+            spacing: 18
+            readonly property var e: win.d.energie
+            Caption { text: "Quand le PC ne sert pas"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Éteindre l'écran"
+                    sub: "Après ce temps sans toucher à la souris ni au clavier"
+                    glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3"
+                    Choice { visible: e.possible === true; model: e.ecrans || []; current: e.ecran || 0; onPicked: index => backend.setEnergie("ecran", index) }
+                }
+                SettingRow {
+                    last: true
+                    title: "Mettre en veille"
+                    sub: "Le PC s'endort et reprend où vous en étiez"
+                    glyph: "M15.800 12.200A6.600 6.600 0 0 1 7.800 4.200a6.600 6.600 0 1 0 8 8z"
+                    Choice { visible: e.possible === true; model: e.veilles || []; current: e.veille || 0; onPicked: index => backend.setEnergie("veille", index) }
+                }
+            }
+            Caption { text: "Bouton d'alimentation"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    last: true
+                    title: "Quand on appuie sur le bouton"
+                    sub: e.batterie === true ? "Réglé pareil sur secteur et sur batterie" : "Un appui court ; l'appui long éteint toujours le PC"
+                    glyph: "M10 3v6.200M6.300 5.400a6.200 6.200 0 1 0 7.400 0"
+                    Choice { visible: e.possible === true; implicitWidth: 220; model: e.boutons || []; current: e.bouton || 0; onPicked: index => backend.setEnergie("bouton", index) }
+                }
+            }
+        }
+    }
+
+    Component {
         id: pagePeripheriques
         ColumnLayout {
             spacing: 18
             readonly property var p: win.d.peripheriques
             readonly property var appareils: p.appareils || []
+            // souris et pavé tactile : réglages appliqués tout de suite, retenus par appareil
+            Repeater {
+                model: [{ genre: "souris", titre: "Souris" }, { genre: "pave", titre: "Pavé tactile" }]
+                delegate: ColumnLayout {
+                    id: pointeur
+                    required property var modelData
+                    readonly property var r: (p.pointeurs || {})[modelData.genre] || null
+                    visible: r !== null
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Caption { text: pointeur.modelData.titre; Layout.leftMargin: 4 }
+                    Card {
+                        SettingRow {
+                            title: "Vitesse du pointeur"
+                            sub: pointeur.r ? pointeur.r.nom : ""
+                            glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800"
+                            Level { value: pointeur.r ? pointeur.r.vitesse : 50; onMoved: backend.setPointeur(pointeur.modelData.genre, "vitesse", value) }
+                        }
+                        SettingRow {
+                            title: "Accélération"
+                            sub: "Le pointeur va plus loin quand le geste est rapide. Désactivée : déplacement constant, utile en jeu"
+                            Toggle { on: pointeur.r ? !pointeur.r.plat : true; onToggled: value => backend.setPointeur(pointeur.modelData.genre, "plat", value ? 0 : 1) }
+                        }
+                        SettingRow {
+                            title: "Vitesse de défilement"
+                            sub: "Dans toutes les applications"
+                            Choice { model: p.defilements || []; current: pointeur.r ? pointeur.r.defilement : 2; onPicked: index => backend.setPointeur(pointeur.modelData.genre, "defilement", index) }
+                        }
+                        SettingRow {
+                            title: "Défilement inversé"
+                            sub: "Le contenu suit le doigt, comme sur un téléphone"
+                            Toggle { on: pointeur.r ? pointeur.r.inverse : false; onToggled: value => backend.setPointeur(pointeur.modelData.genre, "inverse", value ? 1 : 0) }
+                        }
+                        SettingRow {
+                            visible: pointeur.modelData.genre === "pave"
+                            title: "Toucher pour cliquer"
+                            sub: "Un tapotement vaut un clic"
+                            Toggle { on: pointeur.r ? pointeur.r.toucher : false; onToggled: value => backend.setPointeur("pave", "toucher", value ? 1 : 0) }
+                        }
+                        SettingRow {
+                            last: true
+                            title: "Gaucher"
+                            sub: "Inverse le bouton gauche et le bouton droit"
+                            Toggle { on: pointeur.r ? pointeur.r.gaucher : false; onToggled: value => backend.setPointeur(pointeur.modelData.genre, "gaucher", value ? 1 : 0) }
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: appareils
                 delegate: ColumnLayout {
@@ -1884,7 +1992,7 @@ ApplicationWindow {
             }
             Card {
                 visible: appareils.length === 0
-                Empty { text: win.loading ? "Recherche des appareils branchés…" : "Aucun appareil à régler n'est branché (les souris et claviers ordinaires n'ont besoin de rien)." }
+                Empty { text: win.loading ? "Recherche des appareils branchés…" : "Aucun appareil de marque à régler n'est branché." }
             }
             Caption { text: "Si votre appareil n'est pas reconnu"; Layout.leftMargin: 4 }
             Card {

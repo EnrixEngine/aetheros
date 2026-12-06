@@ -52,7 +52,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "notifications", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "notifications", "energie", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
             "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
@@ -549,14 +549,37 @@ def audio(kind):
                 vols.append(int(str(v.get("value_percent", "0")).rstrip("%")))
             except ValueError:
                 pass
-        res.append({"name": name, "label": label, "volume": max(vols) if vols else 0,
+        res.append({"name": name, "label": label, "volume": max(vols) if vols else 0, "index": it.get("index"),
                     "mute": bool(it.get("mute")), "isDefault": name == default})
     res.sort(key=lambda d: not d["isDefault"])
     return res
 
 
+def audio_applis(sorties):
+    """Les applications qui émettent du son en ce moment, et la sortie où chacune joue."""
+    code, out, _ = sh(["pactl", "-f", "json", "list", "sink-inputs"])
+    try:
+        flux = json.loads(out) if code == 0 else []
+    except ValueError:
+        flux = []
+    rangs = {s["index"]: i for i, s in enumerate(sorties)}
+    res = []
+    for f in flux:
+        props = f.get("properties", {})
+        nom = props.get("application.name") or props.get("application.process.binary") or props.get("media.name") or ""
+        # sons du bureau lui-même et flux sans nom : rien à régler
+        if not nom or props.get("media.role") == "event" or f.get("sink") not in rangs:
+            continue
+        titre = props.get("media.name") or ""
+        res.append({"id": f.get("index"), "nom": nom, "titre": "" if titre == nom else titre, "sortie": rangs[f.get("sink")]})
+    res.sort(key=lambda a: a["nom"].lower())
+    return res
+
+
 def load_son():
-    return {"sinks": audio("sinks"), "sources": audio("sources")}
+    sorties = audio("sinks")
+    return {"sinks": sorties, "sources": audio("sources"), "applis": audio_applis(sorties),
+            "sorties": [{"label": s["label"]} for s in sorties]}
 
 
 # --------------------------------------------------------------------------- Réseau
@@ -930,6 +953,46 @@ FABRICANTS = {
 }
 
 
+# Souris et pavé tactile : réglés par le gestionnaire de fenêtres (KWin), qui applique tout de suite
+# et retient le réglage par appareil. On parle à son service D-Bus avec busctl.
+KWIN_ENTREE = ["busctl", "--user", "--json=short"]
+DEFILEMENTS = [(0.5, "Très lent"), (0.75, "Lent"), (1.0, "Normal"), (1.5, "Rapide"), (2.0, "Très rapide"), (3.0, "Maximum")]
+REGLAGES_POINTEUR = {"vitesse": ("pointerAcceleration", "d"), "inverse": ("naturalScroll", "b"), "gaucher": ("leftHanded", "b"),
+                     "defilement": ("scrollFactor", "d"), "toucher": ("tapToClick", "b")}
+
+
+def pointeurs():
+    """Souris et pavés tactiles vus par KWin : {"souris": {...}, "pave": {...}}, absents s'il n'y en a pas."""
+    code, out, _ = sh(KWIN_ENTREE + ["get-property", "org.kde.KWin", "/org/kde/KWin/InputDevice",
+                                     "org.kde.KWin.InputDeviceManager", "devicesSysNames"], 5)
+    try:
+        noms = json.loads(out)["data"] if code == 0 else []
+    except (ValueError, KeyError, TypeError):
+        noms = []
+    res = {}
+    for nom in noms:
+        code, out, _ = sh(KWIN_ENTREE + ["call", "org.kde.KWin", "/org/kde/KWin/InputDevice/" + nom,
+                                         "org.freedesktop.DBus.Properties", "GetAll", "s", "org.kde.KWin.InputDevice"], 5)
+        try:
+            p = {k: v.get("data") for k, v in json.loads(out)["data"][0].items()} if code == 0 else {}
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            p = {}
+        if not p.get("pointer") or not p.get("supportsPointerAcceleration") or p.get("enabled") is False:
+            continue
+        genre = "pave" if p.get("touchpad") else "souris"
+        if genre in res:                       # même réglage pour tous les appareils du même genre
+            res[genre]["appareils"].append(nom)
+            continue
+        facteur = p.get("scrollFactor") or 1.0
+        res[genre] = {"appareils": [nom], "nom": p.get("name") or "",
+                      "vitesse": round((float(p.get("pointerAcceleration") or 0) + 1) * 50),
+                      "plat": bool(p.get("pointerAccelerationProfileFlat")),
+                      "inverse": bool(p.get("naturalScroll")), "gaucher": bool(p.get("leftHanded")),
+                      "toucher": bool(p.get("tapToClick")),
+                      "defilement": min(range(len(DEFILEMENTS)), key=lambda i: abs(DEFILEMENTS[i][0] - facteur))}
+    return res
+
+
 def flatpaks_installes():
     return set(sh(["flatpak", "list", "--app", "--columns=application"], 20)[1].split())
 
@@ -952,7 +1015,47 @@ def load_peripheriques():
         appareils.append({"nom": nom, "marque": marque, "outils": [
             dict(OUTILS[o], id=o, installe=OUTILS[o].get("flatpak", "") in poses or "flatpak" not in OUTILS[o])
             for o in outils]})
-    return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows"))}
+    return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
+            "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS]}
+
+
+# --------------------------------------------------------------------------- Énergie
+# Réglages de veille de Plasma (~/.config/powerdevilrc), par profil : secteur (AC) et batterie.
+ENERGIE = "powerdevilrc"
+ECRAN_APRES = [(300, "5 minutes"), (600, "10 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 heure"), (0, "Jamais")]
+VEILLE_APRES = [(900, "15 minutes"), (1800, "30 minutes"), (3600, "1 heure"), (7200, "2 heures"), (0, "Jamais")]
+BOUTON = [(1, "Mettre en veille"), (8, "Éteindre"), (16, "Demander quoi faire"), (64, "Éteindre l'écran"), (0, "Ne rien faire")]
+
+
+def _choix(options, valeur):
+    """Options d'une liste et rang de la valeur réglée ; « Automatique » en tête tant que rien n'est réglé."""
+    valeurs = [v for v, _ in options]
+    if valeur in valeurs:
+        return [{"label": t} for _, t in options], valeurs.index(valeur), valeurs
+    return [{"label": "Automatique"}] + [{"label": t} for _, t in options], 0, [None] + valeurs
+
+
+def _entier(groupe, cle):
+    try:
+        return int(groupe.get(cle, ""))
+    except ValueError:
+        return None
+
+
+def load_energie():
+    g = lire_kconfig(os.path.join(HOME, ".config", ENERGIE))
+    ecran, veille = g.get(("AC", "Display"), {}), g.get(("AC", "SuspendAndShutdown"), {})
+    apres = _entier(ecran, "TurnOffDisplayIdleTimeoutSec")
+    if ecran.get("TurnOffDisplayWhenIdle", "").lower() == "false":
+        apres = 0
+    dodo = _entier(veille, "AutoSuspendIdleTimeoutSec")
+    if _entier(veille, "AutoSuspendAction") == 0:
+        dodo = 0
+    d = {"possible": bool(shutil.which("kwriteconfig6")),
+         "batterie": any(n.startswith("BAT") for n in (os.listdir("/sys/class/power_supply") if os.path.isdir("/sys/class/power_supply") else []))}
+    for nom, options, valeur in (("ecran", ECRAN_APRES, apres), ("veille", VEILLE_APRES, dodo), ("bouton", BOUTON, _entier(veille, "PowerButtonAction"))):
+        d[nom + "s"], d[nom], d[nom + "Valeurs"] = _choix(options, valeur)
+    return d
 
 
 # --------------------------------------------------------------------------- Programmes Windows
@@ -1068,7 +1171,7 @@ BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc"
           "dolphinrc", "konsolerc", "krunnerrc", "plasmanotifyrc", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini"]
 
 
-LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "notifications": load_notifications, "reseau": load_reseau,
+LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "notifications": load_notifications, "energie": load_energie, "reseau": load_reseau,
            "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
            "peripheriques": load_peripheriques,
            "windows": load_windows,
@@ -1401,6 +1504,12 @@ class Backend(QObject):
         self._act("son", ["pactl", f"set-default-{kind}", name],
                   fail="Ce périphérique audio n'a pas pu être sélectionné.")
 
+    @Slot(int, str)
+    def setSortieAppli(self, flux, sortie):
+        """Envoie une application vers une sortie ; le système s'en souvient pour ses prochains sons."""
+        self._act("son", ["pactl", "move-sink-input", str(flux), sortie],
+                  fail="Cette application n'a pas pu être envoyée vers cette sortie.")
+
     # ---- réseau
     @Slot(bool)
     def setWifi(self, on):
@@ -1706,6 +1815,62 @@ class Backend(QObject):
     def setNotificationAppli(self, ident, cle, on):
         if cle in ("ShowPopups", "ShowPopupsInDndMode") and re.fullmatch(r"[\w.@+-]+", ident):
             self._notif(["Applications", ident], cle, "true" if on else "false", booleen=True)
+
+    # ---- souris et pavé tactile
+    @Slot(str, str, float)
+    def setPointeur(self, genre, cle, valeur):
+        appareils = (self._data["peripheriques"].get("pointeurs") or {}).get(genre, {}).get("appareils", [])
+        if cle == "plat":       # deux profils qui s'excluent : on active celui qui est voulu
+            prop, sig, arg = ("pointerAccelerationProfileFlat" if valeur else "pointerAccelerationProfileAdaptive"), "b", "true"
+        elif cle in REGLAGES_POINTEUR:
+            prop, sig = REGLAGES_POINTEUR[cle]
+            if cle == "vitesse":
+                arg = f"{max(-1.0, min(1.0, valeur / 50 - 1)):.3f}"
+            elif cle == "defilement":
+                arg = str(DEFILEMENTS[max(0, min(len(DEFILEMENTS) - 1, int(valeur)))][0])
+            else:
+                arg = "true" if valeur else "false"
+        else:
+            return
+
+        def job():
+            for nom in appareils:
+                if re.fullmatch(r"[\w.-]+", nom):
+                    sh(["busctl", "--user", "set-property", "org.kde.KWin", "/org/kde/KWin/InputDevice/" + nom,
+                        "org.kde.KWin.InputDevice", prop, sig, arg], 5)
+            if cle != "vitesse":            # le curseur de vitesse se règle en continu : pas de relecture
+                self._load("peripheriques")
+        self._thread(job)
+
+    # ---- énergie
+    def _energie(self, sous_groupe, reglages):
+        """Écrit des réglages de veille pour le secteur et la batterie, puis les fait relire par le bureau."""
+        def job():
+            ok = True
+            for profil in ("AC", "Battery"):
+                for cle, valeur in reglages.items():
+                    code = sh(["kwriteconfig6", "--file", ENERGIE, "--group", profil, "--group", sous_groupe,
+                               "--key", cle] + (["--type", "bool"] if valeur in ("true", "false") else []) + [valeur])[0]
+                    ok = ok and code == 0
+            sh(["busctl", "--user", "call", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement",
+                "org.kde.Solid.PowerManagement", "refreshStatus"], 10)
+            if not ok:
+                self._said.emit("Le réglage n'a pas pu être enregistré.", "bad")
+            self._load("energie")
+        self._thread(job)
+
+    @Slot(str, int)
+    def setEnergie(self, reglage, index):
+        valeurs = self._data["energie"].get(reglage + "Valeurs") or []
+        if not 0 <= index < len(valeurs) or valeurs[index] is None:
+            return
+        v = valeurs[index]
+        if reglage == "ecran":
+            self._energie("Display", {"TurnOffDisplayWhenIdle": "true" if v else "false", **({"TurnOffDisplayIdleTimeoutSec": str(v)} if v else {})})
+        elif reglage == "veille":
+            self._energie("SuspendAndShutdown", {"AutoSuspendAction": "1" if v else "0", **({"AutoSuspendIdleTimeoutSec": str(v)} if v else {})})
+        elif reglage == "bouton":
+            self._energie("SuspendAndShutdown", {"PowerButtonAction": str(v)})
 
     # ---- jeux
     @Slot(bool)

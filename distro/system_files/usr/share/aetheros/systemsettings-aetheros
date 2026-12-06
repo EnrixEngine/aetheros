@@ -15,6 +15,8 @@ case "${1:-}" in
     kcm_lookandfeel|kcm_colors|kcm_desktoptheme|kcm_wallpaper) page=apparence ;;
     kcm_users) page=comptes ;;
     kcm_about-distro) page=systeme ;;
+    kcm_mouse|kcm_touchpad) page=peripheriques ;;
+    kcm_powerdevilprofilesconfig) page=energie ;;
 esac
 if [ -n "$page" ] && [ -z "${AETHEROS_REGLAGES_KDE:-}" ] && [ -x /usr/bin/aetheros-parametres ]; then
     exec /usr/bin/aetheros-parametres "$page"
