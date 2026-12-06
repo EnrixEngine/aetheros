@@ -514,7 +514,7 @@ ApplicationWindow {
                 }
                 // Applications : onglets des sections, la pilule suit la section lue
                 Onglets {
-                    visible: backend.rayon === "applications" && (win.d.sections || []).length > 1
+                    visible: backend.rayon === "applications" && (win.d.sections || []).length > 1 && appsFlick.contentHeight - appsFlick.height > 60
                     Layout.alignment: Qt.AlignBottom
                     titres: (win.d.sections || []).map(function (s) { return s.titre })
                     courant: appsFlick.rubrique

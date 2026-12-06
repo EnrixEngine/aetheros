@@ -597,7 +597,9 @@ ApplicationWindow {
             // rubriques de la page : onglets en pilule qui glisse vers la rubrique lue
             Onglets {
                 id: sectionRow
-                visible: win.sections.length > 1
+                // seulement quand la page est assez longue pour défiler : sinon un clic ne mènerait nulle part
+                visible: win.sections.length > 1 && scroll.contentHeight - scroll.height > 60
+                width: visible ? implicitWidth : 0
                 anchors.right: parent.right
                 anchors.rightMargin: scroll.gutter + 2
                 anchors.bottom: parent.bottom
@@ -910,6 +912,50 @@ ApplicationWindow {
                             color: win.inkFaint; font.pixelSize: 12; Layout.fillWidth: true
                         }
                         Pill { text: "Mises à jour"; primary: true; Layout.fillWidth: true; Layout.topMargin: 10; onClicked: backend.open("maj") }
+                    }
+                }
+            }
+
+            // ---- disques : place prise et place libre, comme « Ce PC » sous Windows
+            Caption { visible: (s.disques || []).length > 0; text: "Disques"; Layout.leftMargin: 4 }
+            Card {
+                visible: (s.disques || []).length > 0
+                Repeater {
+                    model: s.disques || []
+                    delegate: SettingRow {
+                        id: disque
+                        required property var modelData
+                        required property int index
+                        last: index === (s.disques || []).length - 1
+                        implicitHeight: 76
+                        title: modelData.nom
+                        sub: modelData.detail + (modelData.modele ? "  ·  " + modelData.modele : "")
+                        glyph: "M4.600 4h10.800a1.600 1.600 0 0 1 1.600 1.600v8.800a1.600 1.600 0 0 1-1.600 1.600H4.600A1.600 1.600 0 0 1 3 14.400V5.600A1.600 1.600 0 0 1 4.600 4zM3 11.500h14M13.800 13.800h.1"
+                        glyphTint: modelData.systeme ? win.accentInk : win.inkSoft
+                        // la jauge : cyan, rouge quand il reste moins d'un dixième
+                        Rectangle {
+                            visible: disque.modelData.ouvert || disque.modelData.systeme
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: sys.wide ? 220 : 130
+                            implicitHeight: 6
+                            radius: 3
+                            color: win.veil(0.1)
+                            Rectangle {
+                                width: Math.max(parent.height, parent.width * disque.modelData.ratio)
+                                height: parent.height
+                                radius: 3
+                                color: disque.modelData.plein ? win.red : win.accent
+                            }
+                        }
+                        Label {
+                            visible: disque.modelData.ouvert || disque.modelData.systeme
+                            Layout.preferredWidth: 44
+                            horizontalAlignment: Text.AlignRight
+                            text: Math.round(disque.modelData.ratio * 100) + " %"
+                            color: disque.modelData.plein ? win.red : win.inkSoft
+                            font.pixelSize: 13
+                        }
+                        Pill { text: "Ouvrir"; onClicked: backend.ouvrirDisque(disque.modelData.chemin) }
                     }
                 }
             }

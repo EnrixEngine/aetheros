@@ -69,11 +69,11 @@ Rectangle {
                             anchors.fill: parent
                             // concentrique avec la barre : son rayon moins l'écart qui les sépare
                             radius: Theme.rayonDedans(dock.radius, (dock.height - nav.height) / 2)
-                            color: nav.active ? Theme.teinte(Theme.accent, Theme.dark ? 0.13 : 0.12) : navArea.containsMouse ? Theme.veil(0.06) : "transparent"
+                            // la page ouverte se lit au trait cyan et à l'icône éclairée : pas de fond en plus
+                            color: navArea.containsMouse && !nav.active ? Theme.veil(0.06) : "transparent"
                             border.width: nav.activeFocus ? 1 : 0
                             border.color: Theme.veil(0.4)
                             Behavior on color { ColorAnimation { duration: Theme.duree } }
-                            Lisere { force: nav.active ? 0.6 : 0; halo: nav.active; teinte: Theme.accent; Behavior on force { NumberAnimation { duration: Theme.duree } } }
                         }
                         Trait {
                             anchors.centerIn: parent

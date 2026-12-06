@@ -132,7 +132,74 @@ def load_systeme():
     except OSError:
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
     return {"name": osr.get("PRETTY_NAME", "AetherOS"), "version": osr.get("VERSION", ""),
-            "rows": rows, "disk": disk, "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
+            "rows": rows, "disk": disk, "disques": disques(), "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
+
+
+# --------------------------------------------------------------------------- Disques
+SYSTEMES_FICHIERS = {"ntfs", "btrfs", "ext4", "ext3", "xfs", "exfat", "vfat", "f2fs"}
+
+
+def lsblk():
+    code, out, _ = sh(["lsblk", "-J", "-b", "-o",
+                       "NAME,PATH,LABEL,FSTYPE,SIZE,FSUSED,FSAVAIL,FSSIZE,MOUNTPOINTS,TYPE,RM,PARTTYPENAME,MODEL,TRAN"])
+    try:
+        return json.loads(out).get("blockdevices", []) if code == 0 else []
+    except ValueError:
+        return []
+
+
+def disques():
+    """Les disques et partitions où l'on range des fichiers, à la manière de « Ce PC » : nom, place
+    prise et place libre. Une partition pas encore ouverte (Windows) n'a que sa taille."""
+    volumes, vus = [], set()
+
+    def parcourir(noeud, disque):
+        for enfant in noeud.get("children") or []:
+            parcourir(enfant, disque)
+        fs = (noeud.get("fstype") or "").lower()
+        montages = [m for m in (noeud.get("mountpoints") or []) if m]
+        genre = (noeud.get("parttypename") or "").lower()
+        taille = int(noeud.get("size") or 0)
+        if fs not in SYSTEMES_FICHIERS or noeud.get("type") in ("rom", "loop"):
+            return
+        # démarrage, récupération de Windows, partition de l'installateur : rien à y ranger
+        if (taille < 3 * 1024 ** 3 or "efi" in genre or "recovery" in genre or "reserved" in genre
+                or any(m in ("/boot", "/boot/efi") for m in montages)):
+            return
+        systeme = any(m in ("/", "/var", "/sysroot", "/var/home", "/home") for m in montages)
+        libre = noeud.get("fsavail")
+        total = noeud.get("fssize")
+        if systeme:                             # mesuré là où sont les fichiers de l'utilisateur
+            try:
+                du = shutil.disk_usage(HOME)
+                libre, total = du.free, du.total
+            except OSError:
+                pass
+            if "systeme" in vus:
+                return
+            vus.add("systeme")
+        amovible = bool(disque.get("rm")) or (disque.get("tran") or "") == "usb"
+        nom = noeud.get("label") or ("AetherOS" if systeme else "Disque Windows" if fs == "ntfs"
+                                     else "Clé ou disque externe" if amovible else "Disque")
+        if systeme:
+            nom = "AetherOS"
+        modele = " ".join((disque.get("model") or "").split())
+        ouvert = bool(montages)
+        v = {"chemin": noeud.get("path") or "", "nom": nom, "modele": modele, "systeme": systeme,
+             "ouvert": ouvert, "dossier": HOME if systeme else (montages[0] if montages else ""),
+             "total": human(int(total or taille)), "ratio": 0.0, "plein": False, "detail": ""}
+        if libre is not None and total:
+            libre, total = int(libre), int(total)
+            v["ratio"] = max(0.0, min(1.0, 1 - libre / total))
+            v["plein"] = v["ratio"] >= 0.9
+            v["detail"] = f"{human(libre)} libres sur {human(total)}"
+        else:
+            v["detail"] = f"{human(taille)} · ouvrez-le pour voir la place libre"
+        volumes.append(v)
+    for disque in lsblk():
+        parcourir(disque, disque)
+    volumes.sort(key=lambda v: (not v["systeme"], v["chemin"]))
+    return volumes
 
 
 # --------------------------------------------------------------------------- Tableau de bord
@@ -1065,6 +1132,32 @@ class Backend(QObject):
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
             self._on_said("Ce réglage n'est pas disponible sur cet appareil.", "bad")
+
+    # ---- disques
+    @Slot(str)
+    def ouvrirDisque(self, chemin):
+        """Ouvre un disque dans l'explorateur ; une partition pas encore ouverte est d'abord montée
+        (le système demande le mot de passe si c'est un disque interne)."""
+        volume = next((v for v in self._data["systeme"].get("disques", []) if v["chemin"] == chemin), None)
+        if not volume:
+            return
+
+        def job():
+            dossier = volume["dossier"]
+            if not dossier:
+                code, out, err = sh(["udisksctl", "mount", "--no-user-interaction", "-b", chemin], 60)
+                if code != 0:
+                    code, out, err = sh(["udisksctl", "mount", "-b", chemin], 120)
+                dossier = next((v["dossier"] for v in disques() if v["chemin"] == chemin), "")
+                if code != 0 or not dossier:
+                    raison = "Windows l'a laissé en veille : démarrez Windows puis éteignez-le complètement." \
+                        if any(m in (out + err).lower() for m in ("hibernat", "unclean", "dirty")) else ""
+                    self._said.emit("Ce disque n'a pas pu être ouvert. " + raison, "bad")
+                    return
+            subprocess.Popen(["xdg-open", dossier], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            self._load("systeme")
+        self._thread(job)
 
     # ---- affichage
     @Slot(str, int, int)
