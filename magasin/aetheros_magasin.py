@@ -53,6 +53,7 @@ sys.path.insert(0, COMMUN)
 from aetheros_commun import fond_image, regler_moteur  # noqa: E402
 sys.path.insert(0, HERE)
 import bibliotheque as jeux  # noqa: E402
+import fiches  # noqa: E402
 import images  # noqa: E402
 import manette  # noqa: E402
 HOME = os.path.expanduser("~")
@@ -430,6 +431,36 @@ def rayon_programmes():
     return {"fiches": fiches, "protons": protons}
 
 
+def duree_jouee(minutes):
+    """Le temps de jeu, dit simplement : « 45 min », « 12 h », « 12 h 30 »."""
+    minutes = int(minutes or 0)
+    if minutes <= 0:
+        return ""
+    if minutes < 60:
+        return f"{minutes} min"
+    heures, reste = divmod(minutes, 60)
+    return f"{heures} h" if heures >= 100 or reste == 0 else f"{heures} h {reste:02d}"
+
+
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def derniere_partie(quand, maintenant=None):
+    """La date de la dernière partie : « aujourd'hui », « hier », « il y a 4 jours », « 12 mars 2024 »."""
+    import datetime
+    if not quand or quand <= 0:
+        return ""
+    jour = datetime.date.fromtimestamp(quand)
+    ecart = ((maintenant or datetime.date.today()) - jour).days
+    if ecart <= 0:
+        return "aujourd'hui"
+    if ecart == 1:
+        return "hier"
+    if ecart < 30:
+        return f"il y a {ecart} jours"
+    return f"{jour.day}{'er' if jour.day == 1 else ''} {MOIS[jour.month - 1]} {jour.year}"
+
+
 def rayon_bibliotheque():
     """Les jeux de tous les lanceurs. Les lanceurs absents sont proposés à l'installation."""
     d = jeux.bibliotheque()
@@ -446,6 +477,9 @@ def rayon_bibliotheque():
         elif images.deja_cherchee(j["cle"], "affiche"):
             j["image"] = ""
         j["forcable"] = j["etat"] == "installe"
+        j["temps"] = duree_jouee(j.get("minutes"))
+        j["compte"] = j["source"] == "steam" or j["source"] in jeux.BOUTIQUES       # ces lanceurs comptent le temps de jeu
+        j["derniere"] = derniere_partie(j.get("joue"))
         if j["source"] == "steam":
             j["forcee"] = forcees.get(j["id"], "")
         elif j["source"] in jeux.BOUTIQUES:
@@ -477,6 +511,8 @@ class Backend(QObject):
     _progress = Signal(str, str, int)
     _catalogue_arrive = Signal()
     visuelsChanged = Signal()
+    fichesChanged = Signal()
+    _fiche = Signal(str, "QVariantMap")    # clé du jeu, ce qu'on en dit
     _image = Signal(str, str, str)         # clé du jeu, type d'image, adresse (vide : rien trouvé)
 
     def __init__(self, rayon="", mode_jeux=False):
@@ -502,6 +538,8 @@ class Backend(QObject):
         self._annonce.setInterval(200)
         self._annonce.timeout.connect(self.visuelsChanged)
         self._image.connect(self._on_image)
+        self._fiches = {}                   # clé du jeu -> {"description", "studio", "editeur", "sortie", "genres"}
+        self._fiche.connect(self._on_fiche)
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
         self._catalogue_arrive.connect(lambda: self.refresh("applications"))
@@ -566,6 +604,31 @@ class Backend(QObject):
             self._on_image(cle, genre, sure)
         else:
             self._demander_image(jeu, genre, True)
+
+    # ---- fiche d'un jeu
+    def _on_fiche(self, cle, fiche):
+        self._fiches[cle] = fiche
+        self.fichesChanged.emit()
+
+    @Property("QVariantMap", notify=fichesChanged)
+    def fiches(self):
+        return self._fiches
+
+    @Slot(str)
+    def demanderFiche(self, cle):
+        """Ce qu'on dit de ce jeu (description, studio, sortie) : arrive dans `fiches`, cherché une seule fois."""
+        jeu = self._un_jeu(cle)
+        if not jeu or cle in self._fiches:
+            return
+        self._fiches[cle] = dict(fiches.VIDE, attente=True)
+
+        def job():
+            try:
+                fiche = fiches.chercher(jeu)
+            except Exception:               # une fiche illisible ne doit rien casser
+                fiche = dict(fiches.VIDE)
+            self._fiche.emit(cle, fiche)
+        self._thread(job)
 
     def _on_said(self, text, level):
         self._notice = {"text": text, "level": level}

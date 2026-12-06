@@ -54,6 +54,20 @@ ApplicationWindow {
     property var parts: ({})                // clé du jeu -> part téléchargée
     property string empreinteJeux: ""
     property int suivi: 0                   // après une installation demandée : on relit le disque un moment
+    // la fiche ouverte (clé du jeu, vide : la grille) ; le jeu est relu dans la liste à chaque changement
+    property string ficheCle: ""
+    readonly property var ficheJeu: {
+        if (ficheCle === "") return null
+        var tous = (backend.data.bibliotheque || {}).jeux || []
+        for (var i = 0; i < tous.length; i++) if (tous[i].cle === ficheCle) return tous[i]
+        return null
+    }
+    function ouvrirFiche(cle) {
+        ficheCle = cle
+        backend.demanderVisuel(cle, "fond")
+        backend.demanderVisuel(cle, "banniere")
+        backend.demanderFiche(cle)
+    }
     function sansAccents(t) { return (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
     // Les jeux à montrer : installés d'abord, puis par nom. La vue n'est refaite que si la liste change
     // vraiment ; l'avancement d'un téléchargement passe par `parts`, sans la refaire.
@@ -114,7 +128,7 @@ ApplicationWindow {
         function onRechercheDemandee(texte) { recherche.text = texte; frappe.stop() }
         function onDataChanged() { win.majJeux(false) }
         // le champ de recherche filtre la bibliothèque, ou cherche dans le catalogue : il repart vide
-        function onRayonChanged() { if (win.biblio || win.dernierRayon === "bibliotheque") { recherche.text = ""; frappe.stop() } win.dernierRayon = backend.rayon; win.majJeux(true) }
+        function onRayonChanged() { win.ficheCle = ""; if (win.biblio || win.dernierRayon === "bibliotheque") { recherche.text = ""; frappe.stop() } win.dernierRayon = backend.rayon; win.majJeux(true) }
     }
     property string dernierRayon: ""
     Component.onCompleted: { dernierRayon = backend.rayon; majJeux(true) }
@@ -122,6 +136,7 @@ ApplicationWindow {
     Timer { id: noticeTimer; interval: 9000; onTriggered: backend.clearNotice() }
     Shortcut { sequence: "Ctrl+F"; onActivated: { backend.open(backend.modeJeux ? "bibliotheque" : "applications"); recherche.forceActiveFocus() } }
     Shortcut { sequence: "F5"; onActivated: backend.refresh(backend.rayon) }
+    Shortcut { sequence: "Escape"; enabled: win.ficheCle !== "" && !menuJeu.opened; onActivated: win.ficheCle = "" }
 
     // ------------------------------------------------------------------ composants
     component Glyph: Shape {
@@ -453,7 +468,7 @@ ApplicationWindow {
     }
 
     // Un jeu de la bibliothèque : sa jaquette, son nom, son lanceur et son état. L'action (jouer,
-    // installer) apparaît sur la jaquette au survol ; double-clic ou Entrée la déclenche aussi.
+    // installer) apparaît sur la jaquette au survol ; Entrée la déclenche aussi ; un clic ouvre la fiche du jeu.
     component Jeu: Item {
         id: jeu
         required property var modelData
@@ -474,6 +489,7 @@ ApplicationWindow {
         }
         Keys.onReturnPressed: agir()
         Keys.onEnterPressed: agir()
+        Keys.onSpacePressed: win.ouvrirFiche(modelData.cle)
         Keys.onMenuPressed: menuJeu.ouvrir(jeu.modelData, jeu.mapToItem(null, 20, 40))
         HoverHandler { id: survol }
         Apparition { cible: jeu; rang: jeu.index; actif: jeu.index < 12 && grille.contentY < 20 }
@@ -556,8 +572,7 @@ ApplicationWindow {
             }
             TapHandler {
                 acceptedButtons: Qt.LeftButton
-                onTapped: jeu.forceActiveFocus()
-                onDoubleTapped: jeu.agir()
+                onTapped: { jeu.forceActiveFocus(); win.ouvrirFiche(jeu.modelData.cle) }
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
@@ -597,7 +612,7 @@ ApplicationWindow {
             open()
         }
         readonly property var actions: {
-            var l = []
+            var l = [{ t: "Voir la fiche", a: "fiche" }]
             if (jeu.etat === "installe") l.push({ t: "Jouer", a: "jouer" })
             else if (jeu.etat === "a_installer") l.push({ t: "Installer", a: "installer" })
             if (jeu.forcable) l.push(jeu.forcee ? { t: "Ne plus forcer la manette", a: "liberer" } : { t: "Forcer la manette", a: "forcer" })
@@ -607,7 +622,8 @@ ApplicationWindow {
         }
         function faire(a) {
             close()
-            if (a === "jouer") backend.jouer(jeu.cle)
+            if (a === "fiche") win.ouvrirFiche(jeu.cle)
+            else if (a === "jouer") backend.jouer(jeu.cle)
             else if (a === "installer") { win.suivi = 36; backend.installerJeu(jeu.cle) }
             else if (a === "forcer") backend.forcerManette(jeu.cle, true)
             else if (a === "liberer") backend.forcerManette(jeu.cle, false)
@@ -813,6 +829,7 @@ ApplicationWindow {
 
         // ---- contenu
         ColumnLayout {
+            visible: !fiche.visible
             anchors.top: horizon.bottom
             anchors.bottom: parent.bottom
             anchors.left: parent.left
@@ -1128,6 +1145,194 @@ ApplicationWindow {
                             Pill { text: "Retirer"; danger: true; onClicked: backend.removeProgram(prog.modelData.id) }
                         }
                     }
+                }
+            }
+        }
+        // ---- fiche d'un jeu : son image en grand, ce qu'on y a fait, ce qu'on en dit, et ses actions
+        Flickable {
+            id: fiche
+            objectName: "fiche"
+            readonly property var j: win.ficheJeu || ({})
+            readonly property bool present: j.etat === "installe"
+            readonly property bool enCours: j.etat === "telechargement"
+            readonly property real part: { var p = win.parts[j.cle]; return p === undefined ? 0 : p }
+            readonly property var dit: backend.fiches[j.cle || ""] || ({})
+            readonly property string fond: backend.visuels[(j.cle || "") + "|fond"] || backend.visuels[(j.cle || "") + "|banniere"] || ""
+            readonly property string jaquette: { var v = backend.visuels[(j.cle || "") + "|affiche"]; return v !== undefined ? v : (j.image || "") }
+            visible: win.biblio && win.ficheJeu !== null
+            anchors.top: horizon.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 1
+            anchors.rightMargin: 1
+            clip: true
+            contentHeight: corps.height + 110
+            onVisibleChanged: if (visible) contentY = 0
+            Molette {}
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.BackButton; onClicked: win.ficheCle = "" }
+            Column {
+                id: corps
+                width: fiche.width
+                Item {
+                    width: parent.width
+                    height: 290
+                    Image {
+                        id: grande
+                        anchors.fill: parent
+                        source: fiche.fond
+                        sourceSize.width: 1920
+                        fillMode: Image.PreserveAspectCrop
+                        verticalAlignment: Image.AlignTop
+                        asynchronous: true
+                        visible: false
+                    }
+                    // l'image se fond dans la fenêtre par le bas, sans trait
+                    Rectangle {
+                        id: fondu
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: true
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: "white" }
+                            GradientStop { position: 0.45; color: "white" }
+                            GradientStop { position: 1; color: "transparent" }
+                        }
+                    }
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: grande
+                        maskEnabled: true
+                        maskSource: fondu
+                        maskThresholdMin: 0.5     // un vrai fondu : sans ces deux réglages le masque coupe net
+                        maskSpreadAtMin: 1
+                        opacity: grande.status === Image.Ready ? 0.85 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.dureeLongue } }
+                    }
+                    Pill {
+                        x: 28; y: 14
+                        text: "‹  Bibliothèque"
+                        onClicked: win.ficheCle = ""
+                        background: Rectangle {
+                            radius: Theme.rayonBouton
+                            color: parent.hovered ? Qt.rgba(0, 0, 0, 0.62) : Qt.rgba(0, 0, 0, 0.45)
+                            border.width: 1
+                            border.color: parent.activeFocus ? "white" : Qt.rgba(1, 1, 1, 0.16)
+                        }
+                        contentItem: Text { text: parent.text; font: parent.font; color: "white"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: Math.max(entete.height, 252 - 96) + 6
+                    Item {
+                        id: pochette
+                        x: 28; y: -96
+                        width: 168; height: 252
+                        Rectangle { anchors.fill: parent; radius: Theme.rayonFiche; color: win.surface }
+                        Image { id: pochetteImage; anchors.fill: parent; source: fiche.jaquette; sourceSize.width: 400; fillMode: Image.PreserveAspectCrop; asynchronous: true; visible: false }
+                        Rectangle { id: formePochette; anchors.fill: parent; radius: Theme.rayonFiche; visible: false; layer.enabled: true }
+                        MultiEffect { anchors.fill: parent; visible: pochetteImage.status === Image.Ready; source: pochetteImage; maskEnabled: true; maskSource: formePochette }
+                        Rectangle { anchors.fill: parent; radius: Theme.rayonFiche; color: "transparent"; border.width: 1; border.color: win.veil(0.10) }
+                    }
+                    Column {
+                        id: entete
+                        anchors.left: pochette.right
+                        anchors.leftMargin: 24
+                        anchors.right: parent.right
+                        anchors.rightMargin: 28
+                        y: -6
+                        spacing: 6
+                        Label { width: parent.width; text: fiche.j.nom || ""; font.pixelSize: 28; font.weight: Font.DemiBold; wrapMode: Text.WordWrap; maximumLineCount: 2 }
+                        Label {
+                            width: parent.width
+                            color: fiche.enCours ? win.accentInk : win.inkSoft
+                            font.pixelSize: 13
+                            text: (fiche.j.lanceur || "") + " · " + (fiche.enCours ? "téléchargement" + (fiche.part >= 0 ? " · " + Math.round(fiche.part * 100) + " %" : "")
+                                                                   : fiche.present ? "installé" : "à installer")
+                        }
+                        Item { width: 1; height: 8 }
+                        Flow {
+                            width: parent.width
+                            spacing: 10
+                            Pill {
+                                primary: true
+                                visible: !fiche.enCours
+                                implicitHeight: 38
+                                leftPadding: 26; rightPadding: 26
+                                text: fiche.present ? "Jouer" : "Installer"
+                                onClicked: { if (fiche.present) backend.jouer(fiche.j.cle); else { win.suivi = 36; backend.installerJeu(fiche.j.cle) } }
+                            }
+                            // téléchargement : le trait avance à la place du bouton
+                            Item {
+                                visible: fiche.enCours
+                                width: 220; height: 38
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: win.veil(0.12) }
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    height: 4; radius: 2; color: win.accent
+                                    width: parent.width * Math.max(0, Math.min(1, fiche.part))
+                                    Behavior on width { NumberAnimation { duration: Theme.dureeMesure; easing.type: Theme.courbeEntree } }
+                                }
+                            }
+                            Pill {
+                                visible: fiche.j.forcable === true
+                                implicitHeight: 38
+                                text: fiche.j.forcee ? "Ne plus forcer la manette" : "Forcer la manette"
+                                onClicked: backend.forcerManette(fiche.j.cle, !fiche.j.forcee)
+                            }
+                            Pill { visible: !!fiche.j.dossier; implicitHeight: 38; text: "Ouvrir le dossier"; onClicked: backend.openFolder(fiche.j.dossier) }
+                            Pill {
+                                visible: fiche.j.source === "steam" && fiche.j.etat !== "a_installer"
+                                implicitHeight: 38
+                                danger: true
+                                text: "Désinstaller"
+                                onClicked: { win.suivi = 36; backend.desinstallerJeu(fiche.j.cle) }
+                            }
+                        }
+                    }
+                }
+                Item { width: 1; height: 22 }
+                // ce qu'on y a fait
+                Row {
+                    x: 28
+                    spacing: 44
+                    Repeater {
+                        model: [
+                            { t: "Temps de jeu", v: fiche.j.temps || (fiche.j.compte && !fiche.j.derniere ? "Pas encore joué" : "") },
+                            { t: "Dernière partie", v: fiche.j.derniere || "" },
+                            { t: "Sur le disque", v: fiche.present ? (fiche.j.taille || "") : "" },
+                            { t: "Sortie", v: fiche.dit.sortie || "" },
+                            { t: "Studio", v: fiche.dit.studio || "" },
+                            { t: "Éditeur", v: fiche.dit.editeur && fiche.dit.editeur !== fiche.dit.studio ? fiche.dit.editeur : "" }
+                        ].filter(x => x.v !== "")
+                        delegate: Column {
+                            required property var modelData
+                            spacing: 5
+                            Caption { text: modelData.t }
+                            Label { text: modelData.v; font.pixelSize: 15; width: Math.min(implicitWidth, 220) }
+                        }
+                    }
+                }
+                Item { width: 1; height: 26 }
+                Label {
+                    x: 28
+                    width: Math.min(parent.width - 56, 760)
+                    visible: text !== ""
+                    text: fiche.dit.description || (fiche.dit.attente ? "Recherche de la description…" : "")
+                    color: fiche.dit.description ? win.inkSoft : win.inkFaint
+                    font.pixelSize: 14
+                    lineHeight: 1.35
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                Item { width: 1; height: 14; visible: (fiche.dit.genres || []).length > 0 }
+                Label {
+                    x: 28
+                    visible: (fiche.dit.genres || []).length > 0
+                    text: (fiche.dit.genres || []).join(" · ")
+                    color: win.inkFaint
+                    font.pixelSize: 12
                 }
             }
         }

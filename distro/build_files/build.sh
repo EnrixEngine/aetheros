@@ -42,7 +42,7 @@ python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py
 install -d /usr/share/aetheros/magasin/logos
 install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /ctx/magasin/web.json /usr/share/aetheros/magasin/
 install -m644 /ctx/magasin/logos/*.svg /usr/share/aetheros/magasin/logos/
-python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py /usr/share/aetheros/magasin/bibliotheque.py /usr/share/aetheros/magasin/manette.py /usr/share/aetheros/magasin/images.py
+python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py /usr/share/aetheros/magasin/bibliotheque.py /usr/share/aetheros/magasin/manette.py /usr/share/aetheros/magasin/images.py /usr/share/aetheros/magasin/fiches.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 
 # --- Fichiers système (associations de fichiers, Firefox, etc.)

@@ -12,6 +12,7 @@ lanceurs gardent sur le disque une fois qu'on s'y est connecté.
 Jouer ou installer passe toujours par le lanceur du jeu, démarré en arrière-plan : c'est lui qui
 télécharge. Ce module ne dépend pas de Qt.
 """
+import datetime
 import glob
 import json
 import mmap
@@ -367,6 +368,23 @@ def steam_montres(racine):
     return montres
 
 
+def steam_temps(racine):
+    """Temps de jeu et dernière partie, d'après le compte Steam qui a servi en dernier sur ce PC :
+    {identifiant: (minutes jouées, date de la dernière partie)}."""
+    comptes = sorted(glob.glob(os.path.join(racine, "userdata", "*", "config", "localconfig.vdf")),
+                     key=lambda f: os.path.getmtime(f) if os.path.exists(f) else 0, reverse=True)
+    temps = {}
+    for config in comptes[:1]:
+        apps = lire_vdf(config).get("userlocalconfigstore") or {}
+        for etape in ("software", "valve", "steam", "apps"):
+            apps = apps.get(etape) if isinstance(apps, dict) else None
+        for ident, fiche in (apps or {}).items():
+            if ident.isdigit() and isinstance(fiche, dict):
+                nombre = lambda cle: int(fiche[cle]) if str(fiche.get(cle, "")).isdigit() else 0  # noqa: E731
+                temps[int(ident)] = (nombre("playtime"), nombre("lastplayed"))
+    return temps
+
+
 def steam_image(racine, ident, chemin_image=""):
     """La jaquette (format affiche) : celle que Steam a déjà sur le disque, sinon son adresse chez Steam."""
     cache = os.path.join(racine, "appcache", "librarycache")
@@ -419,6 +437,10 @@ def steam_jeux():
         possedes = {i for i in connus if i in licences}
     else:       # licences illisibles : les jeux que Steam montre dans sa bibliothèque, sinon tous ceux qu'il connaît
         possedes = (steam_montres(racine) & set(connus)) or set(connus)
+    try:
+        temps = steam_temps(racine)
+    except (OSError, ValueError):
+        temps = {}
     jeux = []
     for ident in sorted(possedes | set(installes)):
         fiche, sur_disque = connus.get(ident), installes.get(ident)
@@ -430,10 +452,12 @@ def steam_jeux():
         jeu = {"cle": f"steam:{ident}", "source": "steam", "lanceur": "Steam", "id": str(ident), "nom": nom,
                "image": steam_image(racine, ident, (fiche or {}).get("image", "")),
                "visuels": steam_visuels(racine, ident, fiche), "steam": ident,
-               "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": ""}
+               "etat": "a_installer", "part": 0.0, "taille": "", "joue": temps.get(ident, (0, 0))[1],
+               "minutes": temps.get(ident, (0, 0))[0], "dossier": ""}
         if sur_disque:
             jeu.update(etat="installe" if sur_disque["pret"] else "telechargement", part=sur_disque["part"],
-                       taille=octets(sur_disque["taille"]), joue=sur_disque["joue"], dossier=sur_disque["dossier"])
+                       taille=octets(sur_disque["taille"]), joue=max(jeu["joue"], sur_disque["joue"]),
+                       dossier=sur_disque["dossier"])
         jeux.append(jeu)
     etat = "pret" if connus else ("installes" if jeux else "deconnecte")
     return jeux, {"id": "steam", "nom": "Steam", "etat": etat, "nombre": len(jeux), "sur": bool(licences)}
@@ -461,6 +485,27 @@ _VISUELS_HEROIC = {"affiche": ("art_square",), "banniere": ("art_cover",), "fond
                    "logo": ("art_logo",), "icone": ("art_icon",)}
 
 
+def _temps_heroic(fiche):
+    """Ce que Heroic a compté pour un jeu : minutes jouées et date de la dernière partie."""
+    if not isinstance(fiche, dict):
+        return {"minutes": 0, "joue": 0}
+    minutes = fiche.get("totalPlayed")
+    try:
+        joue = int(datetime.datetime.fromisoformat(str(fiche.get("lastPlayed", "")).replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        joue = 0
+    return {"minutes": int(minutes) if isinstance(minutes, (int, float)) and 0 <= minutes < 10 ** 7 else 0, "joue": max(0, joue)}
+
+
+def _fiche_heroic(f):
+    """Ce que la boutique dit du jeu dans la liste gardée par Heroic : description, studio, genres."""
+    plus = f.get("extra") if isinstance(f.get("extra"), dict) else {}
+    apropos = plus.get("about") if isinstance(plus.get("about"), dict) else {}
+    texte = next((str(apropos[c]) for c in ("shortDescription", "description") if isinstance(apropos.get(c), str) and apropos[c].strip()), "")
+    genres = [str(g) for g in plus.get("genres") or [] if isinstance(g, str)] if isinstance(plus.get("genres"), list) else []
+    return {"description": texte, "studio": str(f.get("developer") or ""), "genres": genres[:4]}
+
+
 def heroic_jeux():
     """Rend (jeux, états des trois boutiques)."""
     racine = heroic_racine()
@@ -476,6 +521,7 @@ def heroic_jeux():
     fichiers = {"legendary": ("store_cache/legendary_library.json", "library"),
                 "gog": ("store_cache/gog_library.json", "games"),
                 "nile": ("store_cache/nile_library.json", "library")}
+    temps = _json(os.path.join(racine, "store", "timestamp.json"), {})      # {jeu: {"lastPlayed", "totalPlayed" (minutes)}}
     jeux, sources = [], []
     for boutique, (fichier, cle) in fichiers.items():
         fiches = _json(os.path.join(racine, fichier), {}).get(cle)
@@ -497,8 +543,9 @@ def heroic_jeux():
             jeux.append({"cle": f"{boutique}:{ident}", "source": boutique, "lanceur": BOUTIQUES[boutique], "id": ident,
                          "nom": str(f["title"]), "image": (visuels["affiche"] or [""])[0], "visuels": visuels,
                          "etat": "installe" if present else "a_installer", "part": 1.0 if present else 0.0,
-                         "taille": _taille_heroic(pose.get("install_size")) if present else "", "joue": 0,
-                         "dossier": str(pose.get("install_path") or "") if present else ""})
+                         "taille": _taille_heroic(pose.get("install_size")) if present else "",
+                         "dossier": str(pose.get("install_path") or "") if present else "",
+                         **_temps_heroic(temps.get(ident)), **_fiche_heroic(f)})
             nombre += 1
         sources.append({"id": boutique, "nom": BOUTIQUES[boutique], "etat": "pret", "nombre": nombre})
     return jeux, sources
