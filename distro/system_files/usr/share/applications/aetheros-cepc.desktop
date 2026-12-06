@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Ce PC
+Name[en]=This PC
+GenericName=Dossiers et disques
+Comment=Vos dossiers et tous les disques, avec la place libre de chacun
+Exec=aetheros-cepc
+Icon=computer
+Terminal=false
+StartupWMClass=aetheros-cepc
+Categories=System;FileTools;
+Keywords=ce pc;disque;disques;stockage;place libre;espace;dossiers;fichiers;ordinateur;poste de travail;

@@ -10,6 +10,7 @@ on:
       - "parametres/**"
       - "commun/**"
       - "magasin/**"
+      - "cepc/**"
       - "branding/*.svg"
       - ".github/workflows/build.yml"
   schedule:

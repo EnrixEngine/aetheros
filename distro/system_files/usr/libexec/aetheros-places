@@ -7,6 +7,7 @@
   (réaffichables par clic droit).
 - Affichage en liste détaillée partout, en tuiles sur l'Accueil.
 Les emplacements ajoutés par l'utilisateur sont conservés.
+- Bureau : l'icône « Ce PC » (dossiers et disques avec leur place libre), posée une fois.
 """
 import os
 import re
@@ -143,10 +144,31 @@ def reorder(text):
     return text
 
 
+def ce_pc():
+    """Pose une fois l'icône « Ce PC » sur le bureau (les disques et leur place libre). Retirée par
+    l'utilisateur, elle ne revient pas."""
+    marque = os.path.join(HOME, ".local/state/aetheros/ce-pc-bureau")
+    source = "/usr/share/applications/aetheros-cepc.desktop"
+    bureau = xdg_dir("DESKTOP")
+    if os.path.exists(marque) or not os.path.exists(source) or not bureau:
+        return
+    lien = os.path.join(bureau, "aetheros-cepc.desktop")
+    try:
+        os.makedirs(bureau, exist_ok=True)
+        if not os.path.lexists(lien):
+            os.symlink(source, lien)
+        os.makedirs(os.path.dirname(marque), exist_ok=True)
+        with open(marque, "w") as f:
+            f.write("fait\n")
+    except OSError:
+        pass
+
+
 def main():
+    run(["xdg-user-dirs-update"])       # les dossiers Bureau, Documents, Images... doivent exister
+    ce_pc()
     if os.path.exists(MARK) and "--force" not in sys.argv:
         return 0
-    run(["xdg-user-dirs-update"])       # les dossiers Documents, Images... doivent exister
     build_accueil()
     view_defaults()
     new = None
