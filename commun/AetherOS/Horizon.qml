@@ -50,9 +50,15 @@ Item {
         }
     }
     // l'arc : un croissant très fin, lumineux au centre, qui s'éteint vers les bords
+    // Dessiné trois fois plus grand puis réduit : à moins d'un pixel d'épaisseur, le tracé direct
+    // marchait en escalier le long de la pente. Rien n'y bouge, l'image n'est calculée qu'une fois.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
+        layer.enabled: width > 0
+        layer.textureSize: Qt.size(Math.ceil(width) * 3, Math.ceil(height) * 3)
+        layer.smooth: true
+        layer.mipmap: true
         ShapePath {
             strokeColor: "transparent"
             fillGradient: LinearGradient {
