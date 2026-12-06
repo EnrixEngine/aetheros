@@ -858,14 +858,6 @@ ApplicationWindow {
                     courant: win.filtreJeux
                     onChoisi: (i) => win.filtreJeux = i
                 }
-                // Applications : onglets des sections, la pilule suit la section lue
-                Onglets {
-                    visible: backend.rayon === "applications" && (win.d.sections || []).length > 1 && appsFlick.contentHeight - appsFlick.height > 60
-                    Layout.alignment: Qt.AlignBottom
-                    titres: (win.d.sections || []).map(function (s) { return s.titre })
-                    courant: appsFlick.rubrique
-                    onChoisi: (i) => appsFlick.aller(i)
-                }
                 // ce PC : la compatibilité affichée est calculée pour lui
                 Rectangle {
                     visible: backend.rayon === "lanceurs" && !!win.d.pc && !win.d.pc.probleme
@@ -883,6 +875,34 @@ ApplicationWindow {
                         Glyph { tint: win.accentInk; d: win.puce }
                         Label { text: win.d.pc ? (win.d.pc.carte || "Carte graphique non identifiée") : ""; color: win.inkSoft; font.pixelSize: 12; Layout.maximumWidth: 320 }
                     }
+                }
+            }
+
+            // Applications : les rayons, sur leur propre ligne (ils sont trop nombreux pour tenir à côté du
+            // titre) ; la pilule suit la section lue, et la ligne glisse de côté dans une fenêtre étroite.
+            Flickable {
+                id: rayonsApps
+                visible: backend.rayon === "applications" && (win.d.sections || []).length > 1 && appsFlick.contentHeight - appsFlick.height > 60
+                Layout.fillWidth: true
+                Layout.rightMargin: 14
+                implicitHeight: ongletsApps.implicitHeight
+                contentWidth: ongletsApps.implicitWidth
+                contentHeight: height
+                clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                // le rayon lu reste en vue quand la ligne est plus large que la fenêtre
+                function montrer(i) {
+                    if (contentWidth <= width) { contentX = 0; return }
+                    contentX = Math.max(0, Math.min(contentWidth - width, contentWidth * i / Math.max(1, ongletsApps.titres.length) - width / 3))
+                }
+                Behavior on contentX { NumberAnimation { duration: Theme.duree; easing.type: Theme.courbeEntree } }
+                Onglets {
+                    id: ongletsApps
+                    titres: (win.d.sections || []).map(function (s) { return s.titre })
+                    courant: appsFlick.rubrique
+                    onCourantChanged: rayonsApps.montrer(courant)
+                    onChoisi: (i) => appsFlick.aller(i)
                 }
             }
             RowLayout {

@@ -93,19 +93,64 @@ LANCEURS = [
      "raison": "Fonctionne avec Proton. GTA Online reste bloqué : son anti-triche refuse Linux."},
 ]
 
-# Sélection : les équivalents des logiciels qu'on cherche en venant de Windows
+# Sélection : les logiciels qu'on cherche en venant de Windows, rangés par usage. Le reste du
+# catalogue Flathub se trouve par la recherche. Une fois le catalogue arrivé, une application qui
+# n'y est plus (retirée, renommée) n'est pas montrée : voir rayon_applications.
+# Demande d'Enrix du 6 décembre 2026 : « une plus grande variété d'applications » et « des VPN comme
+# Proton avec l'interface graphique comme sur Windows ».
 SELECTION = [
+    ("Internet", [("org.mozilla.firefox", "Firefox"), ("com.google.Chrome", "Google Chrome"),
+                  ("com.brave.Browser", "Brave"), ("com.microsoft.Edge", "Microsoft Edge"),
+                  ("app.zen_browser.zen", "Zen Browser"), ("com.vivaldi.Vivaldi", "Vivaldi"),
+                  ("org.qbittorrent.qBittorrent", "qBittorrent"), ("org.filezillaproject.Filezilla", "FileZilla")]),
+    ("VPN et vie privée", [("com.protonvpn.www", "Proton VPN"), ("org.mozilla.vpn", "Mozilla VPN"),
+                           ("com.surfshark.Surfshark", "Surfshark"), ("me.proton.Pass", "Proton Pass"),
+                           ("com.bitwarden.desktop", "Bitwarden"), ("org.keepassxc.KeePassXC", "KeePassXC"),
+                           ("me.proton.Mail", "Proton Mail"), ("org.torproject.torbrowser-launcher", "Tor Browser")]),
     ("Communiquer", [("dev.vencord.Vesktop", "Vesktop"), ("com.discordapp.Discord", "Discord"),
-                     ("com.github.IsmaelMartinez.teams_for_linux", "Teams")]),
-    ("Créer et diffuser", [("com.obsproject.Studio", "OBS Studio"), ("org.kde.kdenlive", "Kdenlive"),
-                           ("org.gimp.GIMP", "GIMP"), ("org.blender.Blender", "Blender"),
-                           ("org.audacityteam.Audacity", "Audacity")]),
-    ("Bureautique", [("org.onlyoffice.desktopeditors", "ONLYOFFICE"), ("org.libreoffice.LibreOffice", "LibreOffice"),
-                     ("org.mozilla.thunderbird", "Thunderbird"), ("com.github.xournalpp.xournalpp", "Xournal++")]),
-    ("Musique et vidéo", [("com.spotify.Client", "Spotify"), ("org.videolan.VLC", "VLC"),
-                          ("com.stremio.Stremio", "Stremio"), ("org.kde.elisa", "Elisa")]),
+                     ("org.signal.Signal", "Signal"), ("com.github.IsmaelMartinez.teams_for_linux", "Teams"),
+                     ("us.zoom.Zoom", "Zoom"), ("com.slack.Slack", "Slack"), ("im.riot.Riot", "Element"),
+                     ("com.teamspeak.TeamSpeak", "TeamSpeak")]),
     ("Jeu", [("com.github.Matoking.protontricks", "Protontricks"), ("net.davidotek.pupgui2", "ProtonUp-Qt"),
-             ("io.github.radiolamp.mangojuice", "MangoJuice"), ("org.libretro.RetroArch", "RetroArch")]),
+             ("io.github.radiolamp.mangojuice", "MangoJuice"), ("org.prismlauncher.PrismLauncher", "Prism Launcher"),
+             ("com.usebottles.bottles", "Bottles"), ("org.openrgb.OpenRGB", "OpenRGB"),
+             ("io.github.antimicrox.antimicrox", "AntiMicroX"), ("com.moonlight_stream.Moonlight", "Moonlight"),
+             ("dev.lizardbyte.app.Sunshine", "Sunshine"), ("io.itch.itch", "itch"), ("sh.ppy.osu", "osu!")]),
+    ("Émulateurs", [("org.libretro.RetroArch", "RetroArch"), ("org.DolphinEmu.dolphin-emu", "Dolphin"),
+                    ("net.pcsx2.PCSX2", "PCSX2"), ("org.duckstation.DuckStation", "DuckStation"),
+                    ("org.ppsspp.PPSSPP", "PPSSPP"), ("net.rpcs3.RPCS3", "RPCS3")]),
+    ("Créer et diffuser", [("com.obsproject.Studio", "OBS Studio"), ("org.kde.kdenlive", "Kdenlive"),
+                           ("org.gimp.GIMP", "GIMP"), ("org.kde.krita", "Krita"), ("org.inkscape.Inkscape", "Inkscape"),
+                           ("org.blender.Blender", "Blender"), ("org.audacityteam.Audacity", "Audacity"),
+                           ("fr.handbrake.ghb", "HandBrake"), ("org.darktable.Darktable", "darktable"),
+                           ("org.shotcut.Shotcut", "Shotcut"), ("org.freecad.FreeCAD", "FreeCAD"),
+                           ("com.prusa3d.PrusaSlicer", "PrusaSlicer")]),
+    ("Musique et vidéo", [("com.spotify.Client", "Spotify"), ("org.videolan.VLC", "VLC"), ("io.mpv.Mpv", "mpv"),
+                          ("com.stremio.Stremio", "Stremio"), ("io.freetubeapp.FreeTube", "FreeTube"),
+                          ("tv.plex.PlexDesktop", "Plex"), ("com.github.iwalton3.jellyfin-media-player", "Jellyfin"),
+                          ("org.kde.elisa", "Elisa"), ("org.strawberrymusicplayer.strawberry", "Strawberry"),
+                          ("com.github.wwmm.easyeffects", "Easy Effects"), ("org.nickvision.tubeconverter", "Parabolic"),
+                          ("de.haeckerfelix.Shortwave", "Shortwave")]),
+    ("Bureautique", [("org.onlyoffice.desktopeditors", "ONLYOFFICE"), ("org.libreoffice.LibreOffice", "LibreOffice"),
+                     ("org.mozilla.thunderbird", "Thunderbird"), ("md.obsidian.Obsidian", "Obsidian"),
+                     ("com.github.xournalpp.xournalpp", "Xournal++"), ("org.kde.okular", "Okular"),
+                     ("com.github.jeromerobert.pdfarranger", "PDF Arranger"), ("net.cozic.joplin_desktop", "Joplin"),
+                     ("com.calibre_ebook.calibre", "calibre"), ("org.gnucash.GnuCash", "GnuCash")]),
+    ("Étudier", [("net.ankiweb.Anki", "Anki"), ("org.zotero.Zotero", "Zotero"), ("org.geogebra.GeoGebra", "GeoGebra"),
+                 ("org.texstudio.TeXstudio", "TeXstudio"), ("io.github.Qalculate.qalculate-qt", "Qalculate!"),
+                 ("org.jupyter.JupyterLab", "JupyterLab"), ("org.stellarium.Stellarium", "Stellarium"),
+                 ("com.github.johnfactotum.Foliate", "Foliate")]),
+    ("Développer", [("com.visualstudio.code", "Visual Studio Code"), ("com.vscodium.codium", "VSCodium"),
+                    ("dev.zed.Zed", "Zed"), ("org.godotengine.Godot", "Godot"), ("com.unity.UnityHub", "Unity Hub"),
+                    ("com.jetbrains.PyCharm-Community", "PyCharm"), ("com.jetbrains.IntelliJ-IDEA-Community", "IntelliJ IDEA"),
+                    ("com.google.AndroidStudio", "Android Studio"), ("cc.arduino.IDE2", "Arduino IDE"),
+                    ("io.podman_desktop.PodmanDesktop", "Podman Desktop"), ("io.dbeaver.DBeaverCommunity", "DBeaver"),
+                    ("com.getpostman.Postman", "Postman")]),
+    ("Outils", [("io.missioncenter.MissionCenter", "Mission Center"), ("com.github.tchx84.Flatseal", "Flatseal"),
+                ("io.github.peazip.PeaZip", "PeaZip"), ("org.localsend.localsend_app", "LocalSend"),
+                ("com.rustdesk.RustDesk", "RustDesk"), ("com.anydesk.Anydesk", "AnyDesk"),
+                ("org.remmina.Remmina", "Remmina"), ("org.kde.filelight", "Filelight"),
+                ("it.mijorus.gearlever", "Gear Lever"), ("org.fedoraproject.MediaWriter", "Fedora Media Writer")]),
 ]
 
 
@@ -388,8 +433,12 @@ def rayon_applications(recherche=""):
         elif len(sections) == 1:
             sections[0]["titre"] = f"Résultats pour « {recherche} »"
         return {"sections": sections, "catalogue": bool(catalogue())}
-    sections = [{"titre": titre, "fiches": [fiche_app(i, deja, n) for i, n in ids]} for titre, ids in SELECTION]
-    return {"sections": sections, "catalogue": bool(catalogue())}
+    # catalogue arrivé : seulement ce qui s'y trouve encore (une application retirée de Flathub ne
+    # doit pas rester en vitrine avec un bouton qui échoue)
+    connu = bool(catalogue())
+    sections = [{"titre": titre, "fiches": [fiche_app(i, deja, n) for i, n in ids if not connu or fiche_catalogue(i)]}
+                for titre, ids in SELECTION]
+    return {"sections": [s for s in sections if s["fiches"]], "catalogue": connu}
 
 
 def programme_windows(fichier):
