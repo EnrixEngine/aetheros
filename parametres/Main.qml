@@ -2424,29 +2424,47 @@ ApplicationWindow {
                     last: !running
                     title: m.restart ? "Une nouvelle version est prête"
                          : u.state === "uptodate" ? "AetherOS est à jour"
-                         : running ? "Mise à jour en cours" : "Version installée"
+                         : running ? "Mise à jour en cours"
+                         : u.state === "error" ? "La mise à jour n'a pas abouti" : "Version installée"
                     sub: m.restart ? "Elle sera active après un redémarrage. Vos fichiers ne sont pas modifiés."
-                       : running || u.state === "error" ? u.text
+                       : running ? u.text + (u.detail ? " · " + u.detail : "…")
+                       : u.state === "error" ? u.text
                        : (m.version ? "Version " + m.version + (m.date ? " · du " + m.date : "") : "Lecture de la version…")
                     glyph: m.restart ? "M4 10.6l4 4 8-9"
                          : "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
                     glyphTint: u.state === "error" ? win.red : m.restart ? win.good : win.accentInk
-                    Pill { visible: !m.restart; enabled: !running; text: "Mettre à jour"; primary: true; onClicked: backend.startUpdate() }
+                    Label {
+                        visible: running && u.part >= 0
+                        text: Math.floor(u.part * 100) + " %"
+                        color: win.ink; font.pixelSize: 22; font.weight: Font.DemiBold
+                    }
+                    Pill { visible: !m.restart && !running; text: "Mettre à jour"; primary: true; onClicked: backend.startUpdate() }
                     Pill { visible: m.restart === true; text: "Redémarrer"; primary: true; onClicked: backend.restart() }
                 }
+                // La barre : la part téléchargée quand elle est connue, sinon un trait qui passe
+                // (recherche, puis préparation de la version une fois tout reçu).
                 Item {
                     visible: running
                     Layout.fillWidth: true
-                    implicitHeight: 14
+                    implicitHeight: 22
                     Rectangle {
-                        x: 18; width: parent.width - 36; height: 2; radius: 1
+                        id: voie
+                        x: 18; width: parent.width - 36; height: 6; radius: 3
                         color: win.veil(0.1)
                         clip: true
                         Rectangle {
-                            width: parent.width * 0.3; height: 2; radius: 1; color: win.accent
-                            NumberAnimation on x { running: true; from: -200; to: 760; duration: 1500; loops: Animation.Infinite }
+                            visible: u.part >= 0
+                            width: Math.max(u.part > 0 ? 6 : 0, voie.width * Math.max(0, u.part)); height: 6; radius: 3
+                            color: win.accent
+                            Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                        }
+                        Rectangle {
+                            visible: u.part < 0
+                            width: voie.width * 0.3; height: 6; radius: 3; color: win.accent
+                            NumberAnimation on x { running: pageMajBarre.visible && u.part < 0; from: -voie.width * 0.3; to: voie.width; duration: 1500; loops: Animation.Infinite }
                         }
                     }
+                    id: pageMajBarre
                 }
             }
             Caption { text: "Fonctionnement"; Layout.leftMargin: 4 }

@@ -211,16 +211,74 @@ def taille_disque(n):
     return (f"{go:.0f} Go" if go >= 100 else f"{go:.1f} Go").replace(".", ",")
 
 
+def octets(nombre, unite):
+    """« 1.7 », « G » → octets. Les tailles de rpm-ostree sont en puissances de 1000."""
+    try:
+        return int(float(nombre.replace(",", ".")) * 1000 ** " kMGT".index(unite or " "))
+    except ValueError:
+        return 0
+
+
+def poids_rond(n):
+    """Un poids de téléchargement sans chiffres inutiles : « 382 Mo », « 1,2 Go »."""
+    return f"{n / 1024 ** 2:.0f} Mo" if n < 1024 ** 3 else f"{n / 1024 ** 3:.1f} Go".replace(".", ",")
+
+
 def poids_annonce(ligne):
     """Le poids à télécharger qu'annonce une ligne de rpm-ostree (« … layers needed: 12 (1.3 GB) »),
     en octets ; 0 si la ligne n'en dit rien."""
     m = re.search(r"needed: \d+ \(([\d.,]+)\s*([kMGT]?)i?B\)", ligne)
-    if not m:
-        return 0
+    return octets(m.group(1), m.group(2)) if m else 0
+
+
+# « [5/26] Fetching ostree chunk 494771edcc5 (89.2 MB)... done » : une couche de la nouvelle version.
+COUCHE = re.compile(r"\[(\d+)/(\d+)\] Fetching [^(]*\(([\d.,]+)\s*([kMGT]?)i?B\)")
+HABILLAGE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\u2800-\u28ff]")
+
+
+def suivre(cmd, env):
+    """Lance cmd et rend (processus, ses lignes au fil de l'eau).
+
+    Dans un pseudo-terminal : la commande y écrit son avancement ligne par ligne, comme dans une
+    console, au lieu de tout garder pour la fin. Les lignes redessinées (retour chariot) et les
+    couleurs sont nettoyées. Sans pseudo-terminal, un tube ordinaire."""
+    env = dict(env, TERM="xterm")
     try:
-        return int(float(m.group(1).replace(",", ".")) * 1000 ** " kMGT".index(m.group(2) or " "))
-    except ValueError:
-        return 0
+        import fcntl
+        import pty
+        import struct
+        import termios
+        lecture, ecriture = pty.openpty()
+        fcntl.ioctl(ecriture, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))
+    except (ImportError, OSError):
+        lecture, ecriture = os.pipe()
+    try:
+        p = subprocess.Popen(cmd, stdout=ecriture, stderr=ecriture, stdin=subprocess.DEVNULL, env=env)
+    finally:
+        os.close(ecriture)
+
+    def lignes():
+        import codecs
+        texte, reste = codecs.getincrementaldecoder("utf-8")("replace"), ""
+        try:
+            while True:
+                try:
+                    brut = os.read(lecture, 4096)
+                except OSError:         # pseudo-terminal refermé par la commande
+                    brut = b""
+                if not brut:
+                    break
+                *finies, reste = re.split(r"[\r\n]+", reste + texte.decode(brut))
+                for ligne in finies + ([reste] if COUCHE.search(reste) else []):
+                    ligne = HABILLAGE.sub("", ligne).strip()
+                    if ligne:
+                        yield ligne
+            reste = HABILLAGE.sub("", reste).strip()
+            if reste:
+                yield reste
+        finally:
+            os.close(lecture)
+    return p, lignes()
 
 
 def disques():
@@ -1336,7 +1394,7 @@ class Backend(QObject):
     raiseRequested = Signal()
     _loaded = Signal(str, object)
     _said = Signal(str, str)
-    _update = Signal(str, str)
+    _update = Signal(str, str, float, str)
 
     def __init__(self, page, rubrique=""):
         super().__init__()
@@ -1346,7 +1404,7 @@ class Backend(QObject):
         self._notice = {"text": "", "level": "info"}
         self._page = page if page in PAGES else PAGES[0]
         self._previous = None            # arguments de kscreen-doctor qui rétablissent l'affichage d'avant
-        self._upd = {"state": "idle", "text": ""}
+        self._upd = {"state": "idle", "text": "", "part": -1.0, "detail": ""}
         self._dark = is_dark()
         self._themed.connect(self._on_themed)
         self._loaded.connect(self._on_loaded)
@@ -1437,8 +1495,9 @@ class Backend(QObject):
         self._notice = {"text": text, "level": level}
         self.noticeChanged.emit()
 
-    def _on_update(self, state, text):
-        self._upd = {"state": state, "text": text}
+    def _on_update(self, state, text, part=-1.0, detail=""):
+        """part : fraction téléchargée, de 0 à 1 ; négative quand elle n'est pas connue."""
+        self._upd = {"state": state, "text": text, "part": part, "detail": detail}
         self.updateChanged.emit()
 
     def _thread(self, fn, *args):
@@ -2299,36 +2358,49 @@ class Backend(QObject):
     def startUpdate(self):
         if self._upd["state"] == "running":
             return
-        self._on_update("running", "Recherche d'une nouvelle version…")
+        self._on_update("running", "Recherche d'une nouvelle version")
 
         def job():
+            def dire(etat, texte, part=-1.0, detail=""):
+                self._update.emit(etat, texte, part, detail)
             try:
-                p = subprocess.Popen(["rpm-ostree", "upgrade"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     stdin=subprocess.DEVNULL, text=True, env=dict(os.environ, LC_ALL="C.UTF-8"))
+                p, lignes = suivre(["rpm-ostree", "upgrade"], dict(os.environ, LC_ALL="C.UTF-8"))
             except OSError as err:
-                self._update.emit("error", str(err))
+                dire("error", str(err))
                 return
-            last, none, poids = "", False, 0
-            for line in p.stdout:
-                line = line.strip()
-                if not line:
+            last, none, annonce, couches, finies, etape = "", False, 0, {}, set(), ""
+            for line in lignes:
+                none = none or "No upgrade available" in line
+                annonce += poids_annonce(line)
+                couche = COUCHE.search(line)
+                if couche:
+                    rang = int(couche.group(1))
+                    couches[rang] = octets(couche.group(3), couche.group(4))
+                    if line.endswith("done"):
+                        finies.add(rang)
+                    # les couches arrivent l'une après l'autre : celles d'avant sont là
+                    fait = sum(o for r, o in couches.items() if r in finies or r < rang)
+                    total = max(annonce, sum(couches.values()))
+                    recu = fait >= total and len(finies) == int(couche.group(2))
+                    dire("running", "Téléchargement de la nouvelle version",
+                         1.0 if recu else min(0.99, fait / total) if total else -1.0,
+                         f"{poids_rond(fait)} sur {poids_rond(total)}" if total else "")
+                    etape = "couches"
                     continue
                 last = line
-                none = none or "No upgrade available" in line
-                poids += poids_annonce(line)
-                if line.startswith(("Importing", "Fetching", "Receiving", "Storing")) or "layers needed" in line:
-                    self._update.emit("running", "Téléchargement de la nouvelle version"
-                                      + (f" ({human(poids)})" if poids else "")
-                                      + "… Quelques minutes, le PC reste utilisable.")
+                if line.startswith(("Importing", "Receiving", "Storing")) or "layers needed" in line:
+                    if etape != "couches":
+                        dire("running", "Téléchargement de la nouvelle version", 0.0 if annonce else -1.0,
+                             f"0 Mo sur {poids_rond(annonce)}" if annonce else "")
                 elif line.startswith(("Staging", "Writing", "Checking out")):
-                    self._update.emit("running", "Téléchargement fini. Préparation de la nouvelle version…")
+                    dire("running", "Préparation de la nouvelle version", -1.0, "Téléchargement terminé")
             code = p.wait()
             if code == 0 and none:
-                self._update.emit("uptodate", "Le système est à jour.")
+                dire("uptodate", "Le système est à jour.")
             elif code == 0:
-                self._update.emit("done", "La nouvelle version sera active au prochain redémarrage.")
+                dire("done", "La nouvelle version sera active au prochain redémarrage.")
             else:
-                self._update.emit("error", last or "La mise à jour a échoué.")
+                dire("error", re.sub(r"^error:\s*", "", last) or "Aucun détail donné par le système.")
             self._load("maj")
         self._thread(job)
 
