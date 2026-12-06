@@ -1326,8 +1326,9 @@ class Backend(QObject):
     _said = Signal(str, str)
     _update = Signal(str, str)
 
-    def __init__(self, page):
+    def __init__(self, page, rubrique=""):
         super().__init__()
+        self._rubrique = rubrique
         self._data = {p: {} for p in PAGES}
         self._busy = set()
         self._notice = {"text": "", "level": "info"}
@@ -1339,6 +1340,21 @@ class Backend(QObject):
         self._loaded.connect(self._on_loaded)
         self._said.connect(self._on_said)
         self._update.connect(self._on_update)
+
+    # ---- rubrique à montrer en arrivant sur la page (un mot de son titre), vide une fois montrée
+    rubriqueChanged = Signal()
+
+    @Property(str, notify=rubriqueChanged)
+    def rubrique(self):
+        return self._rubrique
+
+    def demander_rubrique(self, mot):
+        self._rubrique = mot
+        self.rubriqueChanged.emit()
+
+    @Slot()
+    def rubriqueVue(self):
+        self.demander_rubrique("")
 
     # ---- état exposé à l'interface
     @Property("QVariantMap", notify=dataChanged)
@@ -1458,8 +1474,9 @@ class Backend(QObject):
         module = ADVANCED.get(page)
         cmd = ["kcmshell6", module] if module else ["systemsettings"]
         try:
-            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+            threading.Thread(target=p.wait, daemon=True).start()     # ne laisse pas de processus fantôme
         except OSError:
             self._on_said("Ce réglage n'est pas disponible sur cet appareil.", "bad")
 
@@ -2331,6 +2348,7 @@ class Backend(QObject):
 
 def main():
     page = sys.argv[1] if len(sys.argv) > 1 else ""
+    rubrique = sys.argv[2] if len(sys.argv) > 2 else ""
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Paramètres")
     app.setDesktopFileName("aetheros-parametres")
@@ -2340,21 +2358,23 @@ def main():
     probe = QLocalSocket()
     probe.connectToServer(SOCKET)
     if probe.waitForConnected(300):
-        probe.write((page or "-").encode())
+        probe.write(((page or "-") + " " + rubrique).strip().encode())
         probe.waitForBytesWritten(500)
         return 0
     QLocalServer.removeServer(SOCKET)
     server = QLocalServer()
     server.listen(SOCKET)
 
-    backend = Backend(page)
+    backend = Backend(page, rubrique)
 
     def incoming():
         conn = server.nextPendingConnection()
         if conn and conn.waitForReadyRead(500):
-            asked = bytes(conn.readAll()).decode("utf-8", "replace")
+            asked, _, mot = bytes(conn.readAll()).decode("utf-8", "replace").partition(" ")
             if asked in PAGES:
                 backend.open(asked)
+                if mot:
+                    backend.demander_rubrique(mot)
         backend.raiseRequested.emit()
     server.newConnection.connect(incoming)
 

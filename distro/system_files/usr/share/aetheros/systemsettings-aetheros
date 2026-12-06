@@ -6,6 +6,7 @@
 # AETHEROS_REGLAGES_KDE=1 force la fenêtre de KDE.
 KDE=/usr/libexec/aetheros-systemsettings-kde
 page=
+rubrique=
 case "${1:-}" in
     kcm_notifications) page=notifications ;;
     kcm_kscreen) page=affichage ;;
@@ -14,11 +15,14 @@ case "${1:-}" in
     kcm_bluetooth) page=bluetooth ;;
     kcm_lookandfeel|kcm_colors|kcm_desktoptheme|kcm_wallpaper) page=apparence ;;
     kcm_users) page=comptes ;;
-    kcm_about-distro|kcm_clock|kcm_regionandlang) page=systeme ;;
-    kcm_mouse|kcm_touchpad|kcm_keyboard|kcm_printer_manager) page=peripheriques ;;
+    kcm_about-distro) page=systeme ;;
+    kcm_clock|kcm_regionandlang) page=systeme; rubrique=date ;;
+    kcm_mouse|kcm_touchpad) page=peripheriques ;;
+    kcm_keyboard) page=peripheriques; rubrique=clavier ;;
+    kcm_printer_manager) page=peripheriques; rubrique=imprimantes ;;
     kcm_powerdevilprofilesconfig) page=energie ;;
 esac
 if [ -n "$page" ] && [ -z "${AETHEROS_REGLAGES_KDE:-}" ] && [ -x /usr/bin/aetheros-parametres ]; then
-    exec /usr/bin/aetheros-parametres "$page"
+    exec /usr/bin/aetheros-parametres "$page" $rubrique
 fi
 exec "$KDE" "$@"

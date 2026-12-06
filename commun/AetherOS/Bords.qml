@@ -8,8 +8,8 @@ import QtQuick.Window
 Item {
     id: bords
     property Window fenetre: Window.window
-    property int prise: 7           // épaisseur de la zone qu'on attrape, sur les côtés
-    property int coin: 18           // côté de la zone d'un coin
+    property int prise: 12          // épaisseur de la zone qu'on attrape, sur les côtés
+    property int coin: 22           // côté de la zone d'un coin
     anchors.fill: parent
     z: 1000
     // rien à tirer quand la fenêtre est agrandie ou en plein écran

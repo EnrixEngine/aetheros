@@ -305,7 +305,11 @@ def brancher(agent):
     interface = Gio.DBusNodeInfo.new_for_xml(AGENT_XML).interfaces[0]
     bus.register_object(CHEMIN, interface, appel, None, None)
     autorite = Polkit.Authority.get_sync(None)
-    langue = os.environ.get("LANG", "fr_FR.UTF-8").split(".")[0] or "fr_FR"
+    # la langue complète, jeu de caractères compris : sans « .UTF-8 », les messages que polkit traduit
+    # lui-même (ceux du système : heure, disques…) arrivent mal codés et retombent en anglais
+    langue = os.environ.get("LANG") or "fr_FR.UTF-8"
+    if "." not in langue:
+        langue += ".UTF-8"
     autorite.register_authentication_agent_sync(sujet_de_la_session(), langue, CHEMIN, None)
     return bus
 

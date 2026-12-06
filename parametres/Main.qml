@@ -148,6 +148,21 @@ ApplicationWindow {
         function onNoticeChanged() { if (backend.notice.text) noticeTimer.restart() }
         function onPageChanged() { win.lacher(); scroll.contentY = 0 }
     }
+    // page ouverte sur une rubrique précise (« aetheros-parametres systeme date ») : on y va une fois la page prête
+    property int essaisRubrique: 0
+    function versRubrique() {
+        var voulue = plain(backend.rubrique)
+        if (voulue === "") return
+        for (var i = 0; i < sections.length; i++)
+            if (plain(sections[i].title).indexOf(voulue) >= 0) { backend.rubriqueVue(); reveal(i); return }
+        if (++essaisRubrique < 12) attenteRubrique.restart(); else backend.rubriqueVue()
+    }
+    Timer { id: attenteRubrique; interval: 350; onTriggered: win.versRubrique() }
+    Connections {
+        target: backend
+        function onRubriqueChanged() { if (backend.rubrique !== "") { win.essaisRubrique = 0; attenteRubrique.restart() } }
+    }
+    Component.onCompleted: if (backend.rubrique !== "") attenteRubrique.restart()
     Timer { id: reopen; interval: 60; onTriggered: { win.show(); win.raise(); win.requestActivate() } }
     Timer { id: noticeTimer; interval: 5000; onTriggered: backend.clearNotice() }
     Shortcut { sequence: "Ctrl+Tab"; onActivated: step(1) }
@@ -371,7 +386,14 @@ ApplicationWindow {
         MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.open() }
         Popup {
             id: pop
-            y: ch.height + 5
+            // vers le bas, sauf s'il n'y a pas la place avant le bord de la fenêtre
+            property bool dessus: false
+            readonly property real prevue: Math.min((ch.model ? ch.model.length : 0) * 32 + 12, 268)
+            onAboutToShow: {
+                var haut = ch.mapToItem(null, 0, 0).y
+                dessus = haut + ch.height + 5 + prevue > win.height - 16 && haut - 5 - prevue > 16
+            }
+            y: dessus ? -height - 5 : ch.height + 5
             width: ch.width
             height: Math.min(options.contentHeight + 12, 268)
             padding: 6
@@ -2071,7 +2093,12 @@ ApplicationWindow {
                             title: "Vitesse du pointeur"
                             sub: pointeur.r ? pointeur.r.nom : ""
                             glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800"
-                            Level { value: pointeur.r ? pointeur.r.vitesse : 50; onMoved: backend.setPointeur(pointeur.modelData.genre, "vitesse", value) }
+                            Level {
+                                value: pointeur.r ? pointeur.r.vitesse : 50
+                                onMoved: backend.setPointeur(pointeur.modelData.genre, "vitesse", value)
+                                // un simple clic sur la piste compte aussi, même si aucun déplacement n'a été vu
+                                onPressedChanged: if (!pressed) backend.setPointeur(pointeur.modelData.genre, "vitesse", value)
+                            }
                         }
                         SettingRow {
                             title: "Accélération"
