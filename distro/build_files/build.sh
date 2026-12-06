@@ -44,6 +44,16 @@ install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /ctx/magasin/web.json /usr/sh
 install -m644 /ctx/magasin/logos/*.svg /usr/share/aetheros/magasin/logos/
 python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py /usr/share/aetheros/magasin/bibliotheque.py /usr/share/aetheros/magasin/manette.py /usr/share/aetheros/magasin/images.py /usr/share/aetheros/magasin/fiches.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
+# Connexion aux comptes des lanceurs (bibliothèque des jeux) : la fenêtre a besoin de QtWebEngine. On note
+# seulement ce que l'image contient ; sans lui, le Magasin dit que la connexion n'est pas disponible.
+if python3 -c "import PySide6.QtWebEngineWidgets, PySide6.QtWebEngineCore"; then
+    echo "QtWebEngine : présent pour PySide6"
+else
+    echo "ATTENTION : QtWebEngine absent de PySide6, la connexion aux comptes des lanceurs ne s'ouvrira pas"
+fi
+rpm -q qt6-qtwebengine python3-pyside6 libsecret || true
+rpm -ql python3-pyside6 | grep -i -m5 webengine || true
+dnf5 -q repoquery --available 'python3-pyside6*' 'qt6-qtwebengine' 2>/dev/null | head -12 || true
 
 # --- Fichiers système (associations de fichiers, Firefox, etc.)
 cp -a /ctx/system_files/. /
