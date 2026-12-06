@@ -2095,7 +2095,15 @@ ApplicationWindow {
             property var vif: ({})
             readonly property var temperatures: vif.temperatures || v.temperatures || []
             readonly property string glyphe: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"
-            Timer { interval: 2000; running: win.visible; repeat: true; triggeredOnStart: true; onTriggered: vent.vif = backend.ventilateursVivants() }
+            Timer {
+                interval: 2000; running: win.visible; repeat: true; triggeredOnStart: true
+                onTriggered: {
+                    vent.vif = backend.ventilateursVivants()
+                    // un ventilateur de plus ou de moins (celui de la carte graphique s'arrête au repos) : la liste est refaite
+                    var avant = (v.ventilateurs || []).map(x => x.id).join(" "), apres = (vent.vif.ventilateurs || []).map(x => x.id).join(" ")
+                    if (v.lu === true && vent.vif.lu === true && avant !== apres) backend.refresh("ventilateurs")
+                }
+            }
 
             Card {
                 visible: (v.arret || "") !== ""
