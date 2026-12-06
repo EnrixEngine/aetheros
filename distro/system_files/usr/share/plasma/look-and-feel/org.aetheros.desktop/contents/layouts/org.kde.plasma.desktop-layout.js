@@ -25,7 +25,7 @@ tasks.writeConfig("launchers", [
     "preferred://filemanager",
     "applications:org.mozilla.firefox.desktop",   // nom exact : reste épinglé même tant que le navigateur s'installe
     "applications:aetheros-magasin.desktop",
-    "applications:steam.desktop",
+    "applications:aetheros-jeux.desktop",          // la bibliothèque : les jeux de tous les lanceurs (Steam s'ouvre depuis elle)
     "applications:org.kde.konsole.desktop"
 ])
 tasks.reloadConfig()

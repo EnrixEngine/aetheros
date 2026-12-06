@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Jeux
+Comment=Tous vos jeux, quel que soit le lanceur : jouer et installer depuis un seul endroit
+Exec=aetheros-magasin jeux
+Icon=aetheros-jeux
+Terminal=false
+Categories=Game;
+Keywords=jeux;bibliothèque;jouer;steam;epic;gog;amazon;ubisoft;heroic;
+StartupWMClass=aetheros-jeux

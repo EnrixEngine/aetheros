@@ -137,7 +137,7 @@ install -Dm755 "$SRC/aetheros-apres-installation" /usr/libexec/aetheros-apres-in
 lanceurs='^Exec=(env +([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*)?([^ ]*/)?(steam|steam-runtime|bazzite-steam[a-z-]*|lutris|heroic)( |$)'
 for fichier in /usr/share/applications/*.desktop; do
     case "$(basename "$fichier" .desktop)" in
-        steam|net.lutris.Lutris|com.heroicgameslauncher.hgl|aetheros-magasin) ;;
+        steam|net.lutris.Lutris|com.heroicgameslauncher.hgl|aetheros-magasin|aetheros-jeux) ;;
         *) grep -Eq "$lanceurs" "$fichier" || continue ;;
     esac
     nom="$(sed -n 's/^Name=//p' "$fichier" | head -n1 | tr -d '|&"\\')"

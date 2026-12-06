@@ -1,0 +1,538 @@
+"""Bibliothèque de jeux : tous les jeux du compte, quel que soit le lanceur, au même endroit.
+
+Rien n'est demandé à Internet et aucun mot de passe n'est lu : la liste vient des fichiers que les
+lanceurs gardent sur le disque une fois qu'on s'y est connecté.
+
+  - Steam : jeux possédés (appcache/appinfo.vdf, recoupé avec les licences de packageinfo.vdf) et
+    jeux installés ou en téléchargement (steamapps/appmanifest_*.acf de chaque disque de jeux) ;
+  - Heroic : jeux Epic, GOG et Amazon (store_cache/*_library.json) et leur installation ;
+  - Ubisoft Connect installé par l'outil de compatibilité : les jeux installés seulement (registre
+    du préfixe). Ce que le compte possède n'y est pas lisible : pour installer, il faut le lanceur.
+
+Jouer ou installer passe toujours par le lanceur du jeu, démarré en arrière-plan : c'est lui qui
+télécharge. Ce module ne dépend pas de Qt.
+"""
+import glob
+import json
+import mmap
+import os
+import re
+import shutil
+import struct
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(HOME, ".cache/aetheros/jeux-steam.json")
+PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
+STEAM = [".local/share/Steam", ".steam/steam", ".steam/root", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+         ".var/app/com.valvesoftware.Steam/data/Steam"]
+HEROIC = [".config/heroic", ".var/app/com.heroicgameslauncher.hgl/config/heroic"]
+HEROIC_FLATPAK = "com.heroicgameslauncher.hgl"
+IMAGES_STEAM = "https://shared.steamstatic.com/store_item_assets/steam/apps/"
+# Ce que Steam installe pour faire tourner les jeux, et qui n'est pas un jeu (quand sa fiche manque)
+OUTILS = re.compile(r"^(Proton\b|Steam Linux Runtime|Steamworks Common|SteamVR|Steam Controller Configs)", re.I)
+
+
+def octets(n):
+    """Une taille lisible : 850 Mo, 12,4 Go."""
+    for unite, pas in (("To", 1 << 40), ("Go", 1 << 30), ("Mo", 1 << 20)):
+        if n >= pas:
+            v = n / pas
+            return (f"{v:.0f}" if v >= 100 or unite == "Mo" else f"{v:.1f}".replace(".", ",")) + " " + unite
+    return "moins de 1 Mo" if n else ""
+
+
+def _json(chemin, defaut):
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return defaut
+
+
+# ------------------------------------------------------------------ fichiers texte de Steam (.vdf, .acf)
+_JETON = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])|//[^\n]*')
+
+
+def vdf_texte(texte):
+    """Un fichier « clé valeur » de Steam, en dictionnaires. Les clés sont mises en minuscules."""
+    racine = {}
+    pile, cle = [racine], None
+    for m in _JETON.finditer(texte):
+        if m.group(2) == "{":
+            if cle is None:
+                continue
+            nouveau = pile[-1].setdefault(cle, {})
+            if not isinstance(nouveau, dict):
+                nouveau = pile[-1][cle] = {}
+            pile.append(nouveau)
+            cle = None
+        elif m.group(2) == "}":
+            if len(pile) > 1:
+                pile.pop()
+            cle = None
+        elif m.group(1) is not None:
+            mot = re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e.group(1), e.group(1)), m.group(1))
+            if cle is None:
+                cle = mot.lower()
+            else:
+                pile[-1][cle] = mot
+                cle = None
+    return racine
+
+
+def lire_vdf(chemin):
+    try:
+        with open(chemin, encoding="utf-8", errors="replace") as f:
+            return vdf_texte(f.read())
+    except OSError:
+        return {}
+
+
+# ------------------------------------------------------------------ fichiers binaires de Steam (appcache)
+_FIXES = {2: 4, 3: 4, 4: 4, 6: 4, 7: 8, 10: 8}      # entier, flottant, pointeur, couleur, 64 bits
+_FIN = (8, 11)
+
+
+def _chaine(buf, pos):
+    fin = buf.find(b"\0", pos)
+    if fin < 0:
+        raise ValueError("chaîne sans fin")
+    return buf[pos:fin].decode("utf-8", "replace"), fin + 1
+
+
+def _cle(buf, pos, table):
+    """Le nom d'un champ : écrit sur place, ou numéro dans la table des noms (format de 2024)."""
+    if table is None:
+        return _chaine(buf, pos)
+    (rang,) = struct.unpack_from("<I", buf, pos)
+    return (table[rang] if rang < len(table) else ""), pos + 4
+
+
+def _carte(buf, pos, table, garder=True):
+    """Lit un groupe de champs jusqu'à sa marque de fin. Rend (dictionnaire ou None, position suivante)."""
+    champs = {} if garder else None
+    while True:
+        genre = buf[pos]
+        pos += 1
+        if genre in _FIN:
+            return champs, pos
+        cle, pos = _cle(buf, pos, table)
+        if genre == 0:
+            valeur, pos = _carte(buf, pos, table, garder)
+        elif genre == 1:
+            valeur, pos = _chaine(buf, pos)
+        elif genre == 5:                        # chaîne en UTF-16
+            fin = pos
+            while buf[fin:fin + 2] not in (b"\0\0", b""):
+                fin += 2
+            valeur, pos = buf[pos:fin].decode("utf-16-le", "replace"), fin + 2
+        elif genre in _FIXES:
+            taille = _FIXES[genre]
+            valeur = int.from_bytes(buf[pos:pos + taille], "little") if genre != 3 else 0
+            pos += taille
+        else:
+            raise ValueError(f"champ de genre inconnu ({genre})")
+        if garder:
+            champs[cle.lower()] = valeur
+
+
+def _commun(buf, pos, table):
+    """La partie « common » de la fiche d'une application (nom, genre, images), sans lire le reste."""
+    if buf[pos] != 0:
+        return None
+    _racine, pos = _cle(buf, pos + 1, table)
+    while True:
+        genre = buf[pos]
+        pos += 1
+        if genre in _FIN:
+            return None
+        cle, pos = _cle(buf, pos, table)
+        if genre == 0:
+            if cle.lower() == "common":
+                return _carte(buf, pos, table)[0]
+            _rien, pos = _carte(buf, pos, table, garder=False)
+        elif genre == 1:
+            pos = buf.find(b"\0", pos) + 1
+            if pos <= 0:
+                return None
+        elif genre in _FIXES:
+            pos += _FIXES[genre]
+        else:
+            return None
+
+
+def lire_appinfo(chemin):
+    """Les jeux décrits par appinfo.vdf (ni outils, ni contenus additionnels, ni démos) :
+    {identifiant: {"nom", "image"}}. Lève ValueError ou OSError si le fichier n'est pas compris."""
+    jeux = {}
+    with open(chemin, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+        magie, _univers = struct.unpack_from("<II", buf, 0)
+        if magie not in (0x07564427, 0x07564428, 0x07564429):
+            raise ValueError("version de appinfo.vdf inconnue (%#x)" % magie)
+        pos, table, fin = 8, None, len(buf)
+        if magie == 0x07564429:                 # les noms des champs sont rangés à la fin du fichier
+            (fin,) = struct.unpack_from("<q", buf, 8)
+            (nombre,) = struct.unpack_from("<I", buf, fin)
+            table = buf[fin + 4:].split(b"\0", nombre)[:nombre]
+            table = [t.decode("utf-8", "replace") for t in table]
+            pos = 16
+        entete = 40 if magie == 0x07564427 else 60
+        while pos + 8 <= fin:
+            ident, taille = struct.unpack_from("<II", buf, pos)
+            if ident == 0:
+                break
+            suivant = pos + 8 + taille
+            try:
+                commun = _commun(buf, pos + 8 + entete, table)
+            except (ValueError, IndexError, struct.error):
+                commun = None
+            if commun and str(commun.get("type", "")).lower() == "game" and commun.get("name"):
+                image = commun.get("library_assets_full") or {}
+                for etape in ("library_capsule", "image", "english"):
+                    image = image.get(etape) if isinstance(image, dict) else None
+                jeux[ident] = {"nom": str(commun["name"]), "image": image if isinstance(image, str) else ""}
+            pos = suivant
+    return jeux
+
+
+def lire_licences(chemin):
+    """Les identifiants des applications couvertes par les licences du compte (packageinfo.vdf).
+    Lève ValueError ou OSError si le fichier n'est pas compris."""
+    possede = set()
+    with open(chemin, "rb") as f:
+        buf = f.read()
+    (magie,) = struct.unpack_from("<I", buf, 0)
+    if magie not in (0x06565527, 0x06565528):
+        raise ValueError("version de packageinfo.vdf inconnue (%#x)" % magie)
+    pos = 8
+    while pos + 4 <= len(buf):
+        (paquet,) = struct.unpack_from("<I", buf, pos)
+        if paquet == 0xFFFFFFFF:
+            break
+        pos += 28 + (8 if magie == 0x06565528 else 0)
+        fiche, pos = _carte(buf, pos, None)
+        if paquet == 0:                         # le paquet commun à tous les comptes : outils et serveurs
+            continue
+        for contenu in fiche.values():
+            apps = contenu.get("appids") if isinstance(contenu, dict) else None
+            if isinstance(apps, dict):
+                possede.update(v for v in apps.values() if isinstance(v, int))
+    return possede
+
+
+# ------------------------------------------------------------------ Steam
+def steam_racine():
+    """Le dossier de Steam de ce compte, ou ''."""
+    for relatif in STEAM:
+        chemin = os.path.realpath(os.path.join(HOME, relatif))
+        if os.path.isdir(os.path.join(chemin, "steamapps")) or os.path.isdir(os.path.join(chemin, "appcache")):
+            return chemin
+    return ""
+
+
+def steam_disques(racine):
+    """Les dossiers de jeux de Steam (un par disque), celui de Steam en premier."""
+    dossiers = [racine]
+    for fichier in ("steamapps/libraryfolders.vdf", "config/libraryfolders.vdf"):
+        table = lire_vdf(os.path.join(racine, fichier)).get("libraryfolders") or {}
+        for cle, valeur in table.items():
+            if cle.isdigit():
+                chemin = valeur.get("path", "") if isinstance(valeur, dict) else valeur
+                if chemin and os.path.isdir(chemin):
+                    dossiers.append(os.path.realpath(chemin))
+    return list(dict.fromkeys(dossiers))
+
+
+def steam_installes(racine):
+    """Les jeux présents sur le disque : {identifiant: fiche}. Un jeu en cours de téléchargement y est aussi."""
+    trouves = {}
+    for disque in steam_disques(racine):
+        for manifeste in glob.glob(os.path.join(disque, "steamapps", "appmanifest_*.acf")):
+            etat = lire_vdf(manifeste).get("appstate") or {}
+            try:
+                ident, drapeaux = int(etat.get("appid", "")), int(etat.get("stateflags", "0"))
+            except ValueError:
+                continue
+            nombre = lambda cle: int(etat.get(cle, "0")) if str(etat.get(cle, "0")).isdigit() else 0  # noqa: E731
+            a_telecharger, telecharge = nombre("bytestodownload"), nombre("bytesdownloaded")
+            pret = bool(drapeaux & 4)           # 4 : entièrement installé (une mise à jour peut rester à faire)
+            trouves[ident] = {
+                "nom": etat.get("name", ""), "pret": pret,
+                "part": 1.0 if pret else (min(1.0, telecharge / a_telecharger) if a_telecharger else -1.0),
+                "taille": nombre("sizeondisk"), "joue": nombre("lastplayed"),
+                "dossier": os.path.join(disque, "steamapps", "common", etat.get("installdir", ""))}
+    return trouves
+
+
+def _signature(*chemins):
+    marque = []
+    for chemin in chemins:
+        try:
+            s = os.stat(chemin)
+            marque.append([s.st_size, s.st_mtime_ns])
+        except OSError:
+            marque.append([0, 0])
+    return marque
+
+
+_fiches = {}        # dossier de Steam -> (signature, jeux connus, licences)
+
+
+def steam_fiches(racine):
+    """Ce que Steam sait des jeux sur ce PC : ({identifiant: {"nom", "image"}}, licences du compte).
+    Les licences valent None quand elles n'ont pas pu être lues. Gardé en mémoire et sur le disque
+    tant que les fichiers de Steam ne changent pas (les lire prend une à deux secondes pour un gros compte)."""
+    appinfo = os.path.join(racine, "appcache", "appinfo.vdf")
+    paquets = os.path.join(racine, "appcache", "packageinfo.vdf")
+    signature = _signature(appinfo, paquets)
+    if racine in _fiches and _fiches[racine][0] == signature:
+        return _fiches[racine][1], _fiches[racine][2]
+    garde = _json(CACHE, {})
+    if garde.get("racine") == racine and garde.get("signature") == signature:
+        fiches = {int(k): v for k, v in (garde.get("jeux") or {}).items()}
+        licences = set(garde["licences"]) if isinstance(garde.get("licences"), list) else None
+        _fiches[racine] = (signature, fiches, licences)
+        return fiches, licences
+    try:
+        licences = lire_licences(paquets) or None
+    except (OSError, ValueError, IndexError, struct.error):
+        licences = None
+    try:
+        fiches = lire_appinfo(appinfo)
+    except (OSError, ValueError, IndexError, struct.error):
+        fiches = {}
+    _fiches[racine] = (signature, fiches, licences)
+    if fiches:
+        try:
+            os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+            with open(CACHE + ".part", "w", encoding="utf-8") as f:
+                json.dump({"racine": racine, "signature": signature, "jeux": fiches,
+                           "licences": sorted(licences) if licences else None}, f)
+            os.replace(CACHE + ".part", CACHE)
+        except OSError:
+            pass
+    return fiches, licences
+
+
+def steam_montres(racine):
+    """Identifiants que Steam montre dans sa bibliothèque, d'après ce qu'il garde pour l'afficher :
+    les images de la bibliothèque et les réglages par jeu des comptes de ce PC."""
+    montres = set()
+    for chemin in glob.glob(os.path.join(racine, "appcache", "librarycache", "*")):
+        debut = re.match(r"\d+", os.path.basename(chemin))
+        if debut:
+            montres.add(int(debut.group(0)))
+    for config in glob.glob(os.path.join(racine, "userdata", "*", "config", "localconfig.vdf")):
+        apps = lire_vdf(config).get("userlocalconfigstore") or {}
+        for etape in ("software", "valve", "steam", "apps"):
+            apps = apps.get(etape) if isinstance(apps, dict) else None
+        montres.update(int(k) for k in (apps or {}) if k.isdigit())
+    return montres
+
+
+def steam_image(racine, ident, chemin_image=""):
+    """La jaquette (format affiche) : celle que Steam a déjà sur le disque, sinon son adresse chez Steam."""
+    cache = os.path.join(racine, "appcache", "librarycache")
+    candidats = [os.path.join(cache, str(ident), "library_600x900.jpg"),
+                 os.path.join(cache, f"{ident}_library_600x900.jpg")]
+    if chemin_image:
+        candidats += [os.path.join(cache, str(ident), chemin_image),
+                      os.path.join(cache, str(ident), os.path.basename(chemin_image))]
+    for fichier in candidats:
+        if os.path.isfile(fichier):
+            return "file://" + fichier
+    autres = glob.glob(os.path.join(cache, str(ident), "*", "library_600x900.jpg"))
+    if autres:
+        return "file://" + autres[0]
+    return IMAGES_STEAM + f"{ident}/" + (chemin_image or "library_600x900.jpg")
+
+
+def steam_jeux():
+    """Rend (jeux, état de la source)."""
+    racine = steam_racine()
+    if not racine:
+        return [], {"id": "steam", "nom": "Steam", "etat": "absent", "nombre": 0}
+    installes = steam_installes(racine)
+    connus, licences = steam_fiches(racine)
+    if licences:
+        possedes = {i for i in connus if i in licences}
+    else:       # licences illisibles : les jeux que Steam montre dans sa bibliothèque, sinon tous ceux qu'il connaît
+        possedes = (steam_montres(racine) & set(connus)) or set(connus)
+    jeux = []
+    for ident in sorted(possedes | set(installes)):
+        fiche, sur_disque = connus.get(ident), installes.get(ident)
+        nom = (fiche or {}).get("nom") or (sur_disque or {}).get("nom") or ""
+        if not nom:
+            continue
+        if not fiche and (connus or OUTILS.search(nom)):
+            continue        # ce que Steam installe pour faire tourner les jeux (Proton, bibliothèques)
+        jeu = {"cle": f"steam:{ident}", "source": "steam", "lanceur": "Steam", "id": str(ident), "nom": nom,
+               "image": steam_image(racine, ident, (fiche or {}).get("image", "")),
+               "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": ""}
+        if sur_disque:
+            jeu.update(etat="installe" if sur_disque["pret"] else "telechargement", part=sur_disque["part"],
+                       taille=octets(sur_disque["taille"]), joue=sur_disque["joue"], dossier=sur_disque["dossier"])
+        jeux.append(jeu)
+    etat = "pret" if connus else ("installes" if jeux else "deconnecte")
+    return jeux, {"id": "steam", "nom": "Steam", "etat": etat, "nombre": len(jeux), "sur": bool(licences)}
+
+
+# ------------------------------------------------------------------ Heroic (Epic, GOG, Amazon)
+BOUTIQUES = {"legendary": "Epic Games", "gog": "GOG", "nile": "Amazon"}
+
+
+def heroic_racine():
+    for relatif in HEROIC:
+        chemin = os.path.join(HOME, relatif)
+        if os.path.isdir(chemin):
+            return chemin
+    return ""
+
+
+def _taille_heroic(texte):
+    """Heroic écrit « 45.2 GiB » : la même taille, à notre façon."""
+    m = re.match(r"\s*([\d.]+)\s*([KMGT])i?B", str(texte or ""))
+    return octets(int(float(m.group(1)) * (1 << {"K": 10, "M": 20, "G": 30, "T": 40}[m.group(2)]))) if m else ""
+
+
+def heroic_jeux():
+    """Rend (jeux, états des trois boutiques)."""
+    racine = heroic_racine()
+    if not racine:
+        return [], [{"id": "heroic", "nom": "Heroic (Epic, GOG, Amazon)", "etat": "absent", "nombre": 0}]
+    installes = {
+        "legendary": set(_json(os.path.join(racine, "legendaryConfig", "legendary", "installed.json"), {}) or {}),
+        "gog": {str(j.get("appName")) for j in (_json(os.path.join(racine, "gog_store", "installed.json"), {})
+                                                 .get("installed") or []) if isinstance(j, dict)},
+        "nile": {str(j.get("id")) for j in (_json(os.path.join(racine, "nile_config", "nile", "installed.json"), [])
+                                            or []) if isinstance(j, dict)},
+    }
+    fichiers = {"legendary": ("store_cache/legendary_library.json", "library"),
+                "gog": ("store_cache/gog_library.json", "games"),
+                "nile": ("store_cache/nile_library.json", "library")}
+    jeux, sources = [], []
+    for boutique, (fichier, cle) in fichiers.items():
+        fiches = _json(os.path.join(racine, fichier), {}).get(cle)
+        if not isinstance(fiches, list):
+            sources.append({"id": boutique, "nom": BOUTIQUES[boutique], "etat": "deconnecte", "nombre": 0})
+            continue
+        nombre = 0
+        for f in fiches:
+            if not isinstance(f, dict) or not f.get("app_name") or not f.get("title"):
+                continue
+            if f.get("install", {}).get("is_dlc") or f.get("is_dlc"):
+                continue
+            ident = str(f["app_name"])
+            pose = f.get("install") if isinstance(f.get("install"), dict) else {}
+            present = ident in installes[boutique] or bool(f.get("is_installed"))
+            image = f.get("art_square") or f.get("art_cover") or ""
+            jeux.append({"cle": f"{boutique}:{ident}", "source": boutique, "lanceur": BOUTIQUES[boutique], "id": ident,
+                         "nom": str(f["title"]), "image": image if str(image).startswith("https://") else "",
+                         "etat": "installe" if present else "a_installer", "part": 1.0 if present else 0.0,
+                         "taille": _taille_heroic(pose.get("install_size")) if present else "", "joue": 0,
+                         "dossier": str(pose.get("install_path") or "") if present else ""})
+            nombre += 1
+        sources.append({"id": boutique, "nom": BOUTIQUES[boutique], "etat": "pret", "nombre": nombre})
+    return jeux, sources
+
+
+# ------------------------------------------------------------------ Ubisoft Connect (programme Windows)
+_UBISOFT = re.compile(r'^\[Software\\\\(?:Wow6432Node\\\\)?Ubisoft\\\\Launcher\\\\Installs\\\\(\d+)\][^\n]*\n((?:[^\[\n][^\n]*\n)*)',
+                      re.M | re.I)
+
+
+def _dans_prefixe(prefixe, chemin_windows):
+    """Le dossier réel d'un chemin « C:/… » du préfixe, sans tenir compte de la casse ; '' s'il n'y est pas."""
+    morceaux = [m for m in re.split(r"[\\/]+", chemin_windows) if m]
+    if not morceaux or morceaux[0].lower() != "c:":
+        return ""
+    courant = os.path.join(prefixe, "drive_c")
+    for morceau in morceaux[1:]:
+        try:
+            noms = os.listdir(courant)
+        except OSError:
+            return ""
+        vrai = morceau if morceau in noms else next((n for n in noms if n.lower() == morceau.lower()), None)
+        if vrai is None:
+            return ""
+        courant = os.path.join(courant, vrai)
+    return courant
+
+
+def ubisoft_jeux():
+    """Les jeux installés par Ubisoft Connect, quand il tourne par l'outil de compatibilité."""
+    jeux = []
+    for prefixe in sorted(glob.glob(os.path.join(PREFIXES, "*"))):
+        lanceur = next((p for nom in ("UbisoftConnect.exe", "upc.exe")
+                        for p in [_dans_prefixe(prefixe, "C:/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/" + nom)]
+                        if p and os.path.isfile(p)), "")
+        if not lanceur:
+            continue
+        try:
+            with open(os.path.join(prefixe, "system.reg"), encoding="utf-8", errors="replace") as f:
+                registre = f.read()
+        except OSError:
+            continue
+        for m in _UBISOFT.finditer(registre):
+            dossier = re.search(r'^"InstallDir"="(.*)"\s*$', m.group(2), re.M | re.I)
+            if not dossier:
+                continue
+            chemin = dossier.group(1).replace("\\\\", "\\").rstrip("\\/")
+            reel = _dans_prefixe(prefixe, chemin)
+            if not reel or not os.path.isdir(reel):
+                continue
+            jeux.append({"cle": f"ubisoft:{m.group(1)}", "source": "ubisoft", "lanceur": "Ubisoft Connect",
+                         "id": m.group(1), "nom": re.split(r"[\\/]", chemin)[-1], "image": "", "etat": "installe",
+                         "part": 1.0, "taille": "", "joue": 0, "dossier": reel, "exe": lanceur})
+    etat = {"id": "ubisoft", "nom": "Ubisoft Connect", "etat": "installes" if jeux else "absent", "nombre": len(jeux)}
+    return jeux, etat
+
+
+# ------------------------------------------------------------------ l'ensemble
+def sans_accents(texte):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
+
+
+def bibliotheque():
+    """Tous les jeux, rangés par nom, et l'état de chaque lanceur."""
+    jeux, sources = [], []
+    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux):
+        try:
+            trouves, etat = lire()
+        except Exception as err:            # un lanceur illisible ne doit pas vider toute la bibliothèque
+            trouves, etat = [], {"id": lire.__name__, "nom": lire.__name__.split("_")[0].capitalize(),
+                                 "etat": "erreur", "nombre": 0, "erreur": str(err)}
+        jeux += trouves
+        sources += etat if isinstance(etat, list) else [etat]
+    jeux.sort(key=lambda j: sans_accents(j["nom"]))
+    return {"jeux": jeux, "sources": sources,
+            "installes": sum(1 for j in jeux if j["etat"] == "installe"),
+            "enCours": sum(1 for j in jeux if j["etat"] == "telechargement")}
+
+
+def _steam():
+    return ["steam"] if shutil.which("steam") else ["flatpak", "run", "com.valvesoftware.Steam"]
+
+
+def _heroic():
+    return ["heroic"] if shutil.which("heroic") else ["flatpak", "run", HEROIC_FLATPAK]
+
+
+def commande(jeu, action):
+    """La commande qui joue, installe ou désinstalle ce jeu, par son lanceur ; [] si elle n'existe pas.
+    Steam démarre sans fenêtre (-silent) s'il n'est pas déjà ouvert."""
+    source, ident = jeu.get("source"), str(jeu.get("id", ""))
+    if source == "steam" and ident.isdigit():
+        verbe = {"jouer": "rungameid", "installer": "install", "desinstaller": "uninstall"}.get(action)
+        return _steam() + ["-silent", f"steam://{verbe}/{ident}"] if verbe else []
+    if source in BOUTIQUES and re.fullmatch(r"[\w.\-]+", ident):
+        adresse = f"heroic://launch?appName={ident}&runner={source}"
+        if action == "jouer":           # jeu installé : Heroic le lance sans montrer sa fenêtre
+            return _heroic() + ["--no-gui", adresse + "&gui=false"]
+        if action == "installer":       # jeu absent : Heroic demande confirmation puis ouvre son installation
+            return _heroic() + [adresse]
+        return []
+    if source == "ubisoft" and ident.isdigit() and action == "jouer" and jeu.get("exe"):
+        return ["exedoctor", "run", "-y", jeu["exe"], f"uplay://launch/{ident}/0"]
+    return []

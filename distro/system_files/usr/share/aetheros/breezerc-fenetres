@@ -1,10 +1,10 @@
-# Les fenêtres d'AetherOS (Paramètres, Magasin, Compatibilité, Fichiers) dessinent leur propre barre :
+# Les fenêtres d'AetherOS (Paramètres, Magasin, Jeux, Compatibilité, Fichiers) dessinent leur propre barre :
 # le décor Breeze leur retire sa barre de titre et ses bordures, et garde l'ombre, les coins
 # arrondis et le redimensionnement par les bords.
 [Windeco Exception 0]
 BorderSize=BorderNone
 Enabled=true
-ExceptionPattern=aetheros-(parametres|magasin|compat|fichiers)
+ExceptionPattern=aetheros-(parametres|magasin|jeux|compat|fichiers)
 ExceptionType=ExceptionWindowClassName
 HideTitleBar=true
 Mask=16

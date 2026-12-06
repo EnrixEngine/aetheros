@@ -49,6 +49,7 @@ class Report:
         self.last_duration = 0.0 # durée du dernier lancement, en secondes
         self.last_logfile = ""   # journal complet du dernier lancement
         self.corrections = {}    # réglages trouvés par le diagnostic après plantage
+        self.args = []           # ce qu'on passe au programme (une adresse « uplay://… » pour un lanceur)
 
     def add(self, level, msg):
         self.items.append((level, msg))
@@ -905,7 +906,7 @@ def prepare_and_run(path, rep, dry=False, assume_yes=False, log=None, sandbox=Fa
         launcher = ["switcherooctl", "launch"] + launcher
         if log:
             log("Jeu lancé sur la carte graphique dédiée.")
-    target = [os.path.abspath(path)]
+    target = [os.path.abspath(path)] + list(rep.args)
     if is_msi(path):
         target = ["msiexec", "/i", os.path.basename(path)]    # le dossier courant est celui du fichier
     steps.append(launcher + base + target)
@@ -1772,6 +1773,7 @@ def main():
     ap = argparse.ArgumentParser(description="Diagnostique et lance des .exe sous Linux.")
     ap.add_argument("action", choices=["check", "run", "gui"])
     ap.add_argument("exe", nargs="?")
+    ap.add_argument("suite", nargs="*", help="run : ce qu'il faut passer au programme")
     ap.add_argument("--json", action="store_true", help="sortie JSON")
     ap.add_argument("--dry-run", action="store_true", help="run : affiche les commandes sans lancer")
     ap.add_argument("-y", "--yes", action="store_true", help="ne pas demander de confirmation")
@@ -1782,6 +1784,7 @@ def main():
         ap.error(f"'{a.action}' nécessite un fichier .exe")
 
     rep = Report()
+    rep.args = list(a.suite)
     check_system(rep)
     if a.exe:
         analyze_exe(a.exe, rep)

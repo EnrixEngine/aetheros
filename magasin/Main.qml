@@ -3,6 +3,7 @@
 // d'écran flouté, horizon sous la barre de titre, barre flottante des rayons, un seul accent cyan.
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
@@ -11,7 +12,7 @@ import AetherOS
 ApplicationWindow {
     id: win
     visible: true
-    title: "Magasin"
+    title: backend.modeJeux ? "Jeux" : "Magasin"
     width: 1120
     height: 720
     minimumWidth: 860
@@ -37,11 +38,71 @@ ApplicationWindow {
 
     readonly property string puce: "M7 5h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8.5 8.5h3v3h-3zM8 2.8V5M12 2.8V5M8 15v2.2M12 15v2.2M2.8 8H5M2.8 12H5M15 8h2.2M15 12h2.2"
     readonly property var rayon: rayons.find(r => r.key === backend.rayon) || rayons[0]
-    readonly property var rayons: [
+    // « Jeux » : la bibliothèque et les lanceurs. Magasin : les lanceurs, les applications, les programmes.
+    readonly property var rayons: tousRayons.filter(r => backend.modeJeux ? r.groupe === "jeux" || r.key === "lanceurs" : r.groupe !== "jeux")
+    readonly property var tousRayons: [
+        { key: "bibliotheque", groupe: "jeux", title: "Bibliothèque", sub: "Tous vos jeux, quel que soit le lanceur", glyph: "M4 4.2h3.2v11.6H4zM8.4 4.2h3.2v11.6H8.4zM13 5.3l2.9-.8 2.9 10.7-2.9.8z" },
         { key: "lanceurs", groupe: "magasin", title: "Lanceurs de jeux", sub: "Steam, Epic, Battle.net et les autres, prêts en un clic", glyph: "M6.5 7.2h7a3.3 3.3 0 0 1 3.3 3.3v.6a2.900 2.900 0 0 1-5.200 1.800l-.4-.5H8.800l-.4.500A2.900 2.900 0 0 1 3.200 11.100v-.6a3.300 3.300 0 0 1 3.300-3.300zM6.800 9.400v2M5.800 10.400h2M13.200 10.400h.1" },
         { key: "applications", groupe: "magasin", title: "Applications", sub: "Les applications Linux du catalogue Flathub", glyph: "M4.200 4.200h4.600v4.600H4.200zM11.200 4.200h4.600v4.600h-4.600zM4.200 11.200h4.600v4.600H4.200zM11.200 11.200h4.600v4.600h-4.600z" },
         { key: "programmes", groupe: "moi", title: "Mes programmes", sub: "Les programmes Windows installés par double-clic", glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" }
     ]
+
+    // ---- bibliothèque de jeux
+    readonly property bool biblio: backend.rayon === "bibliotheque"
+    property int filtreJeux: 0              // 0 : tous, 1 : installés, 2 : à installer
+    property var jeuxVus: []                // les jeux affichés (sans leur avancement : il change sans cesse)
+    property var parts: ({})                // clé du jeu -> part téléchargée
+    property string empreinteJeux: ""
+    property int suivi: 0                   // après une installation demandée : on relit le disque un moment
+    function sansAccents(t) { return (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
+    // Les jeux à montrer : installés d'abord, puis par nom. La vue n'est refaite que si la liste change
+    // vraiment ; l'avancement d'un téléchargement passe par `parts`, sans la refaire.
+    function majJeux(haut) {
+        var tous = (backend.data.bibliotheque || {}).jeux || [], vus = [], p = {}
+        var mots = sansAccents(recherche.text).split(/\s+/).filter(function (m) { return m !== "" })
+        for (var i = 0; i < tous.length; i++) {
+            var j = tous[i]
+            p[j.cle] = j.part
+            if (!win.biblio) continue
+            if (filtreJeux === 1 && j.etat === "a_installer") continue
+            if (filtreJeux === 2 && j.etat !== "a_installer") continue
+            var texte = sansAccents(j.nom + " " + j.lanceur)
+            if (!mots.every(function (m) { return texte.indexOf(m) >= 0 })) continue
+            vus.push({ cle: j.cle, source: j.source, lanceur: j.lanceur, nom: j.nom, image: j.image, etat: j.etat, taille: j.taille, dossier: j.dossier, rang: i })
+        }
+        vus.sort(function (a, b) { return ((a.etat === "a_installer") - (b.etat === "a_installer")) || (a.rang - b.rang) })
+        parts = p
+        var e = JSON.stringify(vus)
+        if (e === empreinteJeux) return
+        empreinteJeux = e
+        var y = haut ? 0 : grille.contentY
+        jeuxVus = vus
+        grille.contentY = Math.max(0, Math.min(y, grille.contentHeight - grille.height))
+    }
+    onFiltreJeuxChanged: majJeux(true)
+    onActiveChanged: if (active && biblio) backend.refresh("bibliotheque")
+    // Ce que chaque lanceur apporte, et ce qu'il manque pour voir les autres jeux
+    readonly property string sourcesJeux: {
+        var s = (backend.data.bibliotheque || {}).sources || [], r = []
+        for (var i = 0; i < s.length; i++)
+            if (s[i].nombre > 0) r.push(s[i].nom + " · " + s[i].nombre + (s[i].nombre > 1 ? " jeux" : " jeu"))
+        return r.join("      ")
+    }
+    readonly property string manqueJeux: {
+        var b = backend.data.bibliotheque || {}, s = b.sources || [], r = []
+        var steam = s.find(function (x) { return x.id === "steam" })
+        if (steam && steam.etat === "installes") r.push("Steam : seuls les jeux installés sont visibles pour l'instant. Ouvrez Steam une fois, connecté à votre compte.")
+        else if (steam && steam.etat === "deconnecte") r.push("Steam : ouvrez-le une fois et connectez-vous pour voir vos jeux.")
+        if (b.heroic === false) r.push("Epic, GOG et Amazon : installez Heroic dans le rayon Lanceurs.")
+        else if (s.length && !s.some(function (x) { return (x.id === "legendary" || x.id === "gog" || x.id === "nile") && x.etat === "pret" }))
+            r.push("Epic, GOG et Amazon : connectez vos comptes dans Heroic.")
+        return r.join("  ")
+    }
+    Timer {
+        interval: 5000; repeat: true
+        running: win.biblio && win.visible && (((backend.data.bibliotheque || {}).enCours || 0) > 0 || win.suivi > 0)
+        onTriggered: { if (win.suivi > 0) win.suivi--; backend.refresh("bibliotheque") }
+    }
 
     function badgeColor(b) { return b === "natif" ? win.good : b === "compatible" ? Theme.info : b === "reglages" ? win.amber : win.red }
 
@@ -50,10 +111,15 @@ ApplicationWindow {
         function onRaiseRequested() { win.hide(); reopen.restart() }
         function onNoticeChanged() { if (backend.notice.text) noticeTimer.restart() }
         function onRechercheDemandee(texte) { recherche.text = texte; frappe.stop() }
+        function onDataChanged() { win.majJeux(false) }
+        // le champ de recherche filtre la bibliothèque, ou cherche dans le catalogue : il repart vide
+        function onRayonChanged() { if (win.biblio || win.dernierRayon === "bibliotheque") { recherche.text = ""; frappe.stop() } win.dernierRayon = backend.rayon; win.majJeux(true) }
     }
+    property string dernierRayon: ""
+    Component.onCompleted: { dernierRayon = backend.rayon; majJeux(true) }
     Timer { id: reopen; interval: 60; onTriggered: { win.show(); win.raise(); win.requestActivate() } }
     Timer { id: noticeTimer; interval: 9000; onTriggered: backend.clearNotice() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: { backend.open("applications"); recherche.forceActiveFocus() } }
+    Shortcut { sequence: "Ctrl+F"; onActivated: { backend.open(backend.modeJeux ? "bibliotheque" : "applications"); recherche.forceActiveFocus() } }
     Shortcut { sequence: "F5"; onActivated: backend.refresh(backend.rayon) }
 
     // ------------------------------------------------------------------ composants
@@ -385,6 +451,182 @@ ApplicationWindow {
         }
     }
 
+    // Un jeu de la bibliothèque : sa jaquette, son nom, son lanceur et son état. L'action (jouer,
+    // installer) apparaît sur la jaquette au survol ; double-clic ou Entrée la déclenche aussi.
+    component Jeu: Item {
+        id: jeu
+        required property var modelData
+        required property int index
+        readonly property bool eveil: survol.hovered || activeFocus || action.visualFocus
+        readonly property bool present: modelData.etat === "installe"
+        readonly property bool enCours: modelData.etat === "telechargement"
+        readonly property real part: { var p = win.parts[modelData.cle]; return p === undefined ? 0 : p }
+        width: grille.cellWidth - 14
+        height: grille.cellHeight - 14
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: modelData.nom + ", " + etatTexte.text
+        function agir() {
+            if (jeu.enCours) return
+            if (jeu.present) backend.jouer(modelData.cle)
+            else { win.suivi = 36; backend.installerJeu(modelData.cle) }
+        }
+        Keys.onReturnPressed: agir()
+        Keys.onEnterPressed: agir()
+        Keys.onMenuPressed: menuJeu.ouvrir(jeu.modelData, jeu.mapToItem(null, 20, 40))
+        HoverHandler { id: survol }
+        Apparition { cible: jeu; rang: jeu.index; actif: jeu.index < 12 && grille.contentY < 20 }
+        Item {
+            id: affiche
+            width: parent.width
+            height: Math.round(width * 1.5)
+            Rectangle { anchors.fill: parent; radius: Theme.rayonFiche; color: win.surface }
+            // pas de jaquette (jeu ancien, hors connexion) : le nom, simplement
+            Text {
+                visible: jaquette.status !== Image.Ready
+                anchors.centerIn: parent
+                width: parent.width - 28
+                text: jeu.modelData.nom
+                color: win.inkSoft
+                font.family: win.face; font.pixelSize: 15; font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                maximumLineCount: 5
+                elide: Text.ElideRight
+            }
+            Image {
+                id: jaquette
+                anchors.fill: parent
+                source: jeu.modelData.image
+                sourceSize.width: 400
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                visible: false
+            }
+            Rectangle { id: forme; anchors.fill: parent; radius: Theme.rayonFiche; visible: false; layer.enabled: true }
+            MultiEffect { anchors.fill: parent; visible: jaquette.status === Image.Ready; source: jaquette; maskEnabled: true; maskSource: forme }
+            // téléchargement : la jaquette se couvre d'un voile, le trait du bas avance
+            Rectangle { anchors.fill: parent; radius: Theme.rayonFiche; visible: jeu.enCours; color: Qt.rgba(0, 0, 0, 0.5) }
+            Item {
+                visible: jeu.enCours
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                anchors.margins: 14
+                height: 4
+                Rectangle { anchors.fill: parent; radius: 2; color: Qt.rgba(1, 1, 1, 0.22) }
+                Rectangle {
+                    height: parent.height; radius: 2; color: win.accent
+                    width: parent.width * Math.max(0, Math.min(1, jeu.part))
+                    Behavior on width { NumberAnimation { duration: Theme.dureeMesure; easing.type: Theme.courbeEntree } }
+                }
+            }
+            // l'action, au survol : sur un dégradé qui garde le bouton lisible quelle que soit l'image
+            Rectangle {
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                height: 86
+                radius: Theme.rayonFiche
+                visible: opacity > 0
+                opacity: jeu.eveil && !jeu.enCours ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.dureeBreve } }
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.78) }
+                }
+            }
+            Pill {
+                id: action
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                anchors.margins: 12
+                rayon: Theme.rayonDedans(Theme.rayonFiche, 12)
+                visible: opacity > 0
+                opacity: jeu.eveil && !jeu.enCours ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.dureeBreve } }
+                primary: true
+                text: jeu.present ? "Jouer" : "Installer"
+                onClicked: jeu.agir()
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.rayonFiche
+                color: "transparent"
+                border.width: 1
+                border.color: jeu.activeFocus ? win.ink : jeu.eveil ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.6) : win.veil(0.07)
+                Behavior on border.color { ColorAnimation { duration: Theme.dureeBreve } }
+            }
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onTapped: jeu.forceActiveFocus()
+                onDoubleTapped: jeu.agir()
+            }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => menuJeu.ouvrir(jeu.modelData, affiche.mapToItem(null, point.position.x, point.position.y))
+            }
+        }
+        Label {
+            anchors.top: affiche.bottom; anchors.topMargin: 8
+            anchors.left: parent.left; anchors.right: parent.right
+            anchors.leftMargin: 2
+            text: jeu.modelData.nom
+            font.pixelSize: 13; font.weight: Font.DemiBold
+        }
+        Label {
+            id: etatTexte
+            anchors.top: affiche.bottom; anchors.topMargin: 27
+            anchors.left: parent.left; anchors.right: parent.right
+            anchors.leftMargin: 2
+            text: jeu.enCours ? "Téléchargement" + (jeu.part >= 0 ? " · " + Math.round(jeu.part * 100) + " %" : "")
+                              : jeu.modelData.lanceur + " · " + (jeu.present ? (jeu.modelData.taille || "installé") : "à installer")
+            color: jeu.enCours ? win.accentInk : win.inkFaint
+            font.pixelSize: 12
+        }
+    }
+
+    // menu d'un jeu (clic droit)
+    Popup {
+        id: menuJeu
+        property var jeu: ({})
+        function ouvrir(j, p) {
+            jeu = j
+            x = Math.max(8, Math.min(p.x, win.width - width - 8))
+            y = Math.max(8, Math.min(p.y, win.height - height - 8))
+            open()
+        }
+        readonly property var actions: {
+            var l = []
+            if (jeu.etat === "installe") l.push({ t: "Jouer", a: "jouer" })
+            else if (jeu.etat === "a_installer") l.push({ t: "Installer", a: "installer" })
+            if (jeu.dossier) l.push({ t: "Ouvrir le dossier du jeu", a: "dossier" })
+            if (jeu.source === "steam" && jeu.etat !== "a_installer") l.push({ t: "Désinstaller", a: "retirer" })
+            return l
+        }
+        function faire(a) {
+            close()
+            if (a === "jouer") backend.jouer(jeu.cle)
+            else if (a === "installer") { win.suivi = 36; backend.installerJeu(jeu.cle) }
+            else if (a === "dossier") backend.openFolder(jeu.dossier)
+            else if (a === "retirer") { win.suivi = 36; backend.desinstallerJeu(jeu.cle) }
+        }
+        width: 230
+        padding: 6
+        readonly property real rayon: 12
+        background: Rectangle { radius: menuJeu.rayon; color: Theme.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: Column {
+            Repeater {
+                model: menuJeu.actions
+                delegate: Rectangle {
+                    id: ligneMenu
+                    required property var modelData
+                    width: menuJeu.width - 12
+                    height: 32
+                    radius: Theme.rayonDedans(menuJeu.rayon, menuJeu.padding)
+                    color: zoneMenu.containsMouse ? win.veil(0.08) : "transparent"
+                    Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.t; color: ligneMenu.modelData.a === "retirer" ? win.red : win.ink }
+                    MouseArea { id: zoneMenu; anchors.fill: parent; hoverEnabled: true; onClicked: menuJeu.faire(ligneMenu.modelData.a) }
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ fond en verre
     Fond { anchors.fill: parent; source: backend.fond }
     // la fenêtre n'a plus la barre de titre du système : on l'attrape par le haut du panneau
@@ -428,10 +670,11 @@ ApplicationWindow {
                     ShapePath { strokeColor: "transparent"; fillColor: win.ink; PathSvg { path: "M11 3.4L19.6 17.8h-2.8L11 8.1 5.2 17.8H2.4z" } }
                     Rectangle { x: 9.8; y: 13.6; width: 2.4; height: 2.4; radius: 1.2; color: win.accent }
                 }
-                Label { text: "Magasin"; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.inkSoft }
+                Label { text: win.title; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.inkSoft }
             }
-            // recherche (applications Linux)
+            // recherche : dans le catalogue des applications, ou dans la bibliothèque de jeux
             Rectangle {
+                visible: !backend.modeJeux || win.biblio
                 anchors.centerIn: parent
                 width: Math.min(420, Math.max(220, panel.width - 520))
                 height: 36
@@ -442,6 +685,7 @@ ApplicationWindow {
                 Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; tint: recherche.activeFocus ? win.accentInk : win.inkFaint; d: "M8.6 3.6a5 5 0 1 0 0 10a5 5 0 1 0 0-10zM12.3 12.3l4 4" }
                 TextField {
                     id: recherche
+                    objectName: "recherche"
                     anchors.fill: parent
                     anchors.leftMargin: 34
                     anchors.rightMargin: 10
@@ -451,12 +695,15 @@ ApplicationWindow {
                     font.family: win.face; font.pixelSize: 13
                     selectionColor: win.accent
                     selectedTextColor: Theme.surAccent
-                    placeholderText: "Rechercher une application, un jeu, un lanceur"
+                    placeholderText: win.biblio ? "Rechercher dans vos jeux" : "Rechercher une application, un jeu, un lanceur"
                     placeholderTextColor: win.inkFaint
                     Accessible.name: "Rechercher dans le magasin"
                     Component.onCompleted: if (backend.rechercheInitiale) { text = backend.rechercheInitiale; frappe.stop() }
-                    onAccepted: { frappe.stop(); backend.search(text) }
-                    onTextChanged: if (text !== "" || backend.rayon === "applications") frappe.restart()
+                    onAccepted: if (!win.biblio) { frappe.stop(); backend.search(text) }
+                    onTextChanged: {
+                        if (win.biblio) win.majJeux(true)
+                        else if (text !== "" || backend.rayon === "applications") frappe.restart()
+                    }
                     Timer { id: frappe; interval: 350; onTriggered: backend.search(recherche.text) }
                 }
             }
@@ -524,6 +771,14 @@ ApplicationWindow {
                     Label { text: win.rayon.title; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.fillWidth: true }
                     Label { text: win.rayon.sub; color: win.inkSoft; font.pixelSize: 13; Layout.fillWidth: true }
                 }
+                // Bibliothèque : tous les jeux, ou seulement ceux qui sont installés ou à installer
+                Onglets {
+                    visible: win.biblio && ((win.d.jeux || []).length > 0)
+                    Layout.alignment: Qt.AlignBottom
+                    titres: ["Tous", "Installés", "À installer"]
+                    courant: win.filtreJeux
+                    onChoisi: (i) => win.filtreJeux = i
+                }
                 // Applications : onglets des sections, la pilule suit la section lue
                 Onglets {
                     visible: backend.rayon === "applications" && (win.d.sections || []).length > 1 && appsFlick.contentHeight - appsFlick.height > 60
@@ -574,6 +829,81 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 text: "Le catalogue des applications arrive (quelques instants, avec une connexion à Internet). En attendant, voici une sélection : elle s'installe déjà."
                 color: win.amber
+            }
+
+            // Bibliothèque : ce que chaque lanceur apporte, puis les jaquettes
+            Label {
+                visible: win.biblio && win.sourcesJeux !== ""
+                Layout.fillWidth: true
+                Layout.rightMargin: 14
+                Layout.topMargin: -6
+                text: win.sourcesJeux
+                color: win.inkSoft
+                font.pixelSize: 12
+            }
+            Label {
+                visible: win.biblio && win.manqueJeux !== "" && (win.d.jeux || []).length > 0
+                Layout.fillWidth: true
+                Layout.rightMargin: 14
+                Layout.topMargin: -8
+                text: win.manqueJeux
+                color: win.inkFaint
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            GridView {
+                id: grille
+                objectName: "grille"
+                visible: win.biblio
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                Molette {}
+                readonly property int colonnes: Math.max(2, Math.floor(width / 158))
+                cellWidth: Math.floor(width / colonnes)
+                cellHeight: Math.round((cellWidth - 14) * 1.5) + 14 + 56
+                bottomMargin: 84
+                model: win.jeuxVus
+                delegate: Jeu {}
+                Column {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -30
+                    visible: win.biblio && grille.count === 0 && !win.loading && !win.d.erreur
+                    spacing: 6
+                    width: Math.min(parent.width - 40, 520)
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 56; height: 56; radius: 28
+                        color: win.veil(0.05)
+                        border.width: 1
+                        border.color: Theme.glassEdge
+                        Glyph { anchors.centerIn: parent; tint: win.accentInk; d: win.rayon.glyph }
+                    }
+                    Item { width: 1; height: 6 }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: (win.d.jeux || []).length ? "Aucun jeu ne correspond" : "Aucun jeu pour l'instant"
+                        font.pixelSize: 15; font.weight: Font.DemiBold
+                    }
+                    Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        visible: !(win.d.jeux || []).length
+                        text: "Les jeux de vos comptes arrivent ici dès qu'un lanceur est installé et connecté. " + win.manqueJeux
+                        color: win.inkSoft; font.pixelSize: 13
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
+                    Item { width: 1; height: 8; visible: !(win.d.jeux || []).length }
+                    Pill {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: !(win.d.jeux || []).length
+                        accentue: true
+                        text: "Voir les lanceurs"
+                        onClicked: backend.open("lanceurs")
+                    }
+                }
             }
 
             // Lanceurs : une grille
@@ -743,7 +1073,7 @@ ApplicationWindow {
         // premier chargement : le noyau du logo, au centre du panneau
         Column {
             anchors.centerIn: parent
-            visible: win.loading && !win.d.fiches && !win.d.sections
+            visible: win.loading && !win.d.fiches && !win.d.sections && !win.d.jeux
             spacing: 8
             Atome { anchors.horizontalCenter: parent.horizontalCenter; vivant: parent.visible }
             Label { anchors.horizontalCenter: parent.horizontalCenter; text: "Chargement"; color: win.inkSoft; font.pixelSize: 13 }

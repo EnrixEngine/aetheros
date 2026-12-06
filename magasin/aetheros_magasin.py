@@ -12,6 +12,10 @@ Aucun compte, aucune publicité. Les données des applications viennent du catal
 flatpak garde sur le disque (lecture locale, pas de service en ligne à part Flathub lui-même).
 
     aetheros-magasin [lanceurs|applications|programmes]
+
+La même fenêtre sert aussi d'application « Jeux » (aetheros-magasin jeux) : la bibliothèque, qui rassemble
+les jeux de tous les lanceurs (voir bibliotheque.py), et le rayon des lanceurs. C'est une fenêtre à part,
+avec sa propre icône dans la barre.
 """
 import glob
 import json
@@ -46,11 +50,15 @@ def _commun():
 COMMUN = _commun()
 sys.path.insert(0, COMMUN)
 from aetheros_commun import fond_image, regler_moteur  # noqa: E402
+sys.path.insert(0, HERE)
+import bibliotheque as jeux  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
 SOCKET = "aetheros-magasin"
-RAYONS = ["lanceurs", "applications", "programmes"]
+RAYONS = ["bibliotheque", "lanceurs", "applications", "programmes"]
+RAYONS_MAGASIN = ["lanceurs", "applications", "programmes"]
+RAYONS_JEUX = ["bibliotheque", "lanceurs"]
 APPSTREAM = ["/var/lib/flatpak/appstream/flathub/x86_64/active",
              os.path.join(HOME, ".local/share/flatpak/appstream/flathub/x86_64/active")]
 
@@ -419,7 +427,17 @@ def rayon_programmes():
     return {"fiches": fiches, "protons": protons}
 
 
-CHARGEURS = {"lanceurs": rayon_lanceurs, "applications": rayon_applications, "programmes": rayon_programmes}
+def rayon_bibliotheque():
+    """Les jeux de tous les lanceurs. Les lanceurs absents sont proposés à l'installation."""
+    d = jeux.bibliotheque()
+    deja = installes()
+    d["heroic"] = jeux.HEROIC_FLATPAK in deja or bool(shutil.which("heroic"))
+    d["steam"] = bool(shutil.which("steam")) or "com.valvesoftware.Steam" in deja
+    return d
+
+
+CHARGEURS = {"bibliotheque": rayon_bibliotheque, "lanceurs": rayon_lanceurs, "applications": rayon_applications,
+             "programmes": rayon_programmes}
 
 
 # ------------------------------------------------------------------ interface
@@ -436,9 +454,11 @@ class Backend(QObject):
     _progress = Signal(str, str, int)
     _catalogue_arrive = Signal()
 
-    def __init__(self, rayon=""):
+    def __init__(self, rayon="", mode_jeux=False):
         super().__init__()
-        self._rayon = rayon if rayon in RAYONS else "lanceurs"
+        self._jeux = mode_jeux
+        self._permis = RAYONS_JEUX if mode_jeux else RAYONS_MAGASIN
+        self._rayon = rayon if rayon in self._permis else self._permis[0]
         self._data = {r: {} for r in RAYONS}
         self._busy = set()
         self._notice = {"text": "", "level": "info"}
@@ -528,9 +548,14 @@ class Backend(QObject):
         chemin = fond_image(self.dark)
         return QUrl.fromLocalFile(chemin).toString() if chemin else ""
 
+    @Property(bool, constant=True)
+    def modeJeux(self):
+        """Vrai dans l'application « Jeux » : la bibliothèque et les lanceurs, sans le reste du Magasin."""
+        return self._jeux
+
     @Slot(str)
     def open(self, rayon):
-        if rayon in RAYONS and rayon != self._rayon:
+        if rayon in self._permis and rayon != self._rayon:
             self._rayon = rayon
             self.rayonChanged.emit()
         self.refresh(self._rayon)
@@ -542,6 +567,8 @@ class Backend(QObject):
 
     @Slot(str)
     def search(self, texte):
+        if self._jeux:                  # dans « Jeux », le champ filtre la bibliothèque, sans passer par ici
+            return
         self._recherche = texte.strip()
         if self._rayon != "applications":
             self._rayon = "applications"
@@ -702,6 +729,42 @@ class Backend(QObject):
         else:
             self.open("programmes")
 
+    # ---- bibliothèque de jeux : tout passe par le lanceur du jeu, démarré en arrière-plan
+    def _jeu(self, cle, action):
+        jeu = next((j for j in (self._data.get("bibliotheque") or {}).get("jeux", []) if j["cle"] == cle), None)
+        commande = jeux.commande(jeu, action) if jeu else []
+        if not commande:
+            self._said.emit("Cette action n'existe pas pour ce jeu.", "bad")
+            return
+        try:
+            subprocess.Popen(commande, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError:
+            self._said.emit(f"{jeu['lanceur']} n'a pas pu être démarré. Vérifiez qu'il est installé (rayon Lanceurs).", "bad")
+            return
+        nom, lanceur = jeu["nom"], jeu["lanceur"]
+        if action == "jouer":
+            texte = f"{nom} démarre."
+        elif action == "installer" and jeu["source"] == "steam":
+            texte = f"{nom} : Steam demande où l'installer, puis le téléchargement s'affiche ici."
+        elif action == "installer":
+            texte = f"{nom} ({lanceur}) : Heroic s'ouvre pour l'installer et demande une confirmation."
+        else:
+            texte = f"{nom} : Steam demande confirmation avant de le retirer."
+        self._said.emit(texte, "info")
+
+    @Slot(str)
+    def jouer(self, cle):
+        self._jeu(cle, "jouer")
+
+    @Slot(str)
+    def installerJeu(self, cle):
+        self._jeu(cle, "installer")
+
+    @Slot(str)
+    def desinstallerJeu(self, cle):
+        self._jeu(cle, "desinstaller")
+
     # ---- mes programmes
     def _prefixe_sur(self, chemin):
         real = os.path.realpath(chemin)
@@ -797,21 +860,29 @@ def main():
     # « aetheros-magasin chercher:<texte> » ouvre le Magasin sur une recherche (menu des applications)
     rayon = sys.argv[1] if len(sys.argv) > 1 else ""
     cherche = " ".join(sys.argv[1:])[len("chercher:"):].strip()[:80] if rayon.startswith("chercher:") else ""
+    mode_jeux = rayon in ("jeux", "bibliotheque")
     app = QGuiApplication(sys.argv[:1])
-    app.setApplicationName("Magasin")
-    app.setDesktopFileName("aetheros-magasin")
-    app.setWindowIcon(QIcon.fromTheme("aetheros-magasin", QIcon.fromTheme("system-software-install")))
+    if mode_jeux:                       # une application à part : sa fenêtre, son icône dans la barre
+        rayon, prise = "bibliotheque", "aetheros-jeux"
+        app.setApplicationName("Jeux")
+        app.setDesktopFileName("aetheros-jeux")
+        app.setWindowIcon(QIcon.fromTheme("aetheros-jeux", QIcon.fromTheme("applications-games")))
+    else:
+        prise = SOCKET
+        app.setApplicationName("Magasin")
+        app.setDesktopFileName("aetheros-magasin")
+        app.setWindowIcon(QIcon.fromTheme("aetheros-magasin", QIcon.fromTheme("system-software-install")))
 
     probe = QLocalSocket()
-    probe.connectToServer(SOCKET)
+    probe.connectToServer(prise)
     if probe.waitForConnected(300):
         probe.write((("chercher:" + cherche) if cherche else (rayon or "-")).encode())
         probe.waitForBytesWritten(500)
         return 0
-    QLocalServer.removeServer(SOCKET)
+    QLocalServer.removeServer(prise)
     server = QLocalServer()
-    server.listen(SOCKET)
-    backend = Backend("applications" if cherche else rayon)
+    server.listen(prise)
+    backend = Backend("applications" if cherche else rayon, mode_jeux)
     backend._recherche = cherche
 
     def incoming():
@@ -820,7 +891,7 @@ def main():
             demande = bytes(conn.readAll()).decode("utf-8", "replace")
             if demande.startswith("chercher:"):
                 backend.chercher(demande[len("chercher:"):][:80])
-            elif demande in RAYONS:
+            else:
                 backend.open(demande)
         backend.raiseRequested.emit()
     server.newConnection.connect(incoming)
@@ -833,7 +904,8 @@ def main():
     if not engine.rootObjects():
         return 1
     backend.refresh(backend.rayon)
-    backend.preparer_catalogue()
+    if not mode_jeux:
+        backend.preparer_catalogue()
     return app.exec()
 
 

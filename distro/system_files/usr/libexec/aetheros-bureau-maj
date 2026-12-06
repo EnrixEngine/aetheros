@@ -8,6 +8,8 @@ n'est fait qu'une fois, pour ne pas revenir sur un réglage que l'utilisateur a 
 1. La barre ne réserve plus de bande en bas : les fenêtres prennent tout l'écran. Elle reste
    affichée tant qu'aucune fenêtre ne passe dessous, se range dès qu'une fenêtre la recouvre, et
    ressort en glissant quand la souris touche le bas de l'écran (« esquiver les fenêtres »).
+2. Dans la barre, le raccourci de Steam laisse sa place à « Jeux », la bibliothèque qui rassemble les
+   jeux de tous les lanceurs. Rien n'est ajouté si le raccourci de Steam avait été retiré.
 """
 import os
 import subprocess
@@ -16,8 +18,20 @@ import time
 
 MARQUES = os.path.expanduser("~/.local/state/aetheros/bureau")
 BARRE = 'p.widgetIds.some(function (i) { return p.widgetById(i).type === "org.aetheros.menu" })'
+JEUX = """panels().forEach(function (p) { p.widgetIds.forEach(function (i) {
+    var w = p.widgetById(i)
+    if (w.type !== "org.kde.plasma.icontasks") return
+    w.currentConfigGroup = ["General"]
+    var l = String(w.readConfig("launchers")).split(",")
+    var k = l.indexOf("applications:steam.desktop")
+    if (k < 0 || l.indexOf("applications:aetheros-jeux.desktop") >= 0) return
+    l[k] = "applications:aetheros-jeux.desktop"
+    w.writeConfig("launchers", l)
+    w.reloadConfig()
+}) })"""
 CHANGEMENTS = {
     1: 'panels().forEach(function (p) { if (p.hiding === "none" && %s) p.hiding = "dodgewindows" })' % BARRE,
+    2: JEUX,
 }
 
 
