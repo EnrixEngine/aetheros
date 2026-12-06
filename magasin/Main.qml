@@ -236,13 +236,17 @@ ApplicationWindow {
                 Rectangle { x: 26 - 2.4; y: 1 - 2.4; width: 4.8; height: 4.8; radius: 2.4; color: win.dark ? Theme.accentPale : win.accentInk }
             }
             Label { anchors.centerIn: parent; visible: !tile.image && tile.logo === ""; text: tile.letter; font.pixelSize: 18; font.weight: Font.DemiBold }
-            Shape {
+            // Logo du lanceur : dessiné une fois en image à partir de son tracé (rendu identique sur
+            // toutes les cartes graphiques ; le tracé rempli à la volée laissait un trait sur certaines).
+            Image {
                 visible: !tile.image && tile.logo !== ""
                 anchors.centerIn: parent
-                width: 24; height: 24
-                scale: 0.9
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath { strokeColor: "transparent"; fillColor: win.ink; fillRule: ShapePath.WindingFill; PathSvg { path: tile.logo } }
+                width: 22; height: 22
+                sourceSize: Qt.size(66, 66)
+                smooth: true
+                mipmap: true
+                source: tile.logo === "" ? "" : "data:image/svg+xml;utf8," + encodeURIComponent(
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="' + (win.dark ? "#f5f5f7" : "#1d1d1f") + '" d="' + tile.logo + '"/></svg>')
             }
         }
     }
