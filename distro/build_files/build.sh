@@ -93,6 +93,8 @@ systemctl enable aetheros-demarrage.service
 chmod 755 /usr/libexec/aetheros-ventilateurs
 python3 -m py_compile /usr/libexec/aetheros-ventilateurs
 systemctl enable aetheros-ventilateurs.service
+# Un système sans disposition de clavier en reçoit une au démarrage (voir aetheros-clavier --systeme)
+systemctl enable aetheros-clavier.service
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
 chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel /usr/libexec/aetheros-capture
 

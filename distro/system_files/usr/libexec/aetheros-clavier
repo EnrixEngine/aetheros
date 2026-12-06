@@ -8,15 +8,27 @@ le quitter. Sous Windows, sur un clavier français ou belge, il agit comme une t
 (~/.config/kxkbrc), que KWin relit aussitôt.
 
     aetheros-clavier --session     à l'ouverture de session : pose l'option une fois, sur un clavier AZERTY
-    aetheros-clavier --etat        affiche {"azerty": …, "actif": …} pour les Paramètres
+    aetheros-clavier --etat        affiche {"azerty", "actif", "disposition", "variante"} pour les Paramètres
     aetheros-clavier --verrmaj oui|non   choix fait dans Paramètres > Périphériques > Clavier
+    aetheros-clavier --disposition fr [variante]   la disposition choisie dans les Paramètres
     aetheros-clavier --suivre      après un changement de disposition : garde ou retire l'option
+    aetheros-clavier --systeme     au démarrage (root) : donne une disposition au système s'il n'en a pas
+
+Le 6 décembre 2026, le PC d'Enrix affichait « X11 Layout: (unset) » après l'installation : le bureau et
+l'écran de connexion étaient en clavier américain. Deux filets depuis : --systeme écrit la disposition
+dans /etc/vconsole.conf (XKBLAYOUT, que lit localed) d'après le clavier de la console ou la langue, et
+--session écrit celle du compte quand ni le compte ni le système n'en ont.
+
+Garde-fou (le clavier d'Enrix s'est retrouvé en anglais le 6 décembre 2026) : après avoir posé
+l'option, on demande à KWin quelle disposition il a réellement ; si ce n'est pas celle voulue,
+l'option est retirée aussitôt et n'est plus reposée toute seule.
 """
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 OPTION = "aetheros:verrmaj"
 AZERTY = ("fr", "be")
@@ -36,16 +48,122 @@ def lire(cle, defaut=""):
     return valeur if code == 0 and valeur else defaut
 
 
-def ecrire(cle, valeur, prevenir=False, booleen=False):
-    cmd = ["kwriteconfig6"] + (["--notify"] if prevenir else []) + ["--file", "kxkbrc", "--group", "Layout", "--key", cle]
+def ecrire(cle, valeur, booleen=False):
+    cmd = ["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", cle]
+    if valeur == "" and not booleen:
+        return sh(cmd + ["--delete"])[0] == 0      # une valeur vide : la clé est retirée
     return sh(cmd + (["--type", "bool"] if booleen else []) + [valeur])[0] == 0
 
 
-def systeme():
-    """Disposition, variante et options du système (localectl), tant que le compte n'a rien réglé."""
+def prevenir():
+    """KWin relit le réglage du clavier. Une clé réécrite avec la même valeur ne prévient personne :
+    on écrit donc un numéro qui change à chaque fois."""
+    return sh(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", "Serie",
+               str(time.time_ns())])[0] == 0
+
+
+# Sans disposition connue du système, celle de la langue de la session : jamais « rien », qui
+# donnerait le clavier américain.
+PAR_LANGUE = {"fr_BE": ("be", ""), "fr_CH": ("ch", "fr"), "fr_CA": ("ca", ""), "fr": ("fr", ""),
+              "de_CH": ("ch", ""), "de": ("de", ""), "es": ("es", ""), "it": ("it", ""), "pt": ("pt", ""),
+              "en_GB": ("gb", ""), "en": ("us", "")}
+
+
+RACINE = os.environ.get("AETHEROS_RACINE", "")      # pour les essais
+XKB = "/usr/share/X11/xkb/symbols"      # hors RACINE : les dispositions sont celles de la machine
+ANCIENS = {"uk": "gb", "cf": "ca", "sg": "ch", "dk": "dk", "sv": "se", "no": "no"}
+
+
+def fichier(chemin):
+    try:
+        with open(RACINE + chemin, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def par_console():
+    """La disposition qui correspond au clavier de la console (KEYMAP de /etc/vconsole.conf) :
+    « fr » donne fr, « fr-oss » donne fr + oss, « be-latin1 » donne be, « uk » donne gb."""
+    nom = (re.search(r'^KEYMAP="?([A-Za-z0-9_-]+)', fichier("/etc/vconsole.conf"), re.M) or [None, ""])[1]
+    if not nom:
+        return "", ""
+    disposition, _, variante = nom.partition("-")
+    disposition = ANCIENS.get(disposition, disposition)
+    try:
+        with open(XKB + "/" + disposition, encoding="utf-8", errors="replace") as f:
+            symboles = f.read()
+    except OSError:
+        symboles = ""
+    if not symboles:
+        return "", ""
+    return disposition, (variante if variante and f'xkb_symbols "{variante}"' in symboles else "")
+
+
+def par_langue():
+    langue = (re.search(r'^LANG="?([^"\n]+)', fichier("/etc/locale.conf"), re.M) or [None, ""])[1]
+    langue = langue or os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    return PAR_LANGUE.get(langue[:5]) or PAR_LANGUE.get(langue[:2]) or ("", "")
+
+
+def devinee():
+    disposition, variante = par_console()
+    return (disposition, variante) if disposition else par_langue()
+
+
+def du_systeme():
+    """(disposition, variante, options) que le système a vraiment enregistrées, ou des chaînes vides."""
     statut = sh(["localectl", "status"])[1]
-    trouve = lambda cle: (re.search(cle + r":\s*(\S+)", statut) or [None, ""])[1]  # noqa: E731
-    return trouve("X11 Layout"), trouve("X11 Variant"), trouve("X11 Options")
+
+    def trouve(cle):
+        valeur = (re.search(cle + r":[ \t]*(\S+)", statut) or [None, ""])[1]
+        return "" if valeur in ("(unset)", "n/a") else valeur
+    disposition = trouve("X11 Layout")
+    if not re.fullmatch(r"[a-z0-9_,]+", disposition or ""):
+        return "", "", ""
+    return disposition, trouve("X11 Variant"), trouve("X11 Options")
+
+
+def regler_systeme():
+    """Au démarrage, en root : un système sans disposition en reçoit une, avant l'écran de connexion."""
+    console = fichier("/etc/vconsole.conf")
+    if re.search(r"^XKBLAYOUT=.", console, re.M) or "XkbLayout" in fichier("/etc/X11/xorg.conf.d/00-keyboard.conf"):
+        return 0
+    disposition, variante = devinee()
+    if not disposition:
+        return 0
+    lignes = [l for l in console.splitlines() if not l.startswith(("XKBLAYOUT=", "XKBVARIANT=", "XKBMODEL="))]
+    lignes += [f"XKBLAYOUT={disposition}", "XKBMODEL=pc105"] + ([f"XKBVARIANT={variante}"] if variante else [])
+    try:
+        # écrit sur place : le fichier garde son étiquette de sécurité
+        with open(RACINE + "/etc/vconsole.conf", "w", encoding="utf-8") as f:
+            f.write("\n".join(lignes) + "\n")
+    except OSError as e:
+        print(f"disposition du clavier non écrite : {e}", file=sys.stderr)
+        return 1
+    print(f"clavier du système : {disposition} {variante}".strip())
+    return 0
+
+
+def systeme():
+    """Disposition, variante et options du système, tant que le compte n'a rien réglé ; à défaut,
+    celle du clavier de la console ou de la langue : jamais « rien »."""
+    disposition, variante, options = du_systeme()
+    if not disposition:
+        (disposition, variante), options = devinee(), ""
+    return disposition, variante, options
+
+
+def chez_kwin():
+    """Les dispositions que KWin a réellement en service (codes, « fr »…), ou None s'il ne répond pas."""
+    code, sortie = sh(["busctl", "--user", "--json=short", "call", "org.kde.keyboard", "/Layouts",
+                       "org.kde.KeyboardLayouts", "getLayoutsList"])
+    if code != 0:
+        return None
+    try:
+        return [ligne[0] for ligne in json.loads(sortie)["data"][0]]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
 
 
 def reglage():
@@ -57,22 +175,46 @@ def reglage():
 
 
 def etat():
-    disposition, _variante, options, _ = reglage()
-    return {"azerty": disposition.split(",")[0] in AZERTY, "actif": OPTION in options.split(",")}
-
-
-def poser(actif):
-    """Écrit le réglage du compte avec ou sans l'option ; la disposition en cours est gardée."""
     disposition, variante, options, _ = reglage()
+    return {"azerty": disposition.split(",")[0] in AZERTY, "actif": OPTION in options.split(","),
+            "disposition": disposition.split(",")[0], "variante": variante.split(",")[0]}
+
+
+def poser(actif, disposition=None, variante=None):
+    """Écrit le réglage du compte avec ou sans l'option. Sans disposition donnée, celle en cours est gardée."""
+    en_cours, sa_variante, options, _ = reglage()
+    if disposition is None:
+        disposition, variante = en_cours, sa_variante
     if not disposition:
         return False
     liste = [o for o in options.split(",") if o and o != OPTION] + ([OPTION] if actif else [])
     ok = ecrire("Use", "true", booleen=True)
-    ok = ok and ecrire("VariantList", variante)
+    ok = ok and ecrire("VariantList", variante or "")
     ok = ok and ecrire("Options", ",".join(liste))
     ok = ok and ecrire("ResetOldOptions", "true", booleen=True)
-    # la disposition est écrite en dernier, et elle seule prévient KWin : il relit alors un tout cohérent
-    return ok and ecrire("LayoutList", disposition, prevenir=True)
+    ok = ok and ecrire("LayoutList", disposition)
+    # KWin est prévenu à la fin, une seule fois : il relit alors un tout cohérent
+    return ok and prevenir()
+
+
+def poser_surveille(disposition=None, variante=None):
+    """Pose l'option, puis vérifie que KWin a bien gardé la disposition voulue. Sinon l'option est
+    retirée : mieux vaut un Verr. maj d'origine qu'un clavier dans une autre langue."""
+    if not poser(True, disposition, variante):
+        return False
+    voulue = reglage()[0].split(",")[0]
+    for _ in range(6):
+        time.sleep(0.5)
+        servie = chez_kwin()
+        if servie is None:
+            continue                # KWin ne répond pas (hors session) : rien à vérifier
+        if voulue in servie:
+            return True
+    if chez_kwin() is None:
+        return True
+    poser(False, disposition, variante)
+    noter("non")
+    return False
 
 
 def voulu():
@@ -95,24 +237,42 @@ def main():
     if mode == "--etat":
         print(json.dumps(etat()))
         return 0
+    present = os.path.isfile(RACINE + "/etc/xkb/symbols/aetheros")
     if mode == "--verrmaj" and len(sys.argv) > 2:
         actif = sys.argv[2] == "oui"
         noter("oui" if actif else "non")
-        return 0 if poser(actif) else 1
+        if actif:
+            return 0 if present and poser_surveille() else 1
+        return 0 if poser(False) else 1
+    if mode == "--disposition" and len(sys.argv) > 2:
+        disposition, variante = sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "")
+        if not re.fullmatch(r"[a-z0-9_]+", disposition) or not re.fullmatch(r"[a-z0-9_-]*", variante):
+            return 2
+        if disposition in AZERTY and voulu() and present:
+            return 0 if poser_surveille(disposition, variante) or reglage()[0] == disposition else 1
+        return 0 if poser(False, disposition, variante) else 1
+    if mode == "--systeme":
+        return regler_systeme()
     e = etat()
     if mode == "--session":
+        # ni le compte ni le système n'ont de disposition : le bureau est en clavier américain.
+        # On écrit celle du compte, sans attendre le prochain démarrage.
+        disposition, variante, _options, du_compte = reglage()
+        if not du_compte and disposition and not du_systeme()[0]:
+            poser(False, disposition, variante)
+            e = etat()
         # une seule fois par compte : ensuite c'est le réglage des Paramètres qui décide
-        if os.path.exists(MARQUE) or not os.path.isfile("/etc/xkb/symbols/aetheros"):
+        if os.path.exists(MARQUE) or not present:
             return 0
         if e["azerty"]:
-            if not e["actif"] and not poser(True):
-                return 1
             noter("oui")
+            if not e["actif"] and not poser_surveille():
+                return 1
         return 0
     if mode == "--suivre":
-        attendu = e["azerty"] and voulu() and os.path.isfile("/etc/xkb/symbols/aetheros")
+        attendu = e["azerty"] and voulu() and present
         if attendu != e["actif"]:
-            return 0 if poser(attendu) else 1
+            return 0 if (poser_surveille() if attendu else poser(False)) else 1
         return 0
     return 2
 

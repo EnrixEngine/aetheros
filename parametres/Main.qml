@@ -759,11 +759,6 @@ ApplicationWindow {
                     onClicked: backend.refresh(backend.page)
                     RotationAnimation on rotation { running: win.loading; loops: Animation.Infinite; from: 0; to: 360; duration: 900; alwaysRunToEnd: true }
                 }
-                IconButton {
-                    glyph: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4.2v3.6M7 12.2v3.6"
-                    hint: "Tous les réglages"
-                    onClicked: backend.openAdvanced("")
-                }
                 Item {
                     id: account
                     Layout.leftMargin: 4
@@ -892,18 +887,6 @@ ApplicationWindow {
                                    : backend.page === "securite" ? pageSecurite : pageMaj
                 }
 
-                Item {
-                    // Affichage : tout est dans la page (demande d'Enrix : pas de fenêtre à part)
-                    visible: false   // tout se règle dans les pages ; le rare reste derrière « Tous les réglages », en haut
-                    Layout.alignment: Qt.AlignRight
-                    implicitWidth: more.implicitWidth + 28
-                    implicitHeight: 30
-                    activeFocusOnTab: true
-                    Keys.onReturnPressed: backend.openAdvanced(backend.page)
-                    Label { id: more; anchors.verticalCenter: parent.verticalCenter; text: "Réglages avancés"; font.pixelSize: 13; color: moreArea.containsMouse || parent.activeFocus ? win.ink : win.inkSoft }
-                    Glyph { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; d: "M8 6l4 4-4 4"; tint: win.inkSoft }
-                    MouseArea { id: moreArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.openAdvanced(backend.page) }
-                }
             }
         }
 
@@ -1332,10 +1315,19 @@ ApplicationWindow {
     Component {
         id: pageAffichage
         ColumnLayout {
+            id: pageEcrans
             spacing: 18
             readonly property var outs: win.d.affichage.outputs || []
             readonly property var ecrans: win.d.affichage.ecrans || []       // allumés, avec leur place
             readonly property var eteints: win.d.affichage.eteints || []
+            // l'écran dont on voit les réglages : celui qu'on a touché dans le plan, sinon le principal
+            property string touche: ""
+            readonly property string choisi: {
+                if (ecrans.some(e => e.name === touche)) return touche
+                var p = ecrans.filter(e => e.principal)
+                return p.length ? p[0].name : ecrans.length ? ecrans[0].name : ""
+            }
+            readonly property var montres: ecrans.length > 1 ? outs.filter(o => o.name === choisi) : outs
             property int seconds: 15
             Timer {
                 running: backend.displayPending
@@ -1375,6 +1367,8 @@ ApplicationWindow {
                     readonly property real k: Math.min((width - 120) / large, (height - 64) / haut)
                     readonly property real ox: (width - large * k) / 2
                     readonly property real oy: (height - haut * k) / 2
+                    readonly property string choisi: pageEcrans.choisi
+                    function toucher(nom) { pageEcrans.touche = nom }
                     Repeater {
                         model: ecrans
                         delegate: Rectangle {
@@ -1387,26 +1381,33 @@ ApplicationWindow {
                             width: modelData.w * plan.k - 4
                             height: modelData.h * plan.k - 4
                             radius: 9
+                            readonly property bool choisi: modelData.name === plan.choisi
                             color: prise.active ? Qt.tint(win.popup, Theme.teinte(Theme.accent, 0.22))     // opaque : il passe devant les autres
-                                 : modelData.principal ? Theme.teinte(Theme.accent, 0.1) : win.veil(survol.hovered ? 0.09 : 0.055)
+                                 : choisi ? Theme.teinte(Theme.accent, 0.12) : win.veil(survol.hovered ? 0.09 : 0.055)
                             border.width: 1
-                            border.color: prise.active || survol.hovered ? win.accentInk
-                                        : modelData.principal ? Theme.teinte(Theme.accent, 0.5) : win.veil(0.2)
+                            border.color: prise.active || choisi ? win.accentInk : win.veil(survol.hovered || activeFocus ? 0.34 : 0.2)
                             Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
-                            Lisere { force: modelData.principal ? 1 : 0; halo: false; teinte: win.accent }
+                            Lisere { force: ecran.choisi ? 1 : 0; halo: false; teinte: win.accent }
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: modelData.label
+                            Accessible.checked: choisi
+                            Keys.onReturnPressed: plan.toucher(modelData.name)
+                            Keys.onSpacePressed: plan.toucher(modelData.name)
                             Column {
                                 anchors.centerIn: parent
                                 width: parent.width - 12
                                 spacing: 2
                                 Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: ecran.modelData.label; font.pixelSize: 13; font.weight: Font.DemiBold }
                                 Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: ecran.modelData.definition; font.pixelSize: 11; color: win.inkSoft }
-                                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; visible: ecran.modelData.principal; text: "Principal"; font.pixelSize: 11; color: win.accentInk }
+                                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; visible: ecran.modelData.principal; text: "Principal"; font.pixelSize: 11; color: win.inkSoft }
                             }
-                            HoverHandler { id: survol; cursorShape: prise.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+                            HoverHandler { id: survol; cursorShape: prise.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor }
+                            TapHandler { onTapped: plan.toucher(ecran.modelData.name) }
                             DragHandler {
                                 id: prise
                                 target: ecran
-                                onActiveChanged: if (!active) {
+                                onActiveChanged: if (active) plan.toucher(ecran.modelData.name); else {
                                     var lx = (ecran.x - 2 - plan.ox) / plan.k, ly = (ecran.y - 2 - plan.oy) / plan.k
                                     ecran.x = Qt.binding(() => ecran.px); ecran.y = Qt.binding(() => ecran.py)
                                     backend.placerEcran(ecran.modelData.name, lx, ly)
@@ -1425,7 +1426,7 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         text: win.d.affichage.attente ? "Nouvelle disposition, pas encore appliquée."
-                                                      : "Faites glisser un écran pour le placer comme sur votre bureau."
+                                                      : "Cliquez sur un écran pour voir ses réglages, faites-le glisser pour le placer."
                         color: win.d.affichage.attente ? win.ink : win.inkSoft
                         font.pixelSize: 13
                     }
@@ -1434,7 +1435,7 @@ ApplicationWindow {
                 }
             }
             Repeater {
-                model: outs
+                model: montres
                 delegate: ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true

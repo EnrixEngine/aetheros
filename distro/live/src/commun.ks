@@ -47,10 +47,17 @@ if [ -r /tmp/aetheros_installation/langue.env ]; then
 fi
 
 # Le système déposé : sa racine telle qu'Anaconda la monte, et son dossier dans le dépôt du disque
-for racine in /mnt/sysroot /mnt/sysimage /mnt/sysimage/ostree/deploy/*/deploy/*.[0-9]*; do
+for racine in /mnt/sysroot /mnt/sysimage /mnt/sysroot/ostree/deploy/*/deploy/*.[0-9]* /mnt/sysimage/ostree/deploy/*/deploy/*.[0-9]*; do
     [ -d "$racine/etc" ] && [ -e "$racine/usr/lib/os-release" ] || continue
     echo "LANG=$langue" > "$racine/etc/locale.conf"
-    echo "KEYMAP=$console" > "$racine/etc/vconsole.conf"
+    # XKBLAYOUT : c'est là que localed lit d'abord la disposition du bureau. Sans elle, le PC d'Enrix
+    # s'est retrouvé avec « X11 Layout: (unset) », donc en clavier américain (6 décembre 2026).
+    {
+        echo "KEYMAP=$console"
+        echo "XKBLAYOUT=$disposition"
+        echo "XKBMODEL=pc105"
+        [ -z "$variante" ] || [ "$variante" = "(unset)" ] || echo "XKBVARIANT=$variante"
+    } > "$racine/etc/vconsole.conf"
     mkdir -p "$racine/etc/X11/xorg.conf.d"
     {
         echo 'Section "InputClass"'

@@ -6,7 +6,11 @@ erreur ici doit arrêter la construction, pas arriver sur un PC.
 Sans dépendance : libxkbcommon (celle dont KWin se sert) par ctypes.
 """
 import ctypes
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 X = ctypes.CDLL("libxkbcommon.so.0")
 
@@ -21,6 +25,8 @@ X.xkb_keymap_new_from_names.restype = ctypes.c_void_p
 X.xkb_keymap_new_from_names.argtypes = [ctypes.c_void_p, ctypes.POINTER(Noms), ctypes.c_int]
 X.xkb_keymap_get_as_string.restype = ctypes.c_void_p
 X.xkb_keymap_get_as_string.argtypes = [ctypes.c_void_p, ctypes.c_int]
+X.xkb_keymap_new_from_string.restype = ctypes.c_void_p
+X.xkb_keymap_new_from_string.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
 X.xkb_state_new.restype = ctypes.c_void_p
 X.xkb_state_new.argtypes = [ctypes.c_void_p]
 X.xkb_state_update_key.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int]
@@ -53,6 +59,22 @@ def taper(etat, suite):
     return texte
 
 
+def chez_x11(texte):
+    """La disposition telle que KWin l'envoie aux applications X11 (Steam, les jeux, bien des navigateurs) :
+    Xwayland la recompile avec xkbcomp, et garde le clavier anglais s'il n'y arrive pas.
+    Rend (compilée ?, erreurs), ou (None, "") sans xkbcomp."""
+    outil = shutil.which("xkbcomp")
+    if not outil:
+        return None, ""
+    with tempfile.TemporaryDirectory() as dossier:
+        p = subprocess.run([outil, "-w", "1", "-R/usr/share/X11/xkb", "-xkm", "-", os.path.join(dossier, "carte.xkm")],
+                           input=texte.encode(), capture_output=True, timeout=60)
+        sortie = (p.stdout + p.stderr).decode("utf-8", "replace")
+        erreurs = "\n".join(l for l in sortie.splitlines() if not l.lstrip().startswith(("Warning:", "X11 cannot", "Could not resolve keysym"))
+                            and "Unsupported maximum keycode" not in l and "Could not resolve keysym" not in l)
+        return p.returncode == 0 and os.path.exists(os.path.join(dossier, "carte.xkm")), erreurs[-3000:]
+
+
 def verifier(nom, vrai, detail=""):
     global rates
     rates += not vrai
@@ -72,6 +94,15 @@ for regles, modele in ((None, None), (b"evdev", b"pc104"), (b"evdev", b"pc105"))
             continue
         texte = ctypes.string_at(X.xkb_keymap_get_as_string(carte, 1)).decode("utf-8", "replace")
         verifier("  l'option est bien dans la disposition", "AETHEROS_VERRMAJ" in texte)
+        # ce que reçoivent les applications : le texte de la disposition, qu'elles recompilent elles-mêmes
+        verifier("  une application Wayland relit la disposition", bool(X.xkb_keymap_new_from_string(ctx, texte.encode(), 1, 0)))
+        compilee, erreurs = chez_x11(texte)
+        if compilee is None:
+            print("     xkbcomp absent : la relecture par les applications X11 n'est pas vérifiée", flush=True)
+        else:
+            verifier("  les applications X11 (Xwayland, xkbcomp) compilent la disposition", compilee, erreurs)
+            if not compilee:
+                print("     touche Maj telle qu'envoyée : " + " ".join(l.strip() for l in texte.splitlines() if "<LFSH>" in l and "key" in l), flush=True)
         if disposition == "fr":
             verifier("  sans verrou : a ù é &", taper(clavier(regles, modele, disposition, variante, "aetheros:verrmaj")[0], "a ù é &") == "aùé&")
             verifier("  Verr. maj : A % 2 1 ?", taper(clavier(regles, modele, disposition, variante, "aetheros:verrmaj")[0], "CAPS a ù é & ,") == "A%21?")
@@ -79,6 +110,13 @@ for regles, modele in ((None, None), (b"evdev", b"pc104"), (b"evdev", b"pc105"))
             verifier("  AltGr+e donne l'euro, verrou mis ou non", taper(clavier(regles, modele, disposition, variante, "aetheros:verrmaj")[0], "+ALTGR e -ALTGR CAPS +ALTGR e -ALTGR") == "€€")
     etat, _ = clavier(regles, modele, "us", "", "aetheros:verrmaj")
     verifier(f"us avec l'option se compile aussi [{qui}]", etat is not None)
+
+# la disposition ordinaire doit passer chez X11 elle aussi : sinon l'échec ne vient pas de notre option
+_, carte = clavier(None, None, "fr", "", "")
+if carte:
+    compilee, erreurs = chez_x11(ctypes.string_at(X.xkb_keymap_get_as_string(carte, 1)).decode("utf-8", "replace"))
+    if compilee is not None:
+        verifier("fr sans option : les applications X11 la compilent", compilee, erreurs)
 
 if rates:
     print(f"\n{rates} vérification(s) ratée(s) : l'option de clavier ne doit pas partir comme ça.", file=sys.stderr)

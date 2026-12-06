@@ -53,9 +53,6 @@ PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
 PAGES = ["systeme", "affichage", "son", "notifications", "energie", "ventilateurs", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
-ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
-            "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
-            "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
 
 def sh(cmd, timeout=15):
     """Lance une commande ; renvoie (code, sortie, erreur) sans jamais lever d'exception."""
@@ -1164,19 +1161,26 @@ def verr_maj():
         return {}
 
 
-def clavier():
+def clavier(connu=None):
+    """La liste des dispositions et celle en service. La carte reste affichée même quand rien n'est
+    réglé (le clavier est alors américain) : c'est justement là qu'on a besoin de choisir."""
     g = lire_kconfig(os.path.join(HOME, ".config/kxkbrc")).get(("Layout",), {})
     if g.get("Use", "").lower() == "true" and g.get("LayoutList"):
         disposition, variante = g["LayoutList"].split(",")[0], g.get("VariantList", "").split(",")[0]
+    elif connu and connu.get("disposition"):
+        disposition, variante = connu["disposition"], connu.get("variante", "")
     else:
         statut = sh(["localectl", "status"], 5)[1]
-        trouve = lambda cle: (re.search(cle + r":\s*(\S+)", statut) or [None, ""])[1].split(",")[0]
+        trouve = lambda cle: (re.search(cle + r":[ \t]*(\S+)", statut) or [None, ""])[1].split(",")[0]
         disposition, variante = trouve("X11 Layout"), trouve("X11 Variant")
+        if not re.fullmatch(r"[a-z0-9_]+", disposition or ""):
+            disposition, variante = "", ""
     options = list(CLAVIERS)
     if (disposition, variante) not in [(d, v) for d, v, _ in options]:
         if not disposition:
-            return {"options": [], "courant": 0, "codes": []}
-        options.insert(0, (disposition, variante, f"Actuelle ({disposition}{' ' + variante if variante else ''})"))
+            options.insert(0, ("", "", "À choisir"))
+        else:
+            options.insert(0, (disposition, variante, f"Actuelle ({disposition}{' ' + variante if variante else ''})"))
     codes = [[d, v] for d, v, _ in options]
     return {"options": [{"label": t} for _, _, t in options], "courant": codes.index([disposition, variante]), "codes": codes}
 
@@ -1230,9 +1234,10 @@ def load_peripheriques():
         appareils.append({"nom": nom, "marque": marque, "outils": [
             dict(OUTILS[o], id=o, installe=OUTILS[o].get("flatpak", "") in poses or "flatpak" not in OUTILS[o])
             for o in outils]})
+    vm = verr_maj()
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
             "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],
-            "clavier": clavier(), "clavierPossible": bool(shutil.which("kwriteconfig6")), "verrMaj": verr_maj(),
+            "clavier": clavier(vm), "clavierPossible": bool(shutil.which("kwriteconfig6")), "verrMaj": vm,
             "imprimantes": imprimantes()}
 
 
@@ -1610,10 +1615,6 @@ class Backend(QObject):
             self.darkChanged.emit()
             self.fondChanged.emit()
 
-    @Property("QVariantMap", constant=True)
-    def advanced(self):
-        return ADVANCED
-
     # ---- mécanique
     def _on_loaded(self, page, value):
         self._data = dict(self._data, **{page: value})
@@ -1671,17 +1672,6 @@ class Backend(QObject):
     @Slot()
     def clearNotice(self):
         self._on_said("", "info")
-
-    @Slot(str)
-    def openAdvanced(self, page):
-        module = ADVANCED.get(page)
-        cmd = ["kcmshell6", module] if module else ["systemsettings"]
-        try:
-            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True)
-            threading.Thread(target=p.wait, daemon=True).start()     # ne laisse pas de processus fantôme
-        except OSError:
-            self._on_said("Ce réglage n'est pas disponible sur cet appareil.", "bad")
 
     # ---- disques
     @Slot(str)
@@ -2251,17 +2241,21 @@ class Backend(QObject):
         if not 0 <= index < len(codes):
             return
         disposition, variante = codes[index]
+        if not disposition:
+            return
 
         def job():
-            base = ["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key"]
-            # la disposition est écrite en dernier, et elle seule prévient KWin : il relit alors un tout cohérent
-            ok = sh(base + ["Use", "--type", "bool", "true"])[0] == 0
-            ok = ok and sh(base + ["VariantList", variante])[0] == 0
-            ok = ok and sh(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", "LayoutList", disposition])[0] == 0
+            if OUTIL_CLAVIER:
+                # l'outil écrit le tout, prévient KWin et garde ou retire Verr. maj façon Windows
+                ok = sh([OUTIL_CLAVIER, "--disposition", disposition] + ([variante] if variante else []), 30)[0] == 0
+            else:
+                base = ["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key"]
+                ok = sh(base + ["Use", "--type", "bool", "true"])[0] == 0
+                ok = ok and sh(base + ["VariantList"] + ([variante] if variante else ["--delete"]))[0] == 0
+                ok = ok and sh(base + ["LayoutList", disposition])[0] == 0
+                ok = ok and sh(["kwriteconfig6", "--notify"] + base[1:] + ["Serie", str(time.time_ns())])[0] == 0
             if not ok:
                 self._said.emit("La disposition du clavier n'a pas pu être changée.", "bad")
-            elif OUTIL_CLAVIER:
-                sh([OUTIL_CLAVIER, "--suivre"], 20)    # Verr. maj façon Windows : seulement en AZERTY
             self._load("peripheriques")
         self._thread(job)
 
