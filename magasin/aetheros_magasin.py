@@ -899,6 +899,8 @@ class Backend(QObject):
             texte = f"{nom} démarre."
         elif action == "installer" and jeu["source"] == "steam":
             texte = f"{nom} : Steam demande où l'installer, puis le téléchargement s'affiche ici."
+        elif action == "installer" and jeu["source"] == "ubisoft":
+            texte = f"{nom} : Ubisoft Connect s'ouvre sur le jeu, lancez-y le téléchargement."
         elif action == "installer":
             texte = f"{nom} ({lanceur}) : Heroic s'ouvre pour l'installer et demande une confirmation."
         else:

@@ -581,9 +581,111 @@ def prefixe_de(chemin):
     return os.path.join(racine, reel[len(racine) + 1:].split(os.sep)[0]) if reel.startswith(racine + os.sep) else ""
 
 
+def _varint(buf, pos):
+    valeur = decalage = 0
+    while True:
+        octet = buf[pos]
+        pos += 1
+        valeur |= (octet & 0x7F) << decalage
+        if not octet & 0x80:
+            return valeur, pos
+        decalage += 7
+        if decalage > 63:
+            raise ValueError("nombre trop long")
+
+
+def _champs(buf):
+    """Les champs d'un message protobuf : (numéro, valeur), la valeur étant un entier ou des octets."""
+    pos = 0
+    while pos < len(buf):
+        cle, pos = _varint(buf, pos)
+        numero, genre = cle >> 3, cle & 7
+        if genre == 0:
+            valeur, pos = _varint(buf, pos)
+        elif genre == 2:
+            taille, pos = _varint(buf, pos)
+            if pos + taille > len(buf):
+                raise ValueError("champ coupé")
+            valeur, pos = buf[pos:pos + taille], pos + taille
+        elif genre in (1, 5):
+            valeur, pos = None, pos + (8 if genre == 1 else 4)
+        else:
+            raise ValueError("champ inconnu")
+        yield numero, valeur
+
+
+UBISOFT_IMAGES = "https://ubistatic3-a.akamaihd.net/orbit/uplay_launcher_3_0/assets/"
+
+
+def _fiche_ubisoft(texte):
+    """Ce qu'une fiche d'Ubisoft Connect (du YAML) dit d'un produit : {"nom", "image"}, ou None si ce n'est pas un
+    jeu à montrer (contenu additionnel, jeu d'une autre boutique, fiche sans nom)."""
+    racine = re.search(r"^root:[ \t]*\r?\n((?:[ \t]+[^\n]*\n?|\r?\n)*)", texte, re.M)
+    if not racine:
+        return None
+    racine = racine.group(1)
+    retrait = re.match(r"[ \t]+", racine)
+    if not retrait:
+        return None
+    retrait = re.escape(retrait.group(0))
+
+    def champ(nom):
+        trouve = re.search(rf"^{retrait}{nom}:[ \t]*(.*?)[ \t]*\r?$", racine, re.M)
+        return trouve.group(1).strip().strip("\"'") if trouve else None
+    if champ("start_game") is None or champ("third_party_platform") is not None:
+        return None
+    if (champ("is_ulc") or "").lower() in ("yes", "true", "1"):
+        return None
+
+    def traduit(valeur):            # « l1 », « l2 »… renvoient au texte rangé plus bas dans la fiche
+        if valeur and re.fullmatch(r"\w{1,12}", valeur):
+            trouve = re.search(rf"^localizations:[ \t]*\r?\n(?:[ \t]+[^\n]*\n)*?[ \t]+{re.escape(valeur)}:[ \t]*(.*?)[ \t]*\r?$", texte, re.M)
+            if trouve:
+                return trouve.group(1).strip().strip("\"'")
+        return valeur
+    nom = traduit(champ("name"))
+    if not nom or re.fullmatch(r"l\d+", nom):
+        return None
+    image = traduit(champ("thumb_image")) or ""
+    return {"nom": nom[:200], "image": UBISOFT_IMAGES + image if re.fullmatch(r"[\w.\-]{4,120}", image) else ""}
+
+
+def ubisoft_catalogue(chemin):
+    """Les jeux du compte, d'après ce qu'Ubisoft Connect garde sur le disque (cache/configuration/configurations) :
+    {identifiant: {"nom", "image"}}. Rien si le fichier manque ou n'a pas la forme attendue."""
+    try:
+        if os.path.getsize(chemin) > 96 * 1024 * 1024:
+            return {}
+        with open(chemin, "rb") as f:
+            contenu = f.read()
+    except OSError:
+        return {}
+    jeux = {}
+    try:
+        for numero, produit in _champs(contenu):
+            if numero != 1 or not isinstance(produit, bytes):
+                continue
+            ident, texte = 0, ""
+            try:
+                for n, valeur in _champs(produit):
+                    if n == 1 and isinstance(valeur, int):
+                        ident = valeur
+                    elif n == 3 and isinstance(valeur, bytes):
+                        texte = valeur.decode("utf-8", "replace")
+            except (ValueError, IndexError):
+                continue
+            fiche = _fiche_ubisoft(texte) if ident and texte else None
+            if fiche:
+                jeux[str(ident)] = fiche
+    except (ValueError, IndexError):
+        pass                            # fichier coupé ou d'une autre forme : ce qui a été lu avant reste bon
+    return jeux
+
+
 def ubisoft_jeux():
-    """Les jeux installés par Ubisoft Connect, quand il tourne par l'outil de compatibilité."""
-    jeux = []
+    """Les jeux d'Ubisoft Connect, quand il tourne par l'outil de compatibilité : ceux qui sont installés (registre du
+    préfixe) et ceux du compte que le lanceur garde dans son cache."""
+    jeux, compte = [], False
     for prefixe in sorted(glob.glob(os.path.join(PREFIXES, "*"))):
         lanceur = next((p for nom in ("UbisoftConnect.exe", "upc.exe")
                         for p in [_dans_prefixe(prefixe, "C:/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/" + nom)]
@@ -606,7 +708,20 @@ def ubisoft_jeux():
             jeux.append({"cle": f"ubisoft:{m.group(1)}", "source": "ubisoft", "lanceur": "Ubisoft Connect",
                          "id": m.group(1), "nom": re.split(r"[\\/]", chemin)[-1], "image": "", "etat": "installe",
                          "part": 1.0, "taille": "", "joue": 0, "dossier": reel, "exe": lanceur})
-    etat = {"id": "ubisoft", "nom": "Ubisoft Connect", "etat": "installes" if jeux else "absent", "nombre": len(jeux)}
+        # les jeux du compte : leur vrai nom pour ceux qui sont installés, et les autres « à installer »
+        catalogue = ubisoft_catalogue(os.path.join(os.path.dirname(lanceur), "cache", "configuration", "configurations"))
+        compte = compte or bool(catalogue)
+        presents = {j["id"]: j for j in jeux if j["exe"] == lanceur}
+        for ident, fiche in catalogue.items():
+            if ident in presents:
+                presents[ident]["nom"] = fiche["nom"]
+                presents[ident]["visuels"] = {"affiche": [fiche["image"]] if fiche["image"] else []}
+            else:
+                jeux.append({"cle": f"ubisoft:{ident}", "source": "ubisoft", "lanceur": "Ubisoft Connect", "id": ident,
+                             "nom": fiche["nom"], "image": "", "visuels": {"affiche": [fiche["image"]] if fiche["image"] else []},
+                             "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": lanceur})
+    etat = {"id": "ubisoft", "nom": "Ubisoft Connect", "etat": "pret" if compte else "installes" if jeux else "absent",
+            "nombre": len(jeux)}
     return jeux, etat
 
 
@@ -655,6 +770,7 @@ def commande(jeu, action):
         if action == "installer":       # jeu absent : Heroic demande confirmation puis ouvre son installation
             return _heroic() + [adresse]
         return []
-    if source == "ubisoft" and ident.isdigit() and action == "jouer" and jeu.get("exe"):
+    # Ubisoft Connect : la même adresse lance un jeu installé, ou ouvre la page du jeu avec son téléchargement
+    if source == "ubisoft" and ident.isdigit() and action in ("jouer", "installer") and jeu.get("exe"):
         return ["exedoctor", "run", "-y", jeu["exe"], f"uplay://launch/{ident}/0"]
     return []
