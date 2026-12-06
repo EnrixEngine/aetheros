@@ -2581,8 +2581,8 @@ ApplicationWindow {
                     readonly property var v: p.verrMaj || ({})
                     visible: v.azerty === true
                     last: true
-                    title: "Verr. maj comme sous Windows"
-                    sub: "Verrouillé, le clavier donne les chiffres et le %, et un appui sur Maj le relâche"
+                    title: "Clavier comme sous Windows"
+                    sub: "Verr. maj donne les chiffres et le %, Maj le relâche, Ctrl+Alt vaut AltGr"
                     glyph: "M10 3.500l5.500 6h-3v4h-5v-4h-3zM7.500 16.500h5"
                     Toggle { on: verrMajLigne.v.actif === true; onToggled: value => backend.setVerrMaj(value) }
                 }

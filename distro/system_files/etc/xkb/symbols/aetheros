@@ -6,27 +6,31 @@
 // C'est ce que fait cette option, sans rien changer d'autre : Maj reste Maj, AltGr garde l'euro,
 // l'arobase et le dièse.
 //
+// Ctrl+Alt vaut AltGr, comme sous Windows, sur les touches qui portent un symbole AltGr courant
+// (rangée des chiffres, E pour l'euro, et les touches à crochets du clavier belge) : type
+// AETHEROS_VERRMAJ_ALTGR. Demande d'Enrix du 6 décembre 2026 (« ctrl+alt+e pour le signe euro »).
+//
 // Le verrouillage reste le modificateur « Lock » (les applications ne voient pas Maj enfoncée :
 // Tab, les flèches et la souris ne changent pas de rôle) ; ce sont les touches de texte qui
 // changent de type pour le traiter comme Maj. Réglage : Paramètres > Périphériques > Clavier.
 partial alphanumeric_keys modifier_keys
 xkb_symbols "verrmaj" {
     key <TLDE> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE01> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE02> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE03> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE04> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE05> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE06> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE07> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE08> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE09> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE10> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE11> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AE12> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE01> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE02> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE03> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE04> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE05> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE06> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE07> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE08> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE09> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE10> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE11> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AE12> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
     key <AD01> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AD02> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AD03> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD03> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
     key <AD04> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AD05> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AD06> { type[group1] = "AETHEROS_VERRMAJ" };
@@ -34,8 +38,8 @@ xkb_symbols "verrmaj" {
     key <AD08> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AD09> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AD10> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AD11> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AD12> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD11> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <AD12> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
     key <AC01> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AC02> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AC03> { type[group1] = "AETHEROS_VERRMAJ" };
@@ -46,10 +50,10 @@ xkb_symbols "verrmaj" {
     key <AC08> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AC09> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AC10> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AC11> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC11> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
     key <AC12> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <BKSL> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <LSGT> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <BKSL> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
+    key <LSGT> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
     key <AB01> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AB02> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AB03> { type[group1] = "AETHEROS_VERRMAJ" };
@@ -59,7 +63,7 @@ xkb_symbols "verrmaj" {
     key <AB07> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AB08> { type[group1] = "AETHEROS_VERRMAJ" };
     key <AB09> { type[group1] = "AETHEROS_VERRMAJ" };
-    key <AB10> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB10> { type[group1] = "AETHEROS_VERRMAJ_ALTGR" };
 
     // Maj relâche le verrouillage : pendant l'appui les touches restent en majuscule, au relâcher
     // le verrou est levé. Sans verrou, Maj est la touche Maj ordinaire.

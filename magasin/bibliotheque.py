@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import struct
+import time
 
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".cache/aetheros/jeux-steam.json")
@@ -165,7 +166,7 @@ def _commun(buf, pos, table):
 _VISUELS_STEAM = {"affiche": "library_capsule", "fond": "library_hero", "logo": "library_logo", "banniere": "library_header"}
 _FICHIERS_STEAM = {"affiche": "library_600x900.jpg", "fond": "library_hero.jpg", "logo": "logo.png", "banniere": "header.jpg"}
 ICONES_STEAM = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/"
-FORMAT_FICHES = 2       # change quand les fiches gardées sur le disque changent de forme
+FORMAT_FICHES = 3       # change quand les fiches gardées sur le disque changent de forme
 
 
 def lire_appinfo(chemin):
@@ -212,7 +213,7 @@ def lire_appinfo(chemin):
 def lire_licences(chemin):
     """Les identifiants des applications couvertes par les licences du compte (packageinfo.vdf).
     Lève ValueError ou OSError si le fichier n'est pas compris."""
-    possede = set()
+    possede, maintenant = set(), time.time()
     with open(chemin, "rb") as f:
         buf = f.read()
     (magie,) = struct.unpack_from("<I", buf, 0)
@@ -228,10 +229,32 @@ def lire_licences(chemin):
         if paquet == 0:                         # le paquet commun à tous les comptes : outils et serveurs
             continue
         for contenu in fiche.values():
-            apps = contenu.get("appids") if isinstance(contenu, dict) else None
+            if not isinstance(contenu, dict) or not _licence_tenue(contenu, maintenant):
+                continue
+            apps = contenu.get("appids")
             if isinstance(apps, dict):
                 possede.update(v for v in apps.values() if isinstance(v, int))
     return possede
+
+
+def _licence_tenue(paquet, maintenant):
+    """Steam garde dans ce fichier des paquets qui ne donnent plus droit au jeu : week-ends gratuits
+    terminés, essais et démos désactivés, licences à durée limitée échues. Les installer répond
+    « pas de licence » (vu chez Enrix) : ils ne comptent pas."""
+    plus = paquet.get("extended")
+    plus = plus if isinstance(plus, dict) else {}
+
+    def vrai(cle):
+        return str(plus.get(cle, "0")).strip() not in ("", "0")
+    if vrai("freeweekend") or vrai("deactivated_demo") or vrai("alwayscountsasunowned"):
+        return False
+    try:
+        fin = int(plus.get("expirytime") or 0)
+    except (TypeError, ValueError):
+        fin = 0
+    if 0 < fin < maintenant:
+        return False
+    return paquet.get("status", 0) in (0, "0")
 
 
 # ------------------------------------------------------------------ Steam

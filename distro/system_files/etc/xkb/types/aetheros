@@ -2,8 +2,12 @@
 // Un type de touche à quatre niveaux où le verrouillage (Lock) agit comme Maj sur TOUTES les
 // touches de texte : lettres en capitales, mais aussi chiffres de la rangée du haut, %, ?, etc.
 // AltGr garde ses symboles (€, @, #) que le verrouillage soit mis ou non.
+//
+// Le second type ajoute Ctrl+Alt = AltGr, comme sous Windows (Ctrl+Alt+E donne €, Ctrl+Alt+à donne @).
+// Il ne sert qu'aux touches qui portent un symbole AltGr courant, pour que Ctrl+Alt+une lettre reste
+// un raccourci. Ctrl seul et Alt seul gardent leur rôle (preserve) : Ctrl+C reste Ctrl+C.
 partial default xkb_types "verrmaj" {
-    virtual_modifiers LevelThree;
+    virtual_modifiers LevelThree, Alt;
 
     type "AETHEROS_VERRMAJ" {
         modifiers = Shift+Lock+LevelThree;
@@ -15,6 +19,62 @@ partial default xkb_types "verrmaj" {
         map[Lock+LevelThree] = Level3;
         map[Shift+LevelThree] = Level4;
         map[Shift+Lock+LevelThree] = Level4;
+        level_name[Level1] = "Base";
+        level_name[Level2] = "Maj";
+        level_name[Level3] = "AltGr";
+        level_name[Level4] = "Maj AltGr";
+    };
+
+    type "AETHEROS_VERRMAJ_ALTGR" {
+        modifiers = Shift+Lock+LevelThree+Control+Alt;
+        map[None] = Level1;
+        map[LevelThree] = Level3;
+        map[Lock] = Level2;
+        map[Lock+LevelThree] = Level3;
+        map[Shift] = Level2;
+        map[Shift+LevelThree] = Level4;
+        map[Shift+Lock] = Level2;
+        map[Shift+Lock+LevelThree] = Level4;
+        map[Control] = Level1;
+        preserve[Control] = Control;
+        map[Control+LevelThree] = Level3;
+        preserve[Control+LevelThree] = Control;
+        map[Control+Lock] = Level2;
+        preserve[Control+Lock] = Control;
+        map[Control+Lock+LevelThree] = Level3;
+        preserve[Control+Lock+LevelThree] = Control;
+        map[Control+Shift] = Level2;
+        preserve[Control+Shift] = Control;
+        map[Control+Shift+LevelThree] = Level4;
+        preserve[Control+Shift+LevelThree] = Control;
+        map[Control+Shift+Lock] = Level2;
+        preserve[Control+Shift+Lock] = Control;
+        map[Control+Shift+Lock+LevelThree] = Level4;
+        preserve[Control+Shift+Lock+LevelThree] = Control;
+        map[Alt] = Level1;
+        preserve[Alt] = Alt;
+        map[Alt+LevelThree] = Level3;
+        preserve[Alt+LevelThree] = Alt;
+        map[Alt+Lock] = Level2;
+        preserve[Alt+Lock] = Alt;
+        map[Alt+Lock+LevelThree] = Level3;
+        preserve[Alt+Lock+LevelThree] = Alt;
+        map[Alt+Shift] = Level2;
+        preserve[Alt+Shift] = Alt;
+        map[Alt+Shift+LevelThree] = Level4;
+        preserve[Alt+Shift+LevelThree] = Alt;
+        map[Alt+Shift+Lock] = Level2;
+        preserve[Alt+Shift+Lock] = Alt;
+        map[Alt+Shift+Lock+LevelThree] = Level4;
+        preserve[Alt+Shift+Lock+LevelThree] = Alt;
+        map[Control+Alt] = Level3;
+        map[Control+Alt+LevelThree] = Level3;
+        map[Control+Alt+Lock] = Level3;
+        map[Control+Alt+Lock+LevelThree] = Level3;
+        map[Control+Alt+Shift] = Level4;
+        map[Control+Alt+Shift+LevelThree] = Level4;
+        map[Control+Alt+Shift+Lock] = Level4;
+        map[Control+Alt+Shift+Lock+LevelThree] = Level4;
         level_name[Level1] = "Base";
         level_name[Level2] = "Maj";
         level_name[Level3] = "AltGr";
