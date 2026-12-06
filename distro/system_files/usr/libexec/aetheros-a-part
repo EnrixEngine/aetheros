@@ -1,0 +1,11 @@
+#!/bin/sh
+# Lance une fenêtre d'AetherOS à part de celui qui la demande.
+# Ouverte depuis le menu ou la barre, elle est rangée avec la barre (même groupe systemd) et se
+# ferme avec elle quand la barre redémarre, par exemple au changement de thème. Ici elle reçoit
+# sa propre place dans la session ; lancée d'ailleurs (terminal, fichier .desktop), rien ne change.
+if grep -qs 'plasma-plasmashell' /proc/self/cgroup && command -v systemd-run >/dev/null 2>&1 \
+        && systemctl --user show-environment >/dev/null 2>&1; then
+    # code 1 : systemd-run n'a pas pu créer la place, on lance alors sans elle
+    exec setsid -f sh -c 'systemd-run --user --scope --quiet --collect -- "$@"; [ $? -ne 1 ] || exec "$@"' aetheros-a-part "$@"
+fi
+exec "$@"

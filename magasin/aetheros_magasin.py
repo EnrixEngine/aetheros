@@ -318,16 +318,64 @@ def rayon_lanceurs():
     return {"fiches": fiches, "pc": pc()}
 
 
+# ------------------------------------------------------------------ services sur le web
+# Ce qu'on cherche par son nom et qui n'a pas d'application à installer ici : le Magasin propose
+# le site, avec un raccourci dans le menu des applications.
+_web = None
+
+
+def services_web():
+    global _web
+    if _web is None:
+        try:
+            with open(os.path.join(HERE, "web.json"), encoding="utf-8") as f:
+                _web = [s for s in json.load(f) if re.fullmatch(r"[a-z0-9]+", s.get("id", ""))
+                        and s.get("url", "").startswith("https://")]
+        except (OSError, ValueError):
+            _web = []
+    return _web
+
+
+def raccourci_web(ident):
+    return os.path.join(HOME, ".local/share/applications", f"aetheros-web-{ident}.desktop")
+
+
+def fiche_web(s):
+    return {"id": s["id"], "nom": s["nom"], "resume": s.get("resume", ""), "type": "web", "icone": "",
+            "lettre": s["nom"][0], "badge": "compatible", "badgeTexte": "Site web",
+            "raison": s.get("raison") or "Service en ligne : il s'ouvre dans le navigateur, avec un raccourci dans le menu.",
+            "installe": os.path.isfile(raccourci_web(s["id"]))}
+
+
+def sans_accents(texte):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
+
+
 def rayon_applications(recherche=""):
     deja = installes()
     if recherche:
-        mots = recherche.lower().split()
-        trouves = [a for a in catalogue().values()
-                   if all(m in (a["nom"] + " " + a["resume"] + " " + a["id"]).lower() for m in mots)]
-        trouves.sort(key=lambda a: (not a["nom"].lower().startswith(mots[0]), a["nom"].lower()))
-        return {"sections": [{"titre": f"Résultats pour « {recherche} »",
-                              "fiches": [fiche_app(a["id"], deja) for a in trouves[:60]]}],
-                "catalogue": bool(catalogue())}
+        mots = sans_accents(recherche).split()
+
+        def correspond(*champs):
+            texte = sans_accents(" ".join(champs))
+            return all(m in texte for m in mots)
+        trouves = [a for a in catalogue().values() if correspond(a["nom"], a["resume"], a["id"])]
+        trouves.sort(key=lambda a: (not sans_accents(a["nom"]).startswith(mots[0]), a["nom"].lower()))
+        sections = [{"titre": "Lanceurs de jeux",
+                     "fiches": [f for f in rayon_lanceurs()["fiches"] if correspond(f["nom"])]},
+                    {"titre": "Applications", "fiches": [fiche_app(a["id"], deja) for a in trouves[:60]]},
+                    {"titre": "Sur le web",
+                     "fiches": [fiche_web(s) for s in services_web() if correspond(s["nom"], s.get("resume", ""), s.get("mots", ""))]}]
+        sections = [s for s in sections if s["fiches"]]
+        if not sections:
+            sections = [{"titre": f"Résultats pour « {recherche} »", "fiches": [],
+                         "vide": "Rien à ce nom dans le catalogue. Pour un programme Windows, téléchargez son "
+                                 "installateur (.exe) et ouvrez-le : AetherOS s'occupe du reste."
+                                 if catalogue() else "Le catalogue n'est pas encore arrivé : réessayez dans un instant."}]
+        elif len(sections) == 1:
+            sections[0]["titre"] = f"Résultats pour « {recherche} »"
+        return {"sections": sections, "catalogue": bool(catalogue())}
     sections = [{"titre": titre, "fiches": [fiche_app(i, deja, n) for i, n in ids]} for titre, ids in SELECTION]
     return {"sections": sections, "catalogue": bool(catalogue())}
 
@@ -382,6 +430,7 @@ class Backend(QObject):
     noticeChanged = Signal()
     progressChanged = Signal()
     raiseRequested = Signal()
+    rechercheDemandee = Signal(str)        # recherche venue d'ailleurs (menu, ligne de commande)
     _loaded = Signal(str, object, int)
     _said = Signal(str, str)
     _progress = Signal(str, str, int)
@@ -498,6 +547,49 @@ class Backend(QObject):
             self._rayon = "applications"
             self.rayonChanged.emit()
         self._charger("applications")
+
+    def chercher(self, texte):
+        """Recherche demandée de l'extérieur : le champ de la fenêtre la reprend."""
+        self.search(texte)
+        self.rechercheDemandee.emit(self._recherche)
+
+    @Property(str, constant=True)
+    def rechercheInitiale(self):
+        return self._recherche
+
+    # ---- services sur le web : un raccourci dans le menu, qui ouvre le site
+    @Slot(str)
+    def addWeb(self, ident):
+        s = next((x for x in services_web() if x["id"] == ident), None)
+        if not s:
+            return
+        try:
+            os.makedirs(os.path.dirname(raccourci_web(ident)), exist_ok=True)
+            with open(raccourci_web(ident), "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=xdg-open %s\n"
+                        "Icon=applications-internet\nCategories=Network;\nX-AetherOS-Web=%s\n"
+                        % (s["nom"], s.get("resume", ""), s["url"], ident))
+            self._said.emit(f"{s['nom']} est dans le menu des applications. Il s'ouvre dans le navigateur.", "ok")
+        except OSError:
+            self._said.emit(f"Le raccourci de {s['nom']} n'a pas pu être créé.", "bad")
+        self._thread(self._load, self._rayon)
+
+    @Slot(str)
+    def removeWeb(self, ident):
+        if re.fullmatch(r"[a-z0-9]+", ident):
+            try:
+                os.remove(raccourci_web(ident))
+            except OSError:
+                pass
+            self._said.emit("Raccourci retiré du menu.", "ok")
+            self._thread(self._load, self._rayon)
+
+    @Slot(str)
+    def openWeb(self, ident):
+        s = next((x for x in services_web() if x["id"] == ident), None)
+        if s:
+            subprocess.Popen(["xdg-open", s["url"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
 
     @Slot()
     def clearNotice(self):
@@ -702,7 +794,9 @@ class Backend(QObject):
 
 
 def main():
+    # « aetheros-magasin chercher:<texte> » ouvre le Magasin sur une recherche (menu des applications)
     rayon = sys.argv[1] if len(sys.argv) > 1 else ""
+    cherche = " ".join(sys.argv[1:])[len("chercher:"):].strip()[:80] if rayon.startswith("chercher:") else ""
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Magasin")
     app.setDesktopFileName("aetheros-magasin")
@@ -711,19 +805,22 @@ def main():
     probe = QLocalSocket()
     probe.connectToServer(SOCKET)
     if probe.waitForConnected(300):
-        probe.write((rayon or "-").encode())
+        probe.write((("chercher:" + cherche) if cherche else (rayon or "-")).encode())
         probe.waitForBytesWritten(500)
         return 0
     QLocalServer.removeServer(SOCKET)
     server = QLocalServer()
     server.listen(SOCKET)
-    backend = Backend(rayon)
+    backend = Backend("applications" if cherche else rayon)
+    backend._recherche = cherche
 
     def incoming():
         conn = server.nextPendingConnection()
         if conn and conn.waitForReadyRead(500):
             demande = bytes(conn.readAll()).decode("utf-8", "replace")
-            if demande in RAYONS:
+            if demande.startswith("chercher:"):
+                backend.chercher(demande[len("chercher:"):][:80])
+            elif demande in RAYONS:
                 backend.open(demande)
         backend.raiseRequested.emit()
     server.newConnection.connect(incoming)

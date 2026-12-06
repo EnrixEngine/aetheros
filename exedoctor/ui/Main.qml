@@ -14,7 +14,7 @@ ApplicationWindow {
     visible: true
     title: "Compatibilité"
     width: 704
-    height: Math.min(page.implicitHeight + 80, 840)
+    height: Math.min(page.implicitHeight + 96, 840)
     minimumWidth: 624
     minimumHeight: 320
     color: Theme.window
@@ -54,6 +54,8 @@ ApplicationWindow {
 
     // Fond d'écran flouté, puis le panneau en verre qui porte tout le contenu
     Fond { anchors.fill: parent; source: backend.fond }
+    // la fenêtre n'a plus la barre de titre du système : on l'attrape par le haut du panneau
+    Poignee { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 60 }
     Rectangle {
         id: panel
         anchors.fill: parent
@@ -74,6 +76,7 @@ ApplicationWindow {
                 GradientStop { position: 1; color: "transparent" }
             }
         }
+        BoutonsFenetre { anchors.top: parent.top; anchors.right: parent.right; anchors.topMargin: 8; anchors.rightMargin: 8; z: 5 }
     }
 
     component Glyph: Shape {
@@ -150,7 +153,7 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 40
-        anchors.topMargin: 36
+        anchors.topMargin: 52          // sous les commandes de la fenêtre
         spacing: 0
 
         // --- En-tête : programme et estimation
@@ -415,6 +418,7 @@ ApplicationWindow {
                 anchors.margins: 14
                 contentHeight: detailsCol.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
+                Molette { pas: 72 }
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 ColumnLayout {
                     id: detailsCol

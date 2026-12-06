@@ -353,6 +353,7 @@ ApplicationWindow {
             contentItem: ListView {
                 id: options
                 clip: true
+                Molette { pas: 72 }
                 model: ch.model
                 currentIndex: ch.current
                 focus: true
@@ -429,6 +430,8 @@ ApplicationWindow {
 
     // ------------------------------------------------------------------ fond en verre
     Fond { anchors.fill: parent; source: backend.fond }
+    // la fenêtre n'a plus la barre de titre du système : on l'attrape par le haut du panneau
+    Poignee { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 74 }
 
     // ------------------------------------------------------------------ panneau principal
     Rectangle {
@@ -512,7 +515,7 @@ ApplicationWindow {
 
             RowLayout {
                 anchors.right: parent.right
-                anchors.rightMargin: 16
+                anchors.rightMargin: 13
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
                 IconButton {
@@ -558,6 +561,8 @@ ApplicationWindow {
                     }
                     MouseArea { id: accountArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.open("comptes") }
                 }
+                Rectangle { Layout.leftMargin: 6; Layout.rightMargin: 2; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
+                BoutonsFenetre {}
             }
         }
 
@@ -618,6 +623,7 @@ ApplicationWindow {
             // Rendu dans une couche : les icônes dessinées (Shape) ne dépassent plus du cadre
             layer.enabled: true
             boundsBehavior: Flickable.StopAtBounds
+            Molette {}
             Behavior on contentY { enabled: scroll.gliding; NumberAnimation { duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement } }
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded

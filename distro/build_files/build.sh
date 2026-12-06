@@ -35,7 +35,7 @@ python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
 
 # Magasin (lanceurs, applications Flathub, programmes Windows)
 install -d /usr/share/aetheros/magasin/logos
-install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /usr/share/aetheros/magasin/
+install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /ctx/magasin/web.json /usr/share/aetheros/magasin/
 install -m644 /ctx/magasin/logos/*.svg /usr/share/aetheros/magasin/logos/
 python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
@@ -55,7 +55,7 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
     sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
-chmod 755 /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin
+chmod 755 /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
 # marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont
@@ -178,6 +178,14 @@ else
     printf '\n[Sounds]\nEnable=false\n' >> /etc/xdg/kdeglobals
 fi
 grep -A3 '^\[Sounds\]' /etc/xdg/kdeglobals | grep -q '^Enable=false'
+# Nos fenêtres (Paramètres, Magasin, Compatibilité) dessinent leur propre barre : le décor Breeze
+# leur retire la sienne et garde l'ombre, les coins arrondis et les bords qui redimensionnent.
+# Ajouté à la suite de ce que Bazzite aurait déjà mis dans ce fichier.
+if grep -qs '^\[Windeco Exception 0\]' /etc/xdg/breezerc; then
+    echo "breezerc : une exception n° 0 existe déjà, la nôtre est à renuméroter" >&2; exit 1
+fi
+{ [ ! -s /etc/xdg/breezerc ] || echo; grep -v '^#' /usr/share/aetheros/breezerc-fenetres; } >> /etc/xdg/breezerc
+grep -q '^HideTitleBar=true' /etc/xdg/breezerc
 if [ -f /etc/xdg/kscreenlockerrc ]; then
     sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
 fi

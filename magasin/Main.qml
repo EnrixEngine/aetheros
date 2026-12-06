@@ -49,6 +49,7 @@ ApplicationWindow {
         target: backend
         function onRaiseRequested() { win.hide(); reopen.restart() }
         function onNoticeChanged() { if (backend.notice.text) noticeTimer.restart() }
+        function onRechercheDemandee(texte) { recherche.text = texte; frappe.stop() }
     }
     Timer { id: reopen; interval: 60; onTriggered: { win.show(); win.raise(); win.requestActivate() } }
     Timer { id: noticeTimer; interval: 9000; onTriggered: backend.clearNotice() }
@@ -343,11 +344,12 @@ ApplicationWindow {
                     font.weight: Font.Medium
                 }
                 Pill {
-                    visible: !card.prog && card.modelData.installe && card.modelData.type === "flatpak" && !card.modelData.flatpak
+                    visible: !card.prog && card.modelData.installe
+                             && ((card.modelData.type === "flatpak" && !card.modelData.flatpak) || card.modelData.type === "web")
                     rayon: Theme.rayonDedans(fiche.radius, 16)
                     text: "Retirer"
                     danger: true
-                    onClicked: backend.removeFlatpak(card.modelData.id)
+                    onClicked: card.modelData.type === "web" ? backend.removeWeb(card.modelData.id) : backend.removeFlatpak(card.modelData.id)
                 }
                 Pill {
                     id: action
@@ -355,9 +357,11 @@ ApplicationWindow {
                     rayon: Theme.rayonDedans(fiche.radius, 16)      // dans le coin de la fiche, à 16 de ses bords
                     accentue: !card.modelData.installe
                     primary: !card.modelData.installe && (card.eveil || hovered)
-                    text: card.modelData.installe ? "Ouvrir" : "Installer"
+                    text: card.modelData.installe ? "Ouvrir" : card.modelData.type === "web" ? "Ajouter au menu" : "Installer"
                     onClicked: {
-                        if (card.modelData.installe)
+                        if (card.modelData.type === "web")
+                            card.modelData.installe ? backend.openWeb(card.modelData.id) : backend.addWeb(card.modelData.id)
+                        else if (card.modelData.installe)
                             card.modelData.type === "flatpak" && !card.modelData.flatpak ? backend.openFlatpak(card.modelData.id) : backend.openLauncher(card.modelData.id)
                         else
                             card.modelData.flatpak !== undefined || card.modelData.type === "windows" ? backend.installLauncher(card.modelData.id) : backend.installFlatpak(card.modelData.id)
@@ -369,6 +373,8 @@ ApplicationWindow {
 
     // ------------------------------------------------------------------ fond en verre
     Fond { anchors.fill: parent; source: backend.fond }
+    // la fenêtre n'a plus la barre de titre du système : on l'attrape par le haut du panneau
+    Poignee { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 74 }
 
     // ------------------------------------------------------------------ panneau principal
     Rectangle {
@@ -415,7 +421,7 @@ ApplicationWindow {
             // recherche (applications Linux)
             Rectangle {
                 anchors.centerIn: parent
-                width: Math.min(420, Math.max(240, panel.width - 420))
+                width: Math.min(420, Math.max(220, panel.width - 520))
                 height: 36
                 radius: 11
                 color: win.veil(recherche.activeFocus ? 0.09 : 0.05)
@@ -436,15 +442,23 @@ ApplicationWindow {
                     placeholderText: "Rechercher une application, un jeu, un lanceur"
                     placeholderTextColor: win.inkFaint
                     Accessible.name: "Rechercher dans le magasin"
+                    Component.onCompleted: if (backend.rechercheInitiale) { text = backend.rechercheInitiale; frappe.stop() }
                     onAccepted: { frappe.stop(); backend.search(text) }
                     onTextChanged: if (text !== "" || backend.rayon === "applications") frappe.restart()
                     Timer { id: frappe; interval: 350; onTriggered: backend.search(recherche.text) }
                 }
             }
+            BoutonsFenetre {
+                id: commandes
+                anchors.right: parent.right
+                anchors.rightMargin: 13
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle { id: filet; anchors.right: commandes.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 1; height: 18; color: win.veil(0.1) }
             Item {
                 id: refresh
-                anchors.right: parent.right
-                anchors.rightMargin: 16
+                anchors.right: filet.left
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
                 width: 36; height: 36
                 activeFocusOnTab: true
@@ -557,6 +571,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
+                Molette {}
                 cellWidth: Math.floor(width / Math.max(1, Math.floor(width / 330)))
                 cellHeight: 194
                 bottomMargin: 84
@@ -571,6 +586,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
+                Molette {}
                 contentHeight: sectionsCol.implicitHeight + 84
                 // section lue : la dernière dont le titre est passé en haut (la dernière si on est en bas)
                 readonly property int rubrique: {
@@ -598,7 +614,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Caption { text: section.modelData.titre; Layout.topMargin: 8 }
-                            Label { visible: section.modelData.fiches.length === 0; text: "Aucun résultat."; color: win.inkSoft }
+                            Label { visible: section.modelData.fiches.length === 0; text: section.modelData.vide || "Aucun résultat."; color: win.inkSoft; wrapMode: Text.WordWrap; elide: Text.ElideNone; Layout.fillWidth: true; Layout.rightMargin: 14 }
                             GridView {
                                 id: sgrid
                                 Layout.fillWidth: true
@@ -621,6 +637,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
+                Molette {}
                 spacing: 10
                 bottomMargin: 84
                 model: backend.rayon === "programmes" ? (win.d.fiches || []) : []

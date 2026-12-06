@@ -1,2 +1,2 @@
 #!/usr/bin/bash
-exec python3 /usr/share/aetheros/magasin/aetheros_magasin.py "$@"
+exec /usr/libexec/aetheros-a-part python3 /usr/share/aetheros/magasin/aetheros_magasin.py "$@"

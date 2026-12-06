@@ -1,0 +1,17 @@
+[
+  {"id": "claude", "nom": "Claude", "resume": "L'assistant d'Anthropic", "url": "https://claude.ai", "mots": "ia ai assistant anthropic chat",
+   "raison": "Application Linux officielle réservée à Ubuntu et Debian (bêta). Ici, Claude passe par son site."},
+  {"id": "chatgpt", "nom": "ChatGPT", "resume": "L'assistant d'OpenAI", "url": "https://chatgpt.com", "mots": "ia ai assistant openai chat gpt"},
+  {"id": "gemini", "nom": "Gemini", "resume": "L'assistant de Google", "url": "https://gemini.google.com", "mots": "ia ai assistant google bard"},
+  {"id": "whatsapp", "nom": "WhatsApp", "resume": "Messages et appels", "url": "https://web.whatsapp.com", "mots": "messagerie message appel meta"},
+  {"id": "microsoft365", "nom": "Microsoft 365", "resume": "Word, Excel, PowerPoint en ligne", "url": "https://www.office.com", "mots": "office word excel powerpoint outlook onedrive bureautique"},
+  {"id": "canva", "nom": "Canva", "resume": "Affiches, présentations, montages", "url": "https://www.canva.com", "mots": "graphisme design affiche presentation"},
+  {"id": "figma", "nom": "Figma", "resume": "Conception d'interfaces", "url": "https://www.figma.com", "mots": "design maquette interface ui"},
+  {"id": "notion", "nom": "Notion", "resume": "Notes, documents et tâches", "url": "https://www.notion.so", "mots": "notes wiki taches organisation"},
+  {"id": "netflix", "nom": "Netflix", "resume": "Films et séries", "url": "https://www.netflix.com", "mots": "video streaming film serie"},
+  {"id": "disneyplus", "nom": "Disney+", "resume": "Films et séries", "url": "https://www.disneyplus.com", "mots": "disney plus video streaming film serie"},
+  {"id": "primevideo", "nom": "Prime Video", "resume": "Films et séries", "url": "https://www.primevideo.com", "mots": "amazon video streaming film serie"},
+  {"id": "crunchyroll", "nom": "Crunchyroll", "resume": "Animés en streaming", "url": "https://www.crunchyroll.com", "mots": "anime manga video streaming"},
+  {"id": "youtubemusic", "nom": "YouTube Music", "resume": "Musique en streaming", "url": "https://music.youtube.com", "mots": "musique streaming google"},
+  {"id": "xboxcloud", "nom": "Xbox Cloud Gaming", "resume": "Les jeux du Game Pass, sans installation", "url": "https://www.xbox.com/play", "mots": "xbox game pass xcloud jeux cloud microsoft"}
+]

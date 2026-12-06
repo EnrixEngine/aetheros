@@ -38,10 +38,19 @@ FocusScope {
     readonly property var resultats: cherche && panneau.runner && panneau.runner.count > 0 ? panneau.runner.modelForRow(0) : null
     property int courant: 0
 
+    // dernière ligne de la recherche : la même, dans le Magasin (ce qui n'est pas encore installé)
+    readonly property int nombre: resultats ? resultats.count : 0
+    function magasin() {
+        // le texte part dans une commande : entre apostrophes, les siennes échappées
+        panneau.lancer("aetheros-magasin 'chercher:" + panneau.recherche.replace(/'/g, "'\\''") + "'")
+    }
     function ouvrirCourant() {
-        if (cherche && resultats && resultats.count > 0) {
-            resultats.trigger(Math.min(courant, resultats.count - 1), "", null)
+        if (!cherche) return
+        if (courant < nombre) {
+            resultats.trigger(courant, "", null)
             panneau.fermer()
+        } else {
+            magasin()
         }
     }
     onOuvertChanged: {
@@ -52,6 +61,23 @@ FocusScope {
     Component.onCompleted: saisie.forceActiveFocus()
     Keys.onEscapePressed: {
         if (cherche) { saisie.text = "" } else { panneau.fermer() }
+    }
+
+    // la molette : un cran fait avancer d'un vrai pas, lissé (comme commun/AetherOS/Molette.qml)
+    component Molette: WheelHandler {
+        id: molette
+        readonly property Flickable cible: parent instanceof Flickable ? parent : parent.parent
+        property real but: 0
+        target: null
+        acceptedDevices: PointerDevice.Mouse
+        onWheel: (event) => {
+            const debut = cible.originY
+            const fin = Math.max(debut, cible.originY + cible.contentHeight - cible.height)
+            but = Math.max(debut, Math.min(fin, (glisse.running ? but : cible.contentY) - event.angleDelta.y / 120 * 126))
+            glisse.to = but
+            glisse.restart()
+        }
+        property NumberAnimation glisse: NumberAnimation { target: molette.cible; property: "contentY"; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
     }
 
     // une ligne : icône, nom, et ce qu'on met à droite
@@ -179,7 +205,7 @@ FocusScope {
                 font.family: "Inter"; font.pixelSize: 14
                 onTextChanged: { panneau.recherche = text; panneau.runner.query = text; panneau.courant = 0 }
                 onAccepted: panneau.ouvrirCourant()
-                Keys.onDownPressed: if (panneau.resultats) panneau.courant = Math.min(panneau.courant + 1, panneau.resultats.count - 1)
+                Keys.onDownPressed: panneau.courant = Math.min(panneau.courant + 1, panneau.nombre)
                 Keys.onUpPressed: panneau.courant = Math.max(panneau.courant - 1, 0)
             }
         }
@@ -187,6 +213,7 @@ FocusScope {
         // ---- résultats de la recherche
         ListView {
             id: trouves
+            Molette {}
             visible: panneau.cherche
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -208,15 +235,25 @@ FocusScope {
             Text {
                 anchors.centerIn: parent
                 visible: trouves.count === 0 && panneau.runner && !panneau.runner.querying
-                text: "Aucun résultat"
+                text: "Pas installé sur ce PC"
                 color: panneau.encre; opacity: 0.6
                 font.family: "Inter"; font.pixelSize: 14
             }
+        }
+        Ligne {
+            visible: panneau.cherche
+            Layout.fillWidth: true
+            icone: "aetheros-magasin"
+            texte: "Chercher « " + panneau.recherche + " » dans le Magasin"
+            detail: "Pour l'installer"
+            active: panneau.courant >= panneau.nombre
+            onClicked: panneau.magasin()
         }
 
         // ---- catégories, qui se déplient
         ListView {
             id: categories
+            Molette {}
             visible: !panneau.cherche
             Layout.fillWidth: true
             Layout.fillHeight: true
