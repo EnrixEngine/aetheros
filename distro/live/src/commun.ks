@@ -114,6 +114,9 @@ key=/etc/pki/akmods/certs/akmods-ublue.der
 if [ -d /sys/firmware/efi ] && [ -f "$key" ] && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
     # « ether » : l'écran MOK lit le clavier comme un clavier américain ; ces lettres sont aux mêmes
     # touches sur un clavier français (avec « aetheros », il fallait taper Q pour A).
+    # Sans cela l'écran MOK ne reste que 10 secondes : passé ce délai la demande est perdue et le noyau
+    # d'AetherOS est refusé au démarrage. Avec -1, l'écran attend qu'on appuie sur une touche.
+    mokutil --timeout -1 || :
     printf '%s\n%s\n' ether ether | mokutil --import "$key" || :
 fi
 %end
