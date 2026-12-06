@@ -1,0 +1,22 @@
+#!/bin/sh
+# AetherOS : une seule fenêtre de réglages. Quand le bureau veut ouvrir un module de la
+# « Configuration du système » de KDE que nos Paramètres savent régler (roue dentée d'une notification,
+# du volume, du réseau…), c'est notre page qui s'ouvre. Tout le reste va à la fenêtre de KDE, rangée
+# par la construction de l'image dans /usr/libexec/aetheros-systemsettings-kde.
+# AETHEROS_REGLAGES_KDE=1 force la fenêtre de KDE.
+KDE=/usr/libexec/aetheros-systemsettings-kde
+page=
+case "${1:-}" in
+    kcm_notifications) page=notifications ;;
+    kcm_kscreen) page=affichage ;;
+    kcm_pulseaudio) page=son ;;
+    kcm_networkmanagement) page=reseau ;;
+    kcm_bluetooth) page=bluetooth ;;
+    kcm_lookandfeel|kcm_colors|kcm_desktoptheme|kcm_wallpaper) page=apparence ;;
+    kcm_users) page=comptes ;;
+    kcm_about-distro) page=systeme ;;
+esac
+if [ -n "$page" ] && [ -z "${AETHEROS_REGLAGES_KDE:-}" ] && [ -x /usr/bin/aetheros-parametres ]; then
+    exec /usr/bin/aetheros-parametres "$page"
+fi
+exec "$KDE" "$@"

@@ -112,6 +112,8 @@ ApplicationWindow {
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3" },
         { key: "son", groupe: "appareil", mots: "audio volume casque micro haut-parleur enceinte", title: "Son", sub: "Sortie, micro et volume",
           glyph: "M4.300 8h2l3.300-2.700a.6.6 0 0 1 1 .5v8.400a.6.6 0 0 1-1 .5L6.300 12h-2a.8.8 0 0 1-.8-.8V8.800a.8.8 0 0 1 .8-.8zM13.300 7.600a3.400 3.400 0 0 1 0 4.800M15.400 5.600a6.200 6.200 0 0 1 0 8.800" },
+        { key: "notifications", groupe: "appareil", mots: "notification ne pas déranger silence alerte message bulle cloche", title: "Notifications", sub: "Ne pas déranger, emplacement et applications",
+          glyph: "M10 3.200a4.600 4.600 0 0 0-4.600 4.600v2.900l-1.300 2.600h11.800l-1.300-2.600V7.800A4.600 4.600 0 0 0 10 3.200zM8.300 15.900a1.800 1.800 0 0 0 3.400 0" },
         { key: "reseau", groupe: "appareil", mots: "wifi wi-fi internet ethernet câble connexion", title: "Réseau", sub: "Wi-Fi et connexion par câble",
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
         { key: "bluetooth", groupe: "appareil", mots: "casque manette écouteurs téléphone appairer", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
@@ -669,6 +671,7 @@ ApplicationWindow {
                     sourceComponent: backend.page === "systeme" ? pageSysteme
                                    : backend.page === "affichage" ? pageAffichage
                                    : backend.page === "son" ? pageSon
+                                   : backend.page === "notifications" ? pageNotifications
                                    : backend.page === "reseau" ? pageReseau
                                    : backend.page === "bluetooth" ? pageBluetooth
                                    : backend.page === "apparence" ? pageApparence
@@ -1740,6 +1743,100 @@ ApplicationWindow {
                     sub: "Processeur en performances pendant les jeux Windows"
                     glyph: "M10 2.800l2 4.200 4.600.6-3.400 3.200.9 4.600L10 13.200 5.900 15.400l.9-4.600L3.400 7.600 8 7z"
                 }
+            }
+        }
+    }
+
+    Component {
+        id: pageNotifications
+        ColumnLayout {
+            spacing: 18
+            readonly property var n: win.d.notifications
+            readonly property var applis: n.applis || []
+            Caption { text: "Ne pas déranger"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Ne pas déranger"
+                    sub: n.silence === true ? "Les notifications arrivent sans s'afficher : elles attendent dans la liste"
+                                            : "Les notifications s'affichent dès qu'elles arrivent"
+                    glyph: "M10 3.200a4.600 4.600 0 0 0-4.600 4.600v2.900l-1.300 2.600h11.800l-1.300-2.600V7.800A4.600 4.600 0 0 0 10 3.200zM8.300 15.900a1.800 1.800 0 0 0 3.400 0M4 4l12 12"
+                    glyphTint: n.silence === true ? win.accentInk : win.inkSoft
+                    Toggle { visible: n.possible === true; on: n.silence === true; onToggled: value => backend.setNePasDeranger(value) }
+                }
+                SettingRow {
+                    title: "En plein écran"
+                    sub: "Silence automatique pendant un jeu ou une vidéo en plein écran"
+                    Toggle { visible: n.possible === true; on: n.WhenFullscreen === true; onToggled: value => backend.setNotification("WhenFullscreen", value) }
+                }
+                SettingRow {
+                    title: "Pendant un partage d'écran"
+                    sub: "Rien ne s'affiche quand vous montrez votre écran à quelqu'un"
+                    Toggle { visible: n.possible === true; on: n.WhenScreenSharing === true; onToggled: value => backend.setNotification("WhenScreenSharing", value) }
+                }
+                SettingRow {
+                    last: true
+                    title: "Laisser passer les alertes importantes"
+                    sub: "Batterie faible ou erreur du système, même en mode ne pas déranger"
+                    Toggle { visible: n.possible === true; on: n.CriticalInDndMode === true; onToggled: value => backend.setNotification("CriticalInDndMode", value) }
+                }
+            }
+            Caption { text: "À l'écran"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Emplacement"
+                    sub: "Où les notifications apparaissent"
+                    Choice {
+                        visible: n.possible === true
+                        model: n.positions || []
+                        current: n.position || 0
+                        onPicked: index => backend.setNotificationPosition(index)
+                    }
+                }
+                SettingRow {
+                    title: "Durée d'affichage"
+                    sub: "Ensuite, la notification reste dans la liste de la cloche"
+                    Choice {
+                        visible: n.possible === true
+                        model: n.durees || []
+                        current: n.duree || 0
+                        onPicked: index => backend.setNotificationDuree(n.dureesMs[index])
+                    }
+                }
+                SettingRow {
+                    last: true
+                    title: "Notifications peu importantes"
+                    sub: "Désactivé, elles vont directement dans la liste sans s'afficher"
+                    Toggle { visible: n.possible === true; on: n.LowPriorityPopups === true; onToggled: value => backend.setNotification("LowPriorityPopups", value) }
+                }
+            }
+            Caption { text: "Aussi affiché"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    title: "Téléchargements et copies de fichiers"
+                    sub: "Leur progression apparaît dans les notifications"
+                    Toggle { visible: n.possible === true; on: n.InNotifications === true; onToggled: value => backend.setNotification("InNotifications", value) }
+                }
+                SettingRow {
+                    last: true
+                    title: "Compteur sur les icônes de la barre"
+                    sub: "Le nombre de messages non lus, sur l'icône de l'application"
+                    Toggle { visible: n.possible === true; on: n.InTaskManager === true; onToggled: value => backend.setNotification("InTaskManager", value) }
+                }
+            }
+            Caption { text: "Applications"; Layout.leftMargin: 4 }
+            Card {
+                Repeater {
+                    model: applis
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.nom
+                        sub: modelData.bulles ? "Ses notifications s'affichent" : "Ses notifications vont dans la liste sans s'afficher"
+                        last: index === applis.length - 1
+                        Toggle { visible: n.possible === true; on: modelData.bulles === true; onToggled: value => backend.setNotificationAppli(modelData.id, "ShowPopups", value) }
+                    }
+                }
+                Empty { visible: applis.length === 0; text: win.loading ? "Lecture…" : "Une application apparaît ici après sa première notification." }
             }
         }
     }

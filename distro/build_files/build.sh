@@ -186,6 +186,17 @@ if grep -qs '^\[Windeco Exception 0\]' /etc/xdg/breezerc; then
 fi
 { [ ! -s /etc/xdg/breezerc ] || echo; grep -v '^#' /usr/share/aetheros/breezerc-fenetres; } >> /etc/xdg/breezerc
 grep -q '^HideTitleBar=true' /etc/xdg/breezerc
+
+# Une seule fenêtre de réglages : les roues dentées du bureau (notifications, volume, réseau…) ouvrent
+# nos Paramètres quand ils savent faire le réglage. La « Configuration du système » de KDE est rangée
+# à côté et sert pour tout le reste (voir /usr/share/aetheros/systemsettings-aetheros).
+if [ -x /usr/bin/systemsettings ] && [ ! -L /usr/bin/systemsettings ]; then
+    mv /usr/bin/systemsettings /usr/libexec/aetheros-systemsettings-kde
+    install -m 755 /usr/share/aetheros/systemsettings-aetheros /usr/bin/systemsettings
+    [ -x /usr/libexec/aetheros-systemsettings-kde ]
+else
+    echo "systemsettings introuvable ou inattendu : la fenêtre de KDE garde ses réglages" >&2
+fi
 if [ -f /etc/xdg/kscreenlockerrc ]; then
     sed -i 's|/usr/share/wallpapers/convergence.jxl|/usr/share/backgrounds/aetheros.jxl|g' /etc/xdg/kscreenlockerrc
 fi

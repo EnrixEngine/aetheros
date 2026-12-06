@@ -8,6 +8,7 @@ accessibles par « Réglages avancés », qui ouvre le module KDE correspondant.
 
     aetheros-parametres [page]
 """
+import datetime
 import json
 import re
 import os
@@ -51,7 +52,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "notifications", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
             "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
@@ -813,6 +814,98 @@ def load_jeux():
             "carteDediee": jeux_conf().get("carte_dediee", True) is not False}
 
 
+# --------------------------------------------------------------------------- Notifications
+# Les réglages sont ceux de Plasma (~/.config/plasmanotifyrc) : on les lit dans le fichier et on les
+# écrit avec kwriteconfig6 --notify, que le bureau entend aussitôt, sans rien relancer.
+NOTIFS = "plasmanotifyrc"
+POSITIONS = [("CloseToWidget", "Près de la barre"), ("TopRight", "En haut à droite"), ("TopCenter", "En haut au centre"),
+             ("TopLeft", "En haut à gauche"), ("BottomRight", "En bas à droite"), ("BottomCenter", "En bas au centre"),
+             ("BottomLeft", "En bas à gauche")]
+DUREES = [(3000, "3 secondes"), (5000, "5 secondes"), (10000, "10 secondes"), (30000, "30 secondes")]
+# réglages oui/non que la page peut changer : (groupe, clé) → valeur d'origine de Plasma
+NOTIFS_BASCULES = {("DoNotDisturb", "WhenFullscreen"): True, ("DoNotDisturb", "WhenScreenSharing"): True,
+                   ("DoNotDisturb", "WhenScreensMirrored"): True, ("Notifications", "CriticalInDndMode"): True,
+                   ("Notifications", "LowPriorityPopups"): True, ("Jobs", "InNotifications"): True,
+                   ("Badges", "InTaskManager"): True}
+
+
+def lire_kconfig(chemin):
+    """Fichier de réglages de KDE → {(groupe, sous-groupe…): {clé: valeur}}."""
+    groupes, courant = {}, ()
+    for ligne in read(chemin).splitlines():
+        ligne = ligne.strip()
+        if ligne.startswith("["):
+            courant = tuple(re.findall(r"\[([^\]]*)\]", ligne))
+            groupes.setdefault(courant, {})
+        elif "=" in ligne and not ligne.startswith("#"):
+            cle, valeur = ligne.split("=", 1)
+            groupes.setdefault(courant, {})[re.sub(r"\[\$[a-z]+\]$", "", cle.strip())] = valeur.strip()
+    return groupes
+
+
+def _vrai(groupe, cle, defaut):
+    valeur = groupe.get(cle)
+    return defaut if valeur is None else valeur.lower() == "true"
+
+
+def ne_pas_deranger(groupes):
+    """Vrai tant que la date « jusqu'à » de Plasma est dans le futur."""
+    try:
+        v = [int(float(x)) for x in groupes.get(("DoNotDisturb",), {}).get("Until", "").split(",")[:6]]
+        return len(v) == 6 and datetime.datetime(*v) > datetime.datetime.now()
+    except (ValueError, OverflowError):
+        return False
+
+
+def dossiers_applications():
+    bases = [os.path.join(HOME, ".local/share")] + os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
+    bases += [os.path.join(HOME, ".local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share"]
+    return [os.path.join(b, "applications") for b in dict.fromkeys(bases) if b]
+
+
+def nom_application(ident):
+    """Nom affiché d'une application d'après son fichier .desktop (en français s'il existe)."""
+    for dossier in dossiers_applications():
+        texte = read(os.path.join(dossier, ident + ".desktop"))
+        if not texte:
+            continue
+        entree = texte.split("[Desktop Entry]", 1)[-1].split("\n[", 1)[0]
+        for cle in ("Name[fr]", "Name"):
+            trouve = re.search(r"^" + re.escape(cle) + r"=(.+)$", entree, re.M)
+            if trouve:
+                return trouve.group(1).strip()
+    return ""
+
+
+def load_notifications():
+    g = lire_kconfig(os.path.join(HOME, ".config", NOTIFS))
+    notif = g.get(("Notifications",), {})
+    position = notif.get("PopupPosition", "CloseToWidget")
+    try:
+        duree = int(notif.get("PopupTimeout", "5000"))
+    except ValueError:
+        duree = 5000
+    durees = list(DUREES)
+    if duree not in [d for d, _ in durees]:           # durée réglée ailleurs : on la garde dans la liste
+        durees = sorted(durees + [(duree, f"{round(duree / 1000)} secondes")])
+    applis = []
+    for groupe, valeurs in g.items():
+        if len(groupe) == 2 and groupe[0] == "Applications":
+            nom = nom_application(groupe[1])
+            if nom:                                   # application désinstallée : on ne la montre plus
+                applis.append({"id": groupe[1], "nom": nom, "bulles": _vrai(valeurs, "ShowPopups", True),
+                               "silence": _vrai(valeurs, "ShowPopupsInDndMode", False)})
+    applis.sort(key=lambda a: a["nom"].lower())
+    d = {"possible": bool(shutil.which("kwriteconfig6")), "silence": ne_pas_deranger(g),
+         "positions": [{"label": t} for _, t in POSITIONS],
+         "position": max(0, [c for c, _ in POSITIONS].index(position) if position in [c for c, _ in POSITIONS] else 0),
+         "durees": [{"label": t} for _, t in durees], "duree": [d for d, _ in durees].index(duree),
+         "dureesMs": [d for d, _ in durees], "applis": applis}
+    for (groupe, cle), defaut in NOTIFS_BASCULES.items():
+        d[cle] = _vrai(g.get((groupe,), {}), cle, defaut)
+    return d
+
+
 # --------------------------------------------------------------------------- Périphériques
 # Fabricant USB → marque et outils libres qui savent régler ses appareils (sans le logiciel Windows).
 OUTILS = {
@@ -975,7 +1068,7 @@ BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc"
           "dolphinrc", "konsolerc", "krunnerrc", "plasmanotifyrc", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini"]
 
 
-LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "reseau": load_reseau,
+LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "notifications": load_notifications, "reseau": load_reseau,
            "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
            "peripheriques": load_peripheriques,
            "windows": load_windows,
@@ -1576,6 +1669,43 @@ class Backend(QObject):
         t = "".join(c for c in t if not unicodedata.combining(c)).lower().split()
         t = "".join(ch for ch in (t[0] if t else "") if ch.isalnum() or ch in "-_")
         return ("u" + t if t and not t[0].isalpha() else t)[:32]
+
+    # ---- notifications
+    def _notif(self, groupes, cle, valeur=None, booleen=False):
+        """Écrit (ou efface, sans valeur) un réglage de notification ; le bureau est prévenu aussitôt."""
+        cmd = ["kwriteconfig6", "--notify", "--file", NOTIFS]
+        for g in groupes:
+            cmd += ["--group", g]
+        cmd += ["--key", cle]
+        cmd += ["--delete"] if valeur is None else (["--type", "bool"] if booleen else []) + [valeur]
+        self._act("notifications", cmd, fail="Le réglage n'a pas pu être enregistré.")
+
+    @Slot(bool)
+    def setNePasDeranger(self, on):
+        # comme le bouton de Plasma : « jusqu'à » une date lointaine, effacée pour revenir à la normale
+        loin = datetime.datetime.now() + datetime.timedelta(days=365)
+        self._notif(["DoNotDisturb"], "Until", loin.strftime("%Y,%-m,%-d,%-H,%-M,%-S") if on else None)
+
+    @Slot(str, bool)
+    def setNotification(self, cle, on):
+        for groupe, nom in NOTIFS_BASCULES:
+            if nom == cle:
+                self._notif([groupe], cle, "true" if on else "false", booleen=True)
+
+    @Slot(int)
+    def setNotificationPosition(self, index):
+        if 0 <= index < len(POSITIONS):
+            self._notif(["Notifications"], "PopupPosition", POSITIONS[index][0])
+
+    @Slot(int)
+    def setNotificationDuree(self, ms):
+        if 1000 <= ms <= 120000:
+            self._notif(["Notifications"], "PopupTimeout", str(ms))
+
+    @Slot(str, str, bool)
+    def setNotificationAppli(self, ident, cle, on):
+        if cle in ("ShowPopups", "ShowPopupsInDndMode") and re.fullmatch(r"[\w.@+-]+", ident):
+            self._notif(["Applications", ident], cle, "true" if on else "false", booleen=True)
 
     # ---- jeux
     @Slot(bool)
