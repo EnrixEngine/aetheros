@@ -360,12 +360,10 @@ ApplicationWindow {
 
     Rectangle {
         id: panneau
+        // Le panneau de verre est la fenêtre elle-même, bord à bord : pas de bande de fond autour,
+        // qui faisait « une fenêtre dans une fenêtre ». Les coins sont arrondis par le système.
         anchors.fill: parent
-        anchors.margins: 14
-        radius: Theme.rayonPanneau
         color: Theme.glass
-        border.width: 1
-        border.color: win.glassEdge
 
         // ------------------------------------------------------------ barre du haut : navigation, chemin, recherche
         RowLayout {

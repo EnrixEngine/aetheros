@@ -1,0 +1,15 @@
+#!/bin/sh
+# Capture d'écran façon Windows (Impr. écran, Win+Maj+S) : on trace une zone, l'image est copiée
+# (Ctrl+V la colle aussitôt) et enregistrée dans Images.
+#
+# Lancé sans fenêtre, l'outil de capture ne lit pas ses réglages « copier » et « enregistrer » :
+# il n'enregistre que si on lui donne un fichier, et ne copie que si on le lui demande. D'où ce
+# lanceur, qui lui donne les deux.
+images="$(xdg-user-dir PICTURES 2>/dev/null)"
+[ -n "$images" ] && [ "$images" != "$HOME" ] || images="$HOME/Images"
+# le dossier que l'outil de capture utilise déjà pour ce compte, s'il l'a noté
+dossier="$(kreadconfig6 --file spectaclerc --group ImageSave --key translatedScreenshotsFolder 2>/dev/null)"
+[ -n "$dossier" ] || dossier="Captures d'écran"
+mkdir -p "$images/$dossier"
+exec /usr/bin/spectacle --region --background --copy-image \
+    --output "$images/$dossier/Capture d'écran_$(date +%Y%m%d_%H%M%S).png"

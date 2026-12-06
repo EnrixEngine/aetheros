@@ -89,8 +89,17 @@ systemctl enable aetheros-import.service
 # Menu de démarrage : thème GRUB (fond, logo, police Inter), posé dans /boot à chaque démarrage s'il a changé
 systemctl enable aetheros-demarrage.service
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
-chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel
+chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel /usr/libexec/aetheros-capture
 systemctl enable aetheros-yara.timer
+
+# Plusieurs écrans : la souris passe de l'un à l'autre sans accrocher. D'origine, KWin retient le
+# pointeur un instant au bord d'un écran qui porte une barre ou un coin actif, et il faut pousser.
+kwriteconfig6 --file /etc/xdg/kwinrc --group EdgeBarrier --key EdgeBarrier 0
+kwriteconfig6 --file /etc/xdg/kwinrc --group EdgeBarrier --key CornerBarrier false
+grep -A2 '^\[EdgeBarrier\]' /etc/xdg/kwinrc | grep -q '^EdgeBarrier=0'
+if grep -rqs '^EdgeBarrier=\|^CornerBarrier=' /usr/share/kde-settings/kde-profile/default/xdg/kwinrc; then
+    echo "kwinrc : le profil de Fedora règle déjà la retenue du pointeur, le nôtre ne s'appliquerait pas" >&2; exit 1
+fi
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
 # l'image est copiee et enregistree sans ouvrir de fenetre (aetheros-capture.desktop).
