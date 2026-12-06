@@ -124,6 +124,13 @@ $obstacles = @()
 if (-not $machine.uefi) { $obstacles += "Ce PC démarre en mode ancien (BIOS) : l'installation automatique demande l'UEFI." }
 if ($machine.memoire -lt 7.5 * $Go) { $obstacles += "Moins de 8 Go de mémoire : AetherOS fonctionnera, mais lentement." }
 if ($volumeWindows.chiffre) { $obstacles += "Le disque de Windows est chiffré par BitLocker : il faut le déchiffrer avant de pouvoir lui prendre de la place." }
+# Le « chiffrement de l'appareil » de Windows 11 chiffre le disque tout seul dès que Secure Boot et le TPM
+# sont là, sans que l'état ci-dessus le montre. Son état exact ne se lit qu'en administrateur.
+$etatChiffre = try { [string](Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop).VolumeStatus } catch { '' }
+if (-not $volumeWindows.chiffre) {
+    if ($etatChiffre -and $etatChiffre -ne 'FullyDecrypted') { $obstacles += "Le disque de Windows est chiffré (chiffrement de l'appareil, état : $etatChiffre) : désactivez-le dans Paramètres, Confidentialité et sécurité, Chiffrement de l'appareil, puis attendez la fin du déchiffrement avant de préparer le PC." }
+    elseif (-not $etatChiffre -and $machine.secureBoot) { $obstacles += "Secure Boot est actif : Windows 11 a pu chiffrer le disque tout seul (« chiffrement de l'appareil »), ce que l'analyse ne voit pas sans droits d'administrateur. Vérifiez dans Paramètres, Confidentialité et sécurité, Chiffrement de l'appareil (ou BitLocker) qu'il est désactivé ; la préparation le contrôle et refuse de continuer sinon." }
+}
 if ($volumeWindows -and $volumeWindows.libres -lt 80 * $Go) { $obstacles += "Moins de 80 Go libres sur le disque de Windows : pas assez de place pour installer AetherOS à côté sans libérer de l'espace." }
 if ($machine.demarrageRapide) { $obstacles += "Le démarrage rapide de Windows est actif : il sera désactivé avant l'installation, sans quoi AetherOS ne pourrait pas lire le disque de Windows." }
 if ($dossiers | Where-Object dansLeNuage) { $obstacles += "Certains dossiers personnels sont dans OneDrive : les fichiers présents seulement en ligne ne seront pas copiés." }
