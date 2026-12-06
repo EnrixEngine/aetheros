@@ -604,6 +604,7 @@ def load_reseau():
                         "connection": f[3]})
     wifi_on = sh(["nmcli", "radio", "wifi"])[1] == "enabled"
     networks = {}
+    connus = set(sh(["nmcli", "-t", "-f", "NAME", "connection", "show"])[1].splitlines()) if has_wifi else set()
     if has_wifi and wifi_on:
         for line in sh(["nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list"], 25)[1].splitlines():
             f = line.split(":", 3)
@@ -614,7 +615,8 @@ def load_reseau():
                 signal = int(f[1])
             except ValueError:
                 signal = 0
-            item = {"ssid": ssid, "signal": signal, "secure": bool(f[2]) and f[2] != "--", "active": f[0] == "*"}
+            item = {"ssid": ssid, "signal": signal, "secure": bool(f[2]) and f[2] != "--", "active": f[0] == "*",
+                    "connu": ssid in connus}
             old = networks.get(ssid)
             if not old or item["active"] or (signal > old["signal"] and not old["active"]):
                 networks[ssid] = item
@@ -1545,10 +1547,28 @@ class Backend(QObject):
 
     @Slot(str)
     def connectWifi(self, ssid):
-        # Le mot de passe éventuel est demandé par la fenêtre du système, pas par cette application.
+        # Réseau ouvert ou déjà connu ; pour un réseau protégé nouveau, voir connectWifiSecret.
         self._on_said(f"Connexion à {ssid}…", "info")
         self._act("reseau", ["nmcli", "device", "wifi", "connect", ssid], ok=f"Connecté à {ssid}.",
                   fail=f"La connexion à {ssid} a échoué.", timeout=75)
+
+    @Slot(str, str)
+    def connectWifiSecret(self, ssid, secret):
+        """Réseau protégé rejoint pour la première fois : le mot de passe est saisi dans notre page."""
+        if not secret:
+            return
+        self._on_said(f"Connexion à {ssid}…", "info")
+
+        def job():
+            code, _, err = sh(["nmcli", "device", "wifi", "connect", ssid, "password", secret], 75)
+            if code == 0:
+                self._said.emit(f"Connecté à {ssid}.", "ok")
+            else:
+                # un essai raté laisse un profil inutilisable : on l'enlève pour pouvoir ressaisir le mot de passe
+                sh(["nmcli", "connection", "delete", "id", ssid])
+                self._said.emit(f"La connexion à {ssid} a échoué. Vérifiez le mot de passe.", "bad")
+            self._load("reseau")
+        self._thread(job)
 
     @Slot(str)
     def disconnectDevice(self, device):

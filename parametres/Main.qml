@@ -1358,14 +1358,42 @@ ApplicationWindow {
                 Repeater {
                     model: networks
                     delegate: SettingRow {
+                        id: reseauLigne
                         required property var modelData
                         required property int index
+                        // réseau protégé jamais rejoint : le mot de passe se saisit ici, dans la ligne
+                        property bool saisie: false
+                        function rejoindre() {
+                            if (cleWifi.text === "") return
+                            backend.connectWifiSecret(modelData.ssid, cleWifi.text)
+                            cleWifi.text = ""; saisie = false
+                        }
                         title: modelData.ssid
-                        sub: (modelData.active ? "Connecté · " : "") + (modelData.secure ? "Protégé" : "Ouvert") + " · signal " + modelData.signal + " %"
+                        sub: saisie ? "Mot de passe du réseau"
+                           : (modelData.active ? "Connecté · " : "") + (modelData.secure ? "Protégé" : "Ouvert") + " · signal " + modelData.signal + " %"
                         glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3"
                         glyphTint: modelData.active ? win.accentInk : win.inkSoft
                         last: index === networks.length - 1
-                        Pill { visible: !modelData.active; text: "Se connecter"; onClicked: backend.connectWifi(modelData.ssid) }
+                        Field {
+                            id: cleWifi
+                            visible: reseauLigne.saisie
+                            implicitWidth: 220
+                            echoMode: TextInput.Password
+                            placeholderText: "Mot de passe"
+                            onAccepted: reseauLigne.rejoindre()
+                            Keys.onEscapePressed: { text = ""; reseauLigne.saisie = false }
+                        }
+                        Pill { visible: reseauLigne.saisie; text: "Annuler"; onClicked: { cleWifi.text = ""; reseauLigne.saisie = false } }
+                        Pill {
+                            visible: !modelData.active
+                            primary: reseauLigne.saisie
+                            text: reseauLigne.saisie ? "Connecter" : "Se connecter"
+                            onClicked: {
+                                if (reseauLigne.saisie) reseauLigne.rejoindre()
+                                else if (modelData.secure && !modelData.connu) { reseauLigne.saisie = true; cleWifi.forceActiveFocus() }
+                                else backend.connectWifi(modelData.ssid)
+                            }
+                        }
                     }
                 }
                 Empty { visible: networks.length === 0; text: win.loading ? "Recherche des réseaux…" : "Aucun réseau à portée." }
