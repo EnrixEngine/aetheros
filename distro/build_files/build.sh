@@ -128,12 +128,10 @@ fi
 # Verr. maj comme sous Windows sur les claviers AZERTY : l'option « aetheros:verrmaj » de /etc/xkb
 # (posée par /usr/libexec/aetheros-clavier à l'ouverture de session) doit se compiler avec le
 # clavier français de cette version, et laisser les autres dispositions comme elles étaient.
-if command -v xkbcli >/dev/null 2>&1; then
-    xkbcli compile-keymap --layout fr --options aetheros:verrmaj | grep -q 'AETHEROS_VERRMAJ'
-    xkbcli compile-keymap --layout us > /dev/null
-else
-    echo "xkbcli absent : l'option de clavier aetheros:verrmaj n'est pas vérifiée à la construction" >&2
-fi
+# Vérifié avec la bibliothèque dont KWin se sert (xkbcli n'est pas dans l'image) : si la disposition ne se
+# compile pas, KWin retombe sur le clavier anglais.
+rpm -q libxkbcommon xkeyboard-config || true
+python3 /ctx/build/verifier_clavier.py
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
 # l'image est copiee et enregistree sans ouvrir de fenetre (aetheros-capture.desktop).
