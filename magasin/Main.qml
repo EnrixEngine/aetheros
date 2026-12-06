@@ -75,12 +75,22 @@ ApplicationWindow {
         elide: Text.ElideRight
     }
     component Caption: Text {
-        color: win.inkFaint
         font.family: win.face
         font.pixelSize: 11
         font.weight: Font.DemiBold
         font.letterSpacing: 1.4
         font.capitalization: Font.AllUppercase
+        // s'éclaire un instant quand on y arrive par son onglet
+        property real eclat: 0
+        function signaler() { eclair.restart() }
+        color: eclat > 0 ? Qt.tint(win.inkFaint, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, eclat)) : win.inkFaint
+        SequentialAnimation on eclat {
+            id: eclair
+            running: false
+            NumberAnimation { to: 1; duration: Theme.dureeBreve }
+            PauseAnimation { duration: 900 }
+            NumberAnimation { to: 0; duration: Theme.dureeLongue }
+        }
     }
     component Pill: Button {
         id: pill
@@ -586,20 +596,31 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                Molette {}
+                Molette { id: appsMolette; onBouge: appsFlick.lacher() }
+                onMovementStarted: lacher()
                 contentHeight: sectionsCol.implicitHeight + 84
-                // section lue : la dernière dont le titre est passé en haut (la dernière si on est en bas)
+                // section choisie d'un clic : la pilule y reste tant qu'on ne fait pas défiler soi-même
+                property int choisie: -1
+                // Section lue. Ligne de lecture : en haut de la vue au début de la page, en bas à la fin ;
+                // chaque section a ainsi son tour, même quand la page défile peu.
                 readonly property int rubrique: {
-                    var y = contentY, n = sectionsRep.count, r = 0
-                    if (n > 0 && contentHeight > height && y >= contentHeight - height - 2) return n - 1
-                    for (var i = 1; i < n; i++) { var it = sectionsRep.itemAt(i); if (it && it.y <= y + 30) r = i }
+                    var n = sectionsRep.count, r = 0
+                    if (choisie >= 0 && choisie < n) return choisie
+                    var max = Math.max(0, contentHeight - height)
+                    var ligne = contentY + 30 + (max > 0 ? Math.min(1, contentY / max) : 0) * Math.max(0, height - 144)
+                    for (var i = 1; i < n; i++) { var it = sectionsRep.itemAt(i); if (it && it.y <= ligne) r = i }
                     return r
                 }
                 function aller(i) {
                     var it = sectionsRep.itemAt(i)
+                    choisie = i
+                    appsMolette.glisse.stop()
+                    glisse.stop()
                     glisse.to = Math.max(0, Math.min(it ? it.y : 0, contentHeight - height))
-                    glisse.restart()
+                    glisse.start()
+                    if (it) it.signaler()
                 }
+                function lacher() { glisse.stop(); choisie = -1 }
                 NumberAnimation { id: glisse; target: appsFlick; property: "contentY"; duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement }
                 ColumnLayout {
                     id: sectionsCol
@@ -608,12 +629,14 @@ ApplicationWindow {
                     Repeater {
                         id: sectionsRep
                         model: backend.rayon === "applications" ? (win.d.sections || []) : []
+                        onModelChanged: appsFlick.choisie = -1
                         delegate: ColumnLayout {
                             id: section
                             required property var modelData
                             Layout.fillWidth: true
                             spacing: 10
-                            Caption { text: section.modelData.titre; Layout.topMargin: 8 }
+                            function signaler() { titreSection.signaler() }
+                            Caption { id: titreSection; text: section.modelData.titre; Layout.topMargin: 8 }
                             Label { visible: section.modelData.fiches.length === 0; text: section.modelData.vide || "Aucun résultat."; color: win.inkSoft; wrapMode: Text.WordWrap; elide: Text.ElideNone; Layout.fillWidth: true; Layout.rightMargin: 14 }
                             GridView {
                                 id: sgrid

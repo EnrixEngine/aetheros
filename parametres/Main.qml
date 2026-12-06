@@ -79,18 +79,31 @@ ApplicationWindow {
         var it = sections[i] ? sections[i].item : null
         return it ? Math.max(0, it.mapToItem(scroll.contentItem, 0, 0).y - 14) : 0
     }
+    // rubrique choisie d'un clic : la pilule y reste tant qu'on ne fait pas défiler soi-même
+    property int choisie: -1
     readonly property int section: {
+        if (choisie >= 0 && choisie < sections.length) return choisie
+        // Ligne de lecture : en haut de la vue au début de la page, en bas à la fin. Chaque rubrique
+        // a ainsi son tour, même sur une page qui défile peu.
+        var max = Math.max(0, scroll.contentHeight - scroll.height)
         var y = scroll.contentY, last = 0
-        if (scroll.contentHeight > scroll.height && y >= scroll.contentHeight - scroll.height - 2) return sections.length - 1
+        var ligne = y + 30 + (max > 0 ? Math.min(1, y / max) : 0) * Math.max(0, scroll.height - 164)
         for (var i = 1; i < sections.length; i++)
-            if (sectionY(i) <= y + 30) last = i
+            if (sectionY(i) <= ligne) last = i
         return last
     }
     function reveal(i) {
-        scroll.gliding = true
-        scroll.contentY = Math.min(sectionY(i), Math.max(0, scroll.contentHeight - scroll.height))
-        scroll.gliding = false
+        choisie = i
+        molette.glisse.stop()
+        glisse.stop()
+        glisse.to = Math.min(sectionY(i), Math.max(0, scroll.contentHeight - scroll.height))
+        glisse.start()
+        // la rubrique visée s'éclaire un instant : on la repère même si la page ne peut pas l'amener en haut
+        if (sections[i] && sections[i].item) sections[i].item.signaler()
     }
+    // on reprend la main (molette, glisser, barre de défilement) : la pilule suit de nouveau la lecture
+    function lacher() { glisse.stop(); choisie = -1 }
+    NumberAnimation { id: glisse; target: scroll; property: "contentY"; duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement }
 
     readonly property var pages: [
         { key: "systeme", groupe: "appareil", mots: "à propos stockage disque mémoire ram processeur carte graphique noyau version", title: "Système", sub: "Votre appareil et la version d'AetherOS",
@@ -129,7 +142,7 @@ ApplicationWindow {
         // Sous Wayland, une fenêtre ne peut pas se placer elle-même au premier plan : on la rouvre.
         function onRaiseRequested() { win.hide(); reopen.restart() }
         function onNoticeChanged() { if (backend.notice.text) noticeTimer.restart() }
-        function onPageChanged() { scroll.contentY = 0 }
+        function onPageChanged() { win.lacher(); scroll.contentY = 0 }
     }
     Timer { id: reopen; interval: 60; onTriggered: { win.show(); win.raise(); win.requestActivate() } }
     Timer { id: noticeTimer; interval: 5000; onTriggered: backend.clearNotice() }
@@ -166,7 +179,6 @@ ApplicationWindow {
     }
 
     component Caption: Text {
-        color: win.inkFaint
         font.family: win.face
         font.pixelSize: 11
         font.weight: Font.DemiBold
@@ -174,6 +186,17 @@ ApplicationWindow {
         font.capitalization: Font.AllUppercase
         Layout.topMargin: 6
         readonly property bool isCaption: true      // repère pour les onglets du bas
+        // s'éclaire un instant quand on y arrive par son onglet
+        property real eclat: 0
+        function signaler() { eclair.restart() }
+        color: eclat > 0 ? Qt.tint(win.inkFaint, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, eclat)) : win.inkFaint
+        SequentialAnimation on eclat {
+            id: eclair
+            running: false
+            NumberAnimation { to: 1; duration: Theme.dureeBreve }
+            PauseAnimation { duration: 900 }
+            NumberAnimation { to: 0; duration: Theme.dureeLongue }
+        }
     }
 
     component Card: Rectangle {
@@ -625,13 +648,13 @@ ApplicationWindow {
             // Rendu dans une couche : les icônes dessinées (Shape) ne dépassent plus du cadre
             layer.enabled: true
             boundsBehavior: Flickable.StopAtBounds
-            Molette {}
-            Behavior on contentY { enabled: scroll.gliding; NumberAnimation { duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement } }
+            Molette { id: molette; onBouge: win.lacher() }
+            onMovementStarted: win.lacher()
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
+                onPressedChanged: if (pressed) win.lacher()
                 contentItem: Rectangle { implicitWidth: 5; radius: 2.5; color: win.veil(0.18) }
             }
-            property bool gliding: false
 
             ColumnLayout {
                 id: body

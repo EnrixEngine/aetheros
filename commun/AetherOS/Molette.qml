@@ -11,6 +11,7 @@ WheelHandler {
                             : parent && parent.parent instanceof Flickable ? parent.parent : null
     property real pas: 132              // pixels par cran de molette
     property real but: 0                // où le défilement en cours s'arrête
+    signal bouge()                      // la molette vient de faire défiler
 
     target: null
     acceptedDevices: PointerDevice.Mouse
@@ -26,6 +27,7 @@ WheelHandler {
             return
         const depart = glisse.running ? but : cible.contentY
         but = Math.max(debut, Math.min(fin, depart - crans * pas))
+        bouge()
         cible.cancelFlick()
         glisse.to = but
         glisse.restart()
