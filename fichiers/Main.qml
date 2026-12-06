@@ -10,9 +10,9 @@ import AetherOS
 ApplicationWindow {
     id: win
     visible: true
-    title: backend.titre + " – Fichiers"
-    width: 1120
-    height: 720
+    title: c.actif ? c.titre : backend.titre + " – Fichiers"
+    width: c.actif ? 980 : 1120
+    height: c.actif ? 640 : 720
     minimumWidth: 720
     minimumHeight: 460
     color: dark ? "#05060a" : "#e9edf3"
@@ -27,6 +27,9 @@ ApplicationWindow {
     function veil(a) { return dark ? Qt.rgba(1, 1, 1, a) : Qt.rgba(0, 0, 0, a * 0.75) }
 
     readonly property var e: backend.etat
+    // fenêtre « choisir un fichier » ouverte pour une autre application (navigateur, messagerie…)
+    readonly property var c: backend.choix
+    function valider(remplacer) { backend.valider(c.mode === "enregistrer" ? nomFichier.text : "", remplacer === true) }
     readonly property bool cepc: backend.lieu === "cepc"
     readonly property bool corbeille: backend.lieu === "corbeille"
     readonly property bool occupe: backend.travail.texte !== ""
@@ -88,6 +91,7 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+Right"; onActivated: backend.avancer() }
     Shortcut { sequence: "Alt+Up"; onActivated: backend.monter() }
     Shortcut { sequence: "F5"; onActivated: backend.relire() }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: win.c.actif && win.renomme < 0 && !saisie.visible && !recherche.activeFocus && !nomFichier.activeFocus && !remplacement.visible; onActivated: win.valider() }
     Shortcut { sequence: "Ctrl+L"; onActivated: saisie.ouvrir() }
     Shortcut { sequence: "Ctrl+F"; onActivated: recherche.forceActiveFocus() }
     Shortcut { sequence: "Ctrl+H"; onActivated: backend.setCaches(!win.e.caches) }
@@ -180,18 +184,21 @@ ApplicationWindow {
         id: bouton
         property string texte: ""
         property bool alerte: false
+        property bool principal: false     // le geste attendu : plein, à la couleur d'accent
         signal active()
         implicitWidth: libelle.implicitWidth + 28; implicitHeight: 32
         opacity: enabled ? 1 : 0.35
         Rectangle {
             anchors.fill: parent
             radius: Theme.rayonBouton
-            color: zoneBouton.containsMouse ? win.veil(0.12) : win.veil(0.07)
-            border.width: 1
+            color: bouton.principal ? (zoneBouton.containsMouse ? Qt.lighter(Theme.accent, 1.12) : Theme.accent)
+                                    : zoneBouton.containsMouse ? win.veil(0.12) : win.veil(0.07)
+            border.width: bouton.principal ? 0 : 1
             border.color: win.veil(0.08)
             scale: zoneBouton.pressed ? Theme.enfonce : 1
         }
-        Label { id: libelle; anchors.centerIn: parent; text: bouton.texte; font.weight: Font.Medium; color: bouton.alerte ? Theme.red : win.ink }
+        Label { id: libelle; anchors.centerIn: parent; text: bouton.texte; font.weight: bouton.principal ? Font.DemiBold : Font.Medium
+                color: bouton.principal ? Theme.surAccent : bouton.alerte ? Theme.red : win.ink }
         MouseArea { id: zoneBouton; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bouton.active() }
     }
     // ligne de la colonne de gauche
@@ -354,6 +361,56 @@ ApplicationWindow {
         }
     }
 
+    // « Enregistrer » sur un nom déjà pris : c'est l'application qui écrira le fichier, on demande avant
+    Popup {
+        id: remplacement
+        property string nom: ""
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 400
+        padding: 22
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: "Remplacer ce fichier ?"; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Label { text: "« " + remplacement.nom + " » existe déjà dans ce dossier. Son contenu actuel sera perdu."; color: win.inkSoft; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            RowLayout {
+                Layout.topMargin: 12
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Bouton { texte: "Annuler"; onActive: remplacement.close() }
+                Bouton { texte: "Remplacer"; alerte: true; onActive: { remplacement.close(); win.valider(true) } }
+            }
+        }
+    }
+    Popup {
+        id: menuFiltres
+        padding: 6
+        background: Rectangle { radius: 12; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: Column {
+            Repeater {
+                model: win.c.filtres
+                delegate: Rectangle {
+                    id: ligneFiltre
+                    required property string modelData
+                    required property int index
+                    width: Math.max(220, texteFiltre.implicitWidth + 28); height: 32; radius: 8
+                    color: zoneFiltre.containsMouse ? win.veil(0.08) : "transparent"
+                    Label { id: texteFiltre; x: 12; anchors.verticalCenter: parent.verticalCenter; text: ligneFiltre.modelData
+                            color: ligneFiltre.index === backend.choixFiltre ? Theme.accentInk : win.ink }
+                    MouseArea { id: zoneFiltre; anchors.fill: parent; hoverEnabled: true; onClicked: { backend.setChoixFiltre(ligneFiltre.index); menuFiltres.close() } }
+                }
+            }
+        }
+    }
+    Connections {
+        target: backend
+        function onRemplacerDemande(nom) { remplacement.nom = nom; remplacement.open() }
+        // « Enregistrer sous » : cliquer un fichier reprend son nom
+        function onEtatChanged() { if (win.c.mode === "enregistrer") { var n = backend.nomChoisi(); if (n !== "") nomFichier.text = n } }
+    }
+
     Fond { anchors.fill: parent; source: backend.fond }
     // la fenêtre n'a pas la barre de titre du système : on l'attrape par le haut du panneau
     Poignee { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 74 }
@@ -384,7 +441,8 @@ ApplicationWindow {
                 }
                 Rectangle { x: 9.8; y: 13.6; width: 2.4; height: 2.4; radius: 1.2; color: Theme.accent }
             }
-            Label { text: "Fichiers"; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.inkSoft; Layout.rightMargin: 14 }
+            Label { text: win.c.actif ? win.c.titre : "Fichiers"; font.pixelSize: 14; font.weight: Font.DemiBold; color: win.c.actif ? win.ink : win.inkSoft
+                    elide: Text.ElideRight; Layout.maximumWidth: 240; Layout.rightMargin: 14 }
             Outil { trace: win.traces.retour; nom: "Retour (Alt+←)"; enabled: backend.peutReculer; onActive: backend.reculer() }
             Outil { trace: win.traces.suivant; nom: "Suivant (Alt+→)"; enabled: backend.peutAvancer; onActive: backend.avancer() }
             Outil { trace: win.traces.parent; nom: "Dossier parent (Alt+↑)"; enabled: backend.peutMonter; onActive: backend.monter() }
@@ -537,7 +595,7 @@ ApplicationWindow {
         Item {
             id: contenu
             anchors.top: horizon.bottom
-            anchors.bottom: bas.top
+            anchors.bottom: barreChoix.visible ? barreChoix.top : bas.top
             anchors.left: colonne.right
             anchors.right: parent.right
             anchors.leftMargin: 1
@@ -998,6 +1056,58 @@ ApplicationWindow {
                 Keys.onRightPressed: (event) => { if (win.e.vue === "icones") win.deplacer(1, event.modifiers & Qt.ShiftModifier) }
                 Keys.onReturnPressed: { if (win.courant >= 0 && win.renomme < 0) backend.ouvrir(win.courant) }
                 focus: true
+            }
+        }
+
+        // ------------------------------------------------------------ choisir un fichier : nom, types acceptés, boutons
+        Item {
+            id: barreChoix
+            visible: win.c.actif
+            anchors.bottom: bas.top
+            anchors.left: colonne.right
+            anchors.right: parent.right
+            height: 60
+            Rectangle { anchors.top: parent.top; x: 13; width: parent.width - 26; height: 1; color: win.veil(0.06) }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 26
+                anchors.rightMargin: 20
+                spacing: 10
+                Label { visible: win.c.mode === "enregistrer"; text: "Nom"; color: win.inkSoft }
+                TextField {
+                    id: nomFichier
+                    visible: win.c.mode === "enregistrer"
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    text: win.c.nom
+                    font.family: "Inter"; font.pixelSize: 13
+                    color: win.ink
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.surAccent
+                    leftPadding: 10; rightPadding: 10
+                    background: Rectangle { radius: Theme.rayonBouton; color: win.veil(0.06); border.width: 1; border.color: nomFichier.activeFocus ? Theme.accentInk : win.veil(0.1) }
+                    onAccepted: win.valider()
+                    Component.onCompleted: if (visible) { forceActiveFocus(); var p = text.lastIndexOf("."); select(0, p > 0 ? p : text.length) }
+                }
+                Label {
+                    visible: win.c.mode !== "enregistrer"
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                    color: win.inkSoft
+                    text: win.c.mode === "dossier" ? (win.cepc || win.corbeille ? "Ouvrez le dossier voulu" : "Dossier : " + backend.titre)
+                        : win.e.choisis > 0 ? win.e.choisis + (win.e.choisis > 1 ? " fichiers choisis" : " fichier choisi") : "Choisissez un fichier"
+                }
+                Bouton {
+                    id: boutonFiltres
+                    visible: win.c.filtres.length > 0
+                    texte: (win.c.filtres[backend.choixFiltre] || "") + (win.c.filtres.length > 1 ? "  ▾" : "")
+                    Layout.maximumWidth: 260
+                    enabled: win.c.filtres.length > 1
+                    opacity: 1
+                    onActive: { var p = boutonFiltres.mapToItem(null, 0, 0); menuFiltres.x = p.x; menuFiltres.y = p.y - menuFiltres.implicitHeight - 6; menuFiltres.open() }
+                }
+                Bouton { texte: "Annuler"; onActive: backend.annulerChoix() }
+                Bouton { texte: win.c.accepter; principal: true; onActive: win.valider() }
             }
         }
 

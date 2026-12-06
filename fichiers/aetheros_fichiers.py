@@ -11,6 +11,8 @@ Rien n'est jamais écrasé : une copie ou un déplacement vers un nom déjà pri
 (« nom (2) »). Supprimer envoie à la corbeille.
 """
 import datetime
+import fnmatch
+import json
 import os
 import re
 import shutil
@@ -197,6 +199,8 @@ class Backend(QObject):
     travailChanged = Signal()
     pressePapiersChanged = Signal()
     raiseRequested = Signal()
+    choixChanged = Signal()          # filtre de la fenêtre « choisir un fichier »
+    remplacerDemande = Signal(str)   # enregistrer sous un nom qui existe déjà
     renommerDemande = Signal(int)    # rang de l'entrée dont le nom passe en saisie
     montrer = Signal(int)            # rang à amener à l'écran
     _lu = Signal(int, object, str)
@@ -206,8 +210,13 @@ class Backend(QObject):
     _fini = Signal(str)
     _aller = Signal(str)
 
-    def __init__(self, depart=""):
+    def __init__(self, depart="", choix=None):
         super().__init__()
+        # Fenêtre « choisir un fichier » ouverte pour une autre application (voir aetheros-portail) :
+        # mode « ouvrir », « enregistrer » ou « dossier », titre, filtres. None : explorateur ordinaire.
+        self._choix = choix
+        self._choix_filtre = max(0, min(int((choix or {}).get("filtre", 0)), len((choix or {}).get("filtres", [])) - 1))
+        self.reponse = None               # ce que la fenêtre rend à l'application
         self._dark = P.is_dark()
         self._dossiers = dossiers_personnels()
         self._disques = []
@@ -439,6 +448,11 @@ class Backend(QObject):
         plat = lambda t: "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c)).casefold()  # noqa: E731
         f = plat(self._filtre.strip())
         fiches = [x for x in self._toutes if f in plat(x["nom"])] if mot else list(self._toutes)
+        motifs = self._motifs()
+        if motifs:
+            fiches = [x for x in fiches if x["dossier"] or convient(x["nom"], *motifs)]
+        if self._choix and self._choix["mode"] == "dossier":
+            fiches = [x for x in fiches if x["dossier"]]
         self._entrees.remplacer(trier(fiches, self._tri, self._inverse))
         self._ancre = -1
         self.etatChanged.emit()
@@ -521,6 +535,9 @@ class Backend(QObject):
         f = self._entrees.fiches[rang]
         if f["dossier"]:
             self._ouvrir_lieu(f["chemin"])
+        elif self._choix:
+            self.choisir(rang, False, False)
+            self.valider(f["nom"], False)
         else:
             lancer(["xdg-open", f["chemin"]])
 
@@ -586,6 +603,8 @@ class Backend(QObject):
         n = len(self._entrees.fiches)
         if not 0 <= rang < n:
             return
+        if self._choix and not (self._choix["mode"] == "ouvrir" and self._choix.get("plusieurs")):
+            ajouter = etendre = False
         if etendre and 0 <= self._ancre < n:
             a, b = sorted((self._ancre, rang))
             if not ajouter:
@@ -623,6 +642,87 @@ class Backend(QObject):
 
     def _choisis(self):
         return [f["chemin"] for f in self._entrees.fiches if f["choisi"]]
+
+    # ---- fenêtre « choisir un fichier » d'une autre application
+    @Property("QVariantMap", constant=True)
+    def choix(self):
+        c = self._choix or {}
+        mode = c.get("mode", "")
+        return {"actif": bool(c), "mode": mode, "titre": c.get("titre", ""), "nom": c.get("nom", ""),
+                "accepter": c.get("accepter") or {"ouvrir": "Ouvrir", "enregistrer": "Enregistrer",
+                                                  "dossier": "Choisir ce dossier"}.get(mode, ""),
+                "filtres": [f.get("nom", "") for f in c.get("filtres", [])]}
+
+    @Property(int, notify=choixChanged)
+    def choixFiltre(self):
+        return self._choix_filtre
+
+    @Slot(int)
+    def setChoixFiltre(self, rang):
+        if self._choix and 0 <= rang < len(self._choix.get("filtres", [])) and rang != self._choix_filtre:
+            self._choix_filtre = rang
+            self.choixChanged.emit()
+            self._montrer()
+
+    def _motifs(self):
+        """(motifs de nom, types) du filtre en cours ; rien hors de la fenêtre de choix."""
+        filtres = (self._choix or {}).get("filtres", [])
+        if not filtres:
+            return None
+        f = filtres[self._choix_filtre]
+        return f.get("motifs", []), f.get("mimes", [])
+
+    @Slot(result=str)
+    def nomChoisi(self):
+        """Le nom du seul fichier choisi (pour le reprendre dans « Enregistrer sous »)."""
+        choisis = [f for f in self._entrees.fiches if f["choisi"]]
+        return choisis[0]["nom"] if len(choisis) == 1 and not choisis[0]["dossier"] else ""
+
+    @Slot(str, bool)
+    def valider(self, nom, remplacer):
+        """Le bouton « Ouvrir », « Enregistrer » ou « Choisir ce dossier »."""
+        if not self._choix:
+            return
+        mode = self._choix["mode"]
+        choisis = [f for f in self._entrees.fiches if f["choisi"]]
+        ici = self._lieu if self._lieu not in (CEPC, CORBEILLE) else ""
+        if mode == "ouvrir":
+            if len(choisis) == 1 and choisis[0]["dossier"]:
+                self._ouvrir_lieu(choisis[0]["chemin"])
+                return
+            chemins = [f["chemin"] for f in choisis if not f["dossier"]]
+            if not chemins:
+                self._on_dit("Choisissez d'abord un fichier.")
+                return
+        elif mode == "dossier":
+            chemins = [choisis[0]["chemin"]] if len(choisis) == 1 and choisis[0]["dossier"] else [ici] if ici else []
+            if not chemins:
+                self._on_dit("Ouvrez d'abord le dossier voulu.")
+                return
+        else:
+            nom = nom.strip()
+            if not ici or not os.access(ici, os.W_OK):
+                self._on_dit("On ne peut pas enregistrer ici : ouvrez un dossier à vous.")
+                return
+            if not nom or "/" in nom or nom in (".", ".."):
+                self._on_dit("Donnez un nom au fichier (sans « / »).")
+                return
+            chemin = os.path.join(ici, nom)
+            if os.path.isdir(chemin):
+                self._ouvrir_lieu(chemin)
+                return
+            if os.path.lexists(chemin) and not remplacer:
+                self.remplacerDemande.emit(nom)
+                return
+            chemins = [chemin]
+        self.reponse = {"uris": [QUrl.fromLocalFile(c).toString(QUrl.FullyEncoded) for c in chemins],
+                        "filtre": self._choix_filtre}
+        QGuiApplication.quit()
+
+    @Slot()
+    def annulerChoix(self):
+        if self._choix:
+            QGuiApplication.quit()
 
     # ---- gestes sur les fichiers
     @Slot()
@@ -894,6 +994,17 @@ class Backend(QObject):
         lancer([sys.executable, os.path.abspath(__file__), "--nouvelle"] + ([lieu] if lieu else []))
 
 
+def convient(nom, motifs, mimes):
+    """Le fichier passe-t-il le filtre choisi : par son nom (« *.png ») ou par son type (« image/* ») ?"""
+    bas = nom.casefold()
+    if any(fnmatch.fnmatchcase(bas, m.casefold()) for m in motifs):
+        return True
+    if not mimes:
+        return False
+    genre = MIMES.mimeTypeForFile(nom, QMimeDatabase.MatchExtension)
+    return any(genre.inherits(m) if "*" not in m else fnmatch.fnmatchcase(genre.name(), m) for m in mimes)
+
+
 def vignette_glisser(chemins):
     """Ce qu'on voit au bout de la souris pendant le geste : l'image elle-même pour une image,
     sinon une étiquette avec le nom (ou le nombre d'éléments)."""
@@ -951,7 +1062,30 @@ def lieu_demande(arguments):
     return ""
 
 
+def choix_demande(arguments):
+    """« --choisir '{…}' » : la demande d'une autre application, passée par aetheros-portail.
+    Rend None hors de ce mode, ou la demande remise d'aplomb."""
+    if "--choisir" not in arguments:
+        return None
+    try:
+        c = json.loads(arguments[arguments.index("--choisir") + 1])
+    except (IndexError, ValueError):
+        c = {}
+    if not isinstance(c, dict):
+        c = {}
+    c["mode"] = c.get("mode") if c.get("mode") in ("ouvrir", "enregistrer", "dossier") else "ouvrir"
+    c["titre"] = str(c.get("titre") or {"ouvrir": "Ouvrir un fichier", "enregistrer": "Enregistrer sous",
+                                         "dossier": "Choisir un dossier"}[c["mode"]])
+    c["filtres"] = [f for f in c.get("filtres") or [] if isinstance(f, dict) and (f.get("motifs") or f.get("mimes"))]
+    return c
+
+
 def main():
+    choix = choix_demande(sys.argv[1:])
+    if choix is not None:
+        # le dossier de départ : celui que l'application propose, sinon l'accueil
+        voulu = str(choix.get("dossier") or "")
+        sys.argv = [sys.argv[0], "--nouvelle", voulu if os.path.isdir(voulu) else HOME]
     depart = lieu_demande(sys.argv[1:])
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Fichiers")
@@ -972,7 +1106,7 @@ def main():
         serveur = QLocalServer()
         serveur.listen(SOCKET)
 
-    backend = Backend(depart)
+    backend = Backend(depart, choix)
 
     def reveil():
         conn = serveur.nextPendingConnection()
@@ -998,7 +1132,11 @@ def main():
         if os.path.isdir(reel):
             backend._veille.addPath(reel)
         backend._lire()
-    return app.exec()
+    code = app.exec()
+    if choix is not None:
+        # la réponse pour aetheros-portail : les adresses choisies, ou l'abandon (fenêtre fermée)
+        print(json.dumps(backend.reponse or {"annule": True}), flush=True)
+    return code
 
 
 if __name__ == "__main__":

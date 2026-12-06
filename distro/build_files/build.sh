@@ -90,6 +90,25 @@ systemctl enable aetheros-import.service
 systemctl enable aetheros-demarrage.service
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
 chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel /usr/libexec/aetheros-capture
+
+# « Choisir un fichier » dans les applications (navigateur, messagerie…) : notre explorateur à la
+# place de la fenêtre de KDE. Les demandes passent par xdg-desktop-portal ; on lui dit de confier la
+# partie fichiers à aetheros-portail, et tout le reste à KDE comme avant (aetheros-portail lui
+# repasse aussi la demande si notre fenêtre ne s'ouvre pas). Un fichier de /etc remplace en entier
+# celui de /usr/share : on repart donc du sien.
+chmod 755 /usr/libexec/aetheros-portail
+mkdir -p /etc/xdg-desktop-portal
+portails=/etc/xdg-desktop-portal/kde-portals.conf
+if [ -f /usr/share/xdg-desktop-portal/kde-portals.conf ]; then
+    grep -v '^org\.freedesktop\.impl\.portal\.FileChooser=' /usr/share/xdg-desktop-portal/kde-portals.conf > "$portails"
+else
+    printf '[preferred]\ndefault=kde\n' > "$portails"
+fi
+grep -q '^\[preferred\]$' "$portails"
+sed -i 's/^\[preferred\]$/[preferred]\norg.freedesktop.impl.portal.FileChooser=aetheros;kde/' "$portails"
+grep -q '^org.freedesktop.impl.portal.FileChooser=aetheros;kde$' "$portails"
+cat "$portails"
+/usr/bin/python3 -c 'import gi; from gi.repository import Gio, GLib'
 systemctl enable aetheros-yara.timer
 
 # Plusieurs écrans : la souris passe de l'un à l'autre sans accrocher. D'origine, KWin retient le

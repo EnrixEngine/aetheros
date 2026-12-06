@@ -1,0 +1,166 @@
+#!/usr/bin/python3
+"""La fenêtre « choisir un fichier » des applications, à l'interface d'AetherOS.
+
+Quand un navigateur ou une autre application demande au système d'ouvrir ou d'enregistrer un fichier,
+la demande passe par xdg-desktop-portal, qui la confie à un service du bureau. Ce service-ci prend la
+partie « fichiers » (org.freedesktop.impl.portal.FileChooser) et ouvre notre explorateur en mode
+choix (aetheros-fichiers --choisir), à la place de la fenêtre de KDE. Le reste des portails (captures,
+impression, comptes…) reste à KDE : voir /etc/xdg-desktop-portal/kde-portals.conf.
+
+Si notre fenêtre ne peut pas s'ouvrir, la demande est repassée telle quelle au service de KDE :
+l'application obtient toujours une fenêtre.
+
+Démarré à la demande par D-Bus, il s'arrête tout seul quand il n'a plus rien à faire.
+"""
+import json
+import os
+import sys
+
+import gi
+from gi.repository import Gio, GLib  # noqa: E402
+
+NOM = "org.freedesktop.impl.portal.desktop.aetheros"
+CHEMIN = "/org/freedesktop/portal/desktop"
+KDE = "org.freedesktop.impl.portal.desktop.kde"
+FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
+REPOS = 90      # secondes sans demande avant de s'arrêter
+
+ARGS = """<arg type="o" name="handle" direction="in"/><arg type="s" name="app_id" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/><arg type="s" name="title" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="u" name="response" direction="out"/><arg type="a{sv}" name="results" direction="out"/>"""
+INTERFACES = Gio.DBusNodeInfo.new_for_xml(f"""<node>
+  <interface name="org.freedesktop.impl.portal.FileChooser">
+    <method name="OpenFile">{ARGS}</method>
+    <method name="SaveFile">{ARGS}</method>
+    <method name="SaveFiles">{ARGS}</method>
+  </interface>
+  <interface name="org.freedesktop.impl.portal.Request">
+    <method name="Close"/>
+  </interface>
+</node>""")
+
+boucle = GLib.MainLoop()
+en_cours = {}       # chemin de la demande -> (processus, numéro d'enregistrement de l'objet Request)
+dernier = [GLib.get_monotonic_time()]
+
+
+def chemin_octets(valeur):
+    """Un chemin transmis en octets terminés par zéro (type « ay » du portail)."""
+    return bytes(valeur or []).rstrip(b"\0").decode("utf-8", "replace")
+
+
+def demande(methode, titre, options):
+    """Les options du portail, traduites pour aetheros-fichiers --choisir."""
+    filtres = []
+    for nom, regles in options.get("filters") or []:
+        filtres.append({"nom": nom, "motifs": [m for genre, m in regles if genre == 0],
+                        "mimes": [m for genre, m in regles if genre == 1]})
+    courant = options.get("current_filter")
+    rang = next((i for i, f in enumerate(filtres) if courant and f["nom"] == courant[0]), 0)
+    if methode == "OpenFile":
+        mode = "dossier" if options.get("directory") else "ouvrir"
+    else:
+        mode = "enregistrer" if methode == "SaveFile" else "dossier"
+    dossier = chemin_octets(options.get("current_folder"))
+    nom = options.get("current_name") or ""
+    fichier = chemin_octets(options.get("current_file"))
+    if fichier:
+        dossier, nom = dossier or os.path.dirname(fichier), nom or os.path.basename(fichier)
+    return {"mode": mode, "titre": titre, "plusieurs": bool(options.get("multiple")), "nom": nom,
+            "dossier": dossier, "filtres": filtres, "filtre": rang, "accepter": options.get("accept_label") or ""}
+
+
+def resultats(methode, options, reponse):
+    """La réponse d'aetheros-fichiers, au format du portail."""
+    uris = list(reponse.get("uris") or [])
+    if methode == "SaveFiles":      # un dossier a été choisi : un fichier par nom demandé, dedans
+        noms = [chemin_octets(n) for n in options.get("files") or []]
+        uris = [uris[0].rstrip("/") + "/" + GLib.uri_escape_string(n, None, True) for n in noms] if uris else []
+    rendu = {"uris": GLib.Variant("as", uris)}
+    filtres = options.get("filters") or []
+    rang = reponse.get("filtre", 0)
+    if filtres and 0 <= rang < len(filtres):
+        rendu["current_filter"] = GLib.Variant("(sa(us))", filtres[rang])
+    return rendu
+
+
+def repondre(appel, code, rendu=None):
+    appel.return_value(GLib.Variant("(ua{sv})", (code, rendu or {})))
+
+
+def a_kde(connexion, methode, parametres, appel):
+    """Notre fenêtre n'a pas pu s'ouvrir : la demande va au service de KDE, sans rien changer."""
+    def retour(source, resultat):
+        try:
+            appel.return_value(source.call_finish(resultat))
+        except GLib.Error:
+            repondre(appel, 2)
+    connexion.call(KDE, CHEMIN, "org.freedesktop.impl.portal.FileChooser", methode, parametres,
+                   GLib.VariantType.new("(ua{sv})"), Gio.DBusCallFlags.NONE, GLib.MAXINT, None, retour)
+
+
+def choisir(connexion, methode, parametres, appel):
+    poignee, _appli, _parent, titre, options = parametres.unpack()
+    try:
+        processus = Gio.Subprocess.new([FICHIERS, "--choisir", json.dumps(demande(methode, titre, options))],
+                                       Gio.SubprocessFlags.STDOUT_PIPE)
+    except GLib.Error:
+        a_kde(connexion, methode, parametres, appel)
+        return
+
+    def fermer(_c, _expediteur, _chemin, _interface, _nom, _parametres, fermeture):
+        # l'application a retiré sa demande : la fenêtre se ferme
+        processus.force_exit()
+        fermeture.return_value(None)
+    try:
+        numero = connexion.register_object(poignee, INTERFACES.interfaces[1], fermer, None, None)
+    except GLib.Error:
+        numero = 0
+    en_cours[poignee] = (processus, numero)
+
+    def fini(source, resultat):
+        dernier[0] = GLib.get_monotonic_time()
+        en_cours.pop(poignee, None)
+        if numero:
+            connexion.unregister_object(numero)
+        try:
+            _ok, sortie, _ = source.communicate_utf8_finish(resultat)
+            reponse = json.loads((sortie or "").strip().splitlines()[-1])
+        except (GLib.Error, ValueError, IndexError):
+            reponse = None
+        if not isinstance(reponse, dict):
+            if source.get_if_signaled():        # fermée par l'application elle-même
+                repondre(appel, 1)
+            else:                               # notre fenêtre n'a rien rendu : celle de KDE prend le relais
+                a_kde(connexion, methode, parametres, appel)
+        elif reponse.get("uris"):
+            repondre(appel, 0, resultats(methode, options, reponse))
+        else:
+            repondre(appel, 1)                  # abandon
+    processus.communicate_utf8_async(None, None, fini)
+
+
+def appel_recu(connexion, _expediteur, _chemin, _interface, methode, parametres, appel):
+    dernier[0] = GLib.get_monotonic_time()
+    choisir(connexion, methode, parametres, appel)
+
+
+def veille():
+    if not en_cours and GLib.get_monotonic_time() - dernier[0] > REPOS * 1_000_000:
+        boucle.quit()
+        return False
+    return True
+
+
+def main():
+    connexion = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    connexion.register_object(CHEMIN, INTERFACES.interfaces[0], appel_recu, None, None)
+    Gio.bus_own_name_on_connection(connexion, NOM, Gio.BusNameOwnerFlags.NONE, None, lambda *_: boucle.quit())
+    GLib.timeout_add_seconds(30, veille)
+    boucle.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
