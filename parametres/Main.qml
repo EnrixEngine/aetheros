@@ -385,9 +385,11 @@ ApplicationWindow {
             text: ch.model && ch.model[ch.current] ? ch.model[ch.current].label : ""
         }
         Glyph { id: chevron; d: "M6 8l4 4 4-4"; tint: win.inkSoft; anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter }
-        MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.open() }
+        MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.opened ? pop.close() : pop.open() }
         Popup {
             id: pop
+            // un clic sur le bandeau ne ferme pas la liste par-dessous (elle se rouvrirait aussitôt) : c'est le bandeau qui la referme
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
             // vers le bas, sauf s'il n'y a pas la place avant le bord de la fenêtre
             property bool dessus: false
             readonly property real prevue: Math.min((ch.model ? ch.model.length : 0) * 32 + 12, 268)
@@ -493,6 +495,7 @@ ApplicationWindow {
         property int plancher: 0            // vitesse la plus basse permise (%)
         property int alerte: 85             // à partir de cette température, tout tourne à fond
         property real mesure: -1            // température suivie en ce moment (°C), -1 si inconnue
+        property real actuelle: -1          // vitesse demandée au ventilateur en ce moment (%), -1 si inconnue
         signal change(var points)
         readonly property int tMin: 20
         readonly property int tMax: alerte + 6
@@ -513,6 +516,8 @@ ApplicationWindow {
         function part(y) { return (1 - (y - haut) / lh) * 100 }
         function vitesse(i) { return Math.max(plancher, Math.min(100, points[i][1])) }
         function pres(x, y) {
+            if (plate && x >= gauche && x <= px(alerte))        // à plat : toute la ligne se saisit, pas seulement ses points
+                return Math.abs(py(vitesse(0)) - y) < 14 ? 0 : -1
             var mieux = -1, d = 16 * 16
             for (var i = 0; i < points.length; i++) {
                 var dx = px(points[i][0]) - x, dy = py(vitesse(i)) - y
@@ -521,9 +526,17 @@ ApplicationWindow {
             return mieux
         }
         function copie() { return points.map(q => [q[0], q[1]]) }
+        // à plat : la même vitesse à toutes les températures. Tirer un point déplace alors toute la ligne.
+        readonly property bool plate: { for (var i = 1; i < points.length; i++) if (vitesse(i) !== vitesse(0)) return false; return points.length > 1 }
         function deplacer(i, x, y) {
             var l = copie()
             var t = Math.round(temp(x)), v = Math.round(part(y))
+            if (plate) {
+                v = Math.max(plancher, Math.min(100, v))
+                if (vitesse(0) === v) return
+                change(l.map(q => [q[0], v]))
+                return
+            }
             t = Math.max(i > 0 ? l[i - 1][0] + 1 : tMin, Math.min(i < l.length - 1 ? l[i + 1][0] - 1 : alerte, t))
             v = Math.max(plancher, Math.min(100, v))
             if (l[i][0] === t && l[i][1] === v) return
@@ -536,7 +549,7 @@ ApplicationWindow {
                 if (l.length <= 2) return
                 l.splice(i, 1)
             } else {
-                var t = Math.round(temp(x)), v = Math.max(plancher, Math.min(100, Math.round(part(y))))
+                var t = Math.round(temp(x)), v = plate ? vitesse(0) : Math.max(plancher, Math.min(100, Math.round(part(y))))
                 if (l.length >= 8 || t < tMin || t > alerte) return
                 for (var k = 0; k < l.length; k++) if (l[k][0] === t) return
                 l.push([t, v])
@@ -546,6 +559,7 @@ ApplicationWindow {
         }
         onPointsChanged: toile.requestPaint()
         onMesureChanged: toile.requestPaint()
+        onActuelleChanged: toile.requestPaint()
         onAlerteChanged: toile.requestPaint()
         onPlancherChanged: toile.requestPaint()
         Connections { target: win; function onDarkChanged() { toile.requestPaint() } }
@@ -607,6 +621,11 @@ ApplicationWindow {
                     c.setLineDash([3, 4])
                     c.beginPath(); c.moveTo(xm, y0); c.lineTo(xm, y1); c.stroke()
                     c.setLineDash([])
+                    // là où le ventilateur en est vraiment : il rejoint la courbe par paliers
+                    if (cb.actuelle >= 0) {
+                        c.beginPath(); c.arc(xm, cb.py(Math.min(100, cb.actuelle)), 4, 0, 2 * Math.PI)
+                        c.fillStyle = win.ink; c.fill()
+                    }
                 }
             }
         }
@@ -619,7 +638,7 @@ ApplicationWindow {
             model: cb.points.length
             delegate: Rectangle {
                 required property int index
-                readonly property bool vif: cb.montre === index
+                readonly property bool vif: cb.montre === index || (cb.plate && cb.montre >= 0)
                 x: cb.px(cb.points[index][0]) - width / 2
                 y: cb.py(cb.vitesse(index)) - height / 2
                 width: vif ? 16 : 12; height: width; radius: width / 2
@@ -635,15 +654,15 @@ ApplicationWindow {
             readonly property var q: visible ? cb.points[cb.montre] : [0, 0]
             width: valeur.implicitWidth + 16; height: 24; radius: 8
             color: win.popup; border.width: 1; border.color: win.veil(0.13)
-            x: Math.max(cb.gauche, Math.min(cb.width - width - 4, cb.px(q[0]) - width / 2))
+            x: cb.plate ? cb.gauche + (cb.lw - width) / 2 : Math.max(cb.gauche, Math.min(cb.width - width - 4, cb.px(q[0]) - width / 2))
             y: cb.py(Math.max(cb.plancher, q[1])) - height - 12 < 0 ? cb.py(Math.max(cb.plancher, q[1])) + 14 : cb.py(Math.max(cb.plancher, q[1])) - height - 12
-            Label { id: valeur; anchors.centerIn: parent; font.pixelSize: 12; text: parent.q[0] + " °C · " + Math.max(cb.plancher, parent.q[1]) + " %" }
+            Label { id: valeur; anchors.centerIn: parent; font.pixelSize: 12; text: (cb.plate ? "" : parent.q[0] + " °C · ") + Math.max(cb.plancher, parent.q[1]) + " %" }
         }
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
             preventStealing: true           // tirer un point ne doit pas faire défiler la page
-            cursorShape: cb.montre >= 0 ? Qt.SizeAllCursor : Qt.ArrowCursor
+            cursorShape: cb.montre < 0 ? Qt.ArrowCursor : cb.plate ? Qt.SizeVerCursor : Qt.SizeAllCursor
             onPressed: mouse => { cb.saisi = cb.pres(mouse.x, mouse.y) }
             onReleased: cb.saisi = -1
             onCanceled: cb.saisi = -1
@@ -2282,7 +2301,7 @@ ApplicationWindow {
             // carte mère règle) ; un point déplacé ouvre un brouillon, qui n'agit qu'une fois appliqué
             property int rang: 0
             readonly property var courbables: v.courbables || []
-            readonly property var fan: courbables[Math.min(rang, courbables.length - 1)] || ({ id: "", cle: "processeur", courbe: [], transition: 0 })
+            readonly property var fan: courbables[Math.min(rang, courbables.length - 1)] || ({ id: "", cle: "processeur", courbe: [], transition: 0, plancher: 0 })
             property var brouillon: null
             function enPlace(f) {
                 if (v.profil === v.perso) return f.courbe
@@ -2296,6 +2315,29 @@ ApplicationWindow {
                 for (var k in (brouillon || {})) b[k] = brouillon[k]
                 b[fan.id] = points
                 brouillon = b
+            }
+            // vitesse fixe : la courbe du ventilateur montré, mise à plat (ou remise en pente jusqu'à 100 %)
+            readonly property bool fixe: {
+                var p = montree(fan)
+                for (var i = 1; i < p.length; i++) if (Math.max(fan.plancher || 0, p[i][1]) !== Math.max(fan.plancher || 0, p[0][1])) return false
+                return p.length > 1
+            }
+            function fixer(part) {
+                var v = Math.max(fan.plancher || 0, Math.min(100, Math.round(part)))
+                modifier(montree(fan).map(q => [q[0], v]))
+            }
+            function enPente() {
+                // la courbe conseillée pour ce genre de ventilateur ; si elle est plate elle aussi (pompe), une pente jusqu'à 100 %
+                var c = ((v.courbes || [])[v.conseille || 0] || ({}))[fan.cle] || []
+                if (c.length > 1 && c[0][1] !== c[c.length - 1][1]) { modifier(JSON.parse(JSON.stringify(c))); return }
+                var p = montree(fan), n = p.length - 1, bas = Math.max(fan.plancher || 0, Math.min(p[0][1], 60))
+                modifier(p.map((q, i) => [q[0], Math.round(bas + (100 - bas) * i / n)]))
+            }
+            // ce que fait ce ventilateur en ce moment (relu toutes les deux secondes)
+            readonly property var enDirect: {
+                var l = vif.ventilateurs || v.ventilateurs || []
+                for (var i = 0; i < l.length; i++) if (l[i].id === fan.id) return l[i]
+                return ({ tours: "", part: -1, sortie: "" })
             }
             // appliquer : chaque ventilateur garde la courbe qu'on voit à l'écran, modifiée ou non
             function appliquer() {
@@ -2372,16 +2414,17 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
                         Label {
                             readonly property real t: { var x = (vent.vif.suivies || v.suivies || ({}))[vent.fan.cle]; return x === undefined ? -1 : x }
-                            visible: t >= 0
-                            text: Math.round(t) + " °C en ce moment"
+                            text: [vent.enDirect.sortie || "", t >= 0 ? Math.round(t) + " °C" : "", vent.enDirect.tours || "",
+                                   vent.enDirect.pct || ""].filter(x => x !== "").join(" · ")
                             color: win.inkSoft; font.pixelSize: 12
                         }
                     }
                     Courbe {
                         points: vent.montree(vent.fan)
-                        plancher: (v.planchers || ({}))[vent.fan.cle] || 0
+                        plancher: vent.fan.plancher || 0
                         alerte: v.alerte || 85
                         mesure: { var t = (vent.vif.suivies || v.suivies || ({}))[vent.fan.cle]; return t === undefined ? -1 : t }
+                        actuelle: vent.enDirect.pct ? vent.enDirect.part * 100 : -1
                         onChange: points => vent.modifier(points)
                     }
                     RowLayout {
@@ -2395,6 +2438,7 @@ ApplicationWindow {
                             font.pixelSize: 12
                             text: vent.brouillon !== null ? "Courbes modifiées : elles n'agissent sur les ventilateurs qu'une fois appliquées."
                                 : v.profil === 0 ? "La carte mère règle pour l'instant. Voici la courbe conseillée : déplacez un point pour la faire vôtre, double-cliquez pour en ajouter ou en retirer un."
+                                : vent.fixe ? "Vitesse fixe : tirez la ligne vers le haut ou le bas pour la changer. Elle ne bouge plus avec la température, sauf à " + (v.alerte || 85) + " °C où tout passe à fond."
                                 : "Déplacez un point pour changer la courbe ; double-cliquez pour en ajouter ou en retirer un."
                                   + (vent.fan.cle === "boitier" ? " Un ventilateur de boîtier suit le processeur et la carte graphique." : "")
                         }
@@ -2404,6 +2448,30 @@ ApplicationWindow {
                     }
                 }
                 Rectangle { Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; implicitHeight: 1; color: win.veil(0.06) }
+                SettingRow {
+                    title: "Vitesse fixe"
+                    sub: vent.fan.cle === "pompe" ? "La pompe garde la même vitesse à toutes les températures, jamais sous " + (vent.fan.plancher || 40) + " %."
+                         : "Ce ventilateur garde la même vitesse à toutes les températures."
+                    Label {
+                        visible: vent.fixe
+                        Layout.preferredWidth: 44
+                        horizontalAlignment: Text.AlignRight
+                        font.pixelSize: 13
+                        color: win.inkSoft
+                        text: vent.fixe ? Math.max(vent.fan.plancher || 0, vent.montree(vent.fan)[0][1]) + " %" : ""
+                    }
+                    Level {
+                        visible: vent.fixe
+                        implicitWidth: 170
+                        from: vent.fan.plancher || 0; to: 100
+                        value: vent.fixe ? Math.max(vent.fan.plancher || 0, vent.montree(vent.fan)[0][1]) : 100
+                        onMoved: vent.fixer(value)
+                    }
+                    Toggle {
+                        on: vent.fixe
+                        onToggled: value => value ? vent.fixer(vent.fan.cle === "pompe" ? 50 : Math.max(50, vent.montree(vent.fan)[0][1])) : vent.enPente()
+                    }
+                }
                 SettingRow {
                     last: true
                     title: "Changement de vitesse de ce ventilateur"
@@ -2457,7 +2525,7 @@ ApplicationWindow {
                 elide: Text.ElideNone
                 color: win.inkSoft
                 font.pixelSize: 12
-                text: "Ce que refroidit chaque ventilateur est deviné d'après la carte mère" + (v.carte ? " (" + v.carte + ")" : "") + ". Si l'un d'eux est mal reconnu, corrigez-le dans sa liste : une pompe de refroidissement liquide doit être marquée « Pompe » pour ne jamais être ralentie."
+                text: "Ce que refroidit chaque ventilateur est deviné d'après la carte mère" + (v.carte ? " (" + v.carte + ")" : "") + ". Si l'un d'eux est mal reconnu, corrigez-le dans sa liste. Une pompe de refroidissement liquide doit être marquée « Pompe » : elle reste à fond tant que vous ne lui tracez pas de courbe, et ne descend jamais sous 40 %."
             }
 
             Caption { visible: vent.temperatures.length > 0; text: "Températures"; Layout.leftMargin: 4 }

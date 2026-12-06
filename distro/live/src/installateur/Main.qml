@@ -298,9 +298,10 @@ ApplicationWindow {
             text: ch.current >= 0 ? ch.model[ch.current].label : ch.value
         }
         Glyph { id: chevron; d: "M6 8l4 4 4-4"; tint: win.inkSoft; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
-        MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.open() }
+        MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.opened ? pop.close() : pop.open() }
         Popup {
             id: pop
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent      // un clic sur le bandeau la referme, sans la rouvrir
             y: ch.height + 5
             width: ch.width
             height: Math.min(options.contentHeight + 12, 300)

@@ -1358,13 +1358,18 @@ def ventilateurs_vivants():
             detail = "Réglé par la carte graphique elle-même"
         elif not v["reglable"]:
             detail = "La carte mère ne laisse pas régler sa vitesse"
-        elif v["role"] == "pompe":
-            detail = "Jamais ralentie" + (" · rôle supposé" if v["suppose"] else "")
         elif v["role"] == "aucun":
             detail = "Laissé à la carte mère"
         else:
-            detail = ("Tenu par AetherOS" if v["tenu"] else "Réglé par la carte mère") + (" · rôle supposé" if v["suppose"] else "")
+            tenu = "Tenue par AetherOS" if v["role"] == "pompe" else "Tenu par AetherOS"
+            regle = "Réglée par la carte mère" if v["role"] == "pompe" else "Réglé par la carte mère"
+            detail = (tenu if v["tenu"] else regle) + (" · rôle supposé" if v["suppose"] else "")
+            if v.get("cale"):           # il s'est arrêté à basse vitesse : le service l'a relancé et le garde plus haut
+                detail += f" · calait plus bas, gardé à {round(v['plancher'] * 100)} % au moins"
+            elif v["tours"] == 0:
+                detail += " · à l'arrêt"
         liste.append({"id": v["id"], "nom": v["nom"], "detail": detail, "tours": f"{v['tours']} tr/min",
+                      "sortie": f"Sortie {v['id'].rsplit(':', 1)[1]} de la carte mère" if sur_carte else "",
                       "part": v["part"] if v["part"] >= 0 else 0, "pct": f"{round(v['part'] * 100)} %" if v["part"] >= 0 else "",
                       "reglable": bool(v["reglable"]), "role": roles.index(v["role"]) if v["role"] in roles else 3})
     profils = [p for p, _, _ in PROFILS_VENTILO]
@@ -1373,6 +1378,7 @@ def ventilateurs_vivants():
              if isinstance(x, (int, float))]
     suivies = {"processeur": t.get("processeur") if isinstance(t.get("processeur"), (int, float)) else -1,
                "boitier": max(chaud) if chaud else -1}
+    suivies["pompe"] = suivies["processeur"]        # la pompe suit le processeur
     return {"lu": True, "possible": bool(e["possible"]), "raison": e["raison"], "carte": e["carte"],
             "temperatures": temperatures, "ventilateurs": liste, "suivies": suivies, "brut": e,
             "profil": profils.index(e["profil"]) if e["profil"] in profils else 0,
@@ -1407,6 +1413,7 @@ def load_ventilateurs():
     noms = {v["id"]: v["nom"] for v in d["ventilateurs"]}
     d["courbables"] = [{"id": v["id"], "nom": noms.get(v["id"], v["nom"]), "cle": v["role"],
                         "courbe": [[round(t), round(p * 100)] for t, p in v["courbe"]],
+                        "plancher": round((v.get("plancher") or 0) * 100),
                         "transition": 1 if v.get("transition") == "directe" else 0}
                        for v in e.get("ventilateurs") or [] if v.get("courbe")]
     return d
