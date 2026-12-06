@@ -203,6 +203,14 @@ def lsblk():
         return []
 
 
+def taille_disque(n):
+    """Taille d'un disque, lisible d'un coup d'œil : « 117 Go », « 8,4 Go », « 1,72 To »."""
+    go = n / 1024 ** 3
+    if go >= 1000:
+        return f"{go / 1024:.2f} To".replace(".", ",")
+    return (f"{go:.0f} Go" if go >= 100 else f"{go:.1f} Go").replace(".", ",")
+
+
 def disques():
     """Les disques et partitions où l'on range des fichiers, à la manière de « Ce PC » : nom, place
     prise et place libre. Une partition pas encore ouverte (Windows) n'a que sa taille."""
@@ -242,14 +250,17 @@ def disques():
         ouvert = bool(montages)
         v = {"chemin": noeud.get("path") or "", "nom": nom, "modele": modele, "systeme": systeme,
              "ouvert": ouvert, "dossier": HOME if systeme else (montages[0] if montages else ""),
-             "total": human(int(total or taille)), "ratio": 0.0, "plein": False, "detail": ""}
+             "total": taille_disque(int(total or taille)), "libre": "", "pris": "", "mesure": False,
+             "ratio": 0.0, "plein": False, "detail": ""}
         if libre is not None and total:
             libre, total = int(libre), int(total)
             v["ratio"] = max(0.0, min(1.0, 1 - libre / total))
             v["plein"] = v["ratio"] >= 0.9
-            v["detail"] = f"{human(libre)} libres sur {human(total)}"
+            v["mesure"] = True
+            v["libre"], v["pris"] = taille_disque(libre), taille_disque(total - libre)
+            v["detail"] = f"{v['libre']} libres sur {v['total']}"
         else:
-            v["detail"] = f"{human(taille)} · ouvrez-le pour voir la place libre"
+            v["detail"] = f"{v['total']} · ouvrez-le pour voir la place libre"
         volumes.append(v)
     for disque in lsblk():
         parcourir(disque, disque)

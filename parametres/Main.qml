@@ -947,44 +947,91 @@ ApplicationWindow {
 
             // ---- disques : place prise et place libre, comme « Ce PC » sous Windows
             Caption { visible: (s.disques || []).length > 0; text: "Disques"; Layout.leftMargin: 4 }
-            Card {
+            // un disque par tuile, à la manière de « Ce PC » : la jauge sur toute la largeur, la place libre en grand
+            GridLayout {
                 visible: (s.disques || []).length > 0
+                Layout.fillWidth: true
+                columns: sys.wide ? 2 : 1
+                columnSpacing: 14
+                rowSpacing: 14
                 Repeater {
                     model: s.disques || []
-                    delegate: SettingRow {
+                    delegate: Rectangle {
                         id: disque
                         required property var modelData
-                        required property int index
-                        last: index === (s.disques || []).length - 1
-                        implicitHeight: 76
-                        title: modelData.nom
-                        sub: modelData.detail + (modelData.modele ? "  ·  " + modelData.modele : "")
-                        glyph: "M4.600 4h10.800a1.600 1.600 0 0 1 1.600 1.600v8.800a1.600 1.600 0 0 1-1.600 1.600H4.600A1.600 1.600 0 0 1 3 14.400V5.600A1.600 1.600 0 0 1 4.600 4zM3 11.500h14M13.800 13.800h.1"
-                        glyphTint: modelData.systeme ? win.accentInk : win.inkSoft
-                        // la jauge : cyan, rouge quand il reste moins d'un dixième
-                        Rectangle {
-                            visible: disque.modelData.ouvert || disque.modelData.systeme
-                            Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: sys.wide ? 220 : 130
-                            implicitHeight: 6
-                            radius: 3
-                            color: win.veil(0.1)
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        implicitHeight: 138
+                        radius: Theme.rayonPanneau
+                        color: win.surface
+                        border.width: 1
+                        border.color: win.glassEdge
+                        Apparition {}
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 20
+                            anchors.rightMargin: 18
+                            anchors.topMargin: 16
+                            anchors.bottomMargin: 16
+                            spacing: 0
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                Glyph {
+                                    d: "M4.600 4h10.800a1.600 1.600 0 0 1 1.600 1.600v8.800a1.600 1.600 0 0 1-1.600 1.600H4.600A1.600 1.600 0 0 1 3 14.400V5.600A1.600 1.600 0 0 1 4.600 4zM3 11.500h14M13.800 13.800h.1"
+                                    tint: disque.modelData.systeme ? win.accentInk : win.inkSoft
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label { text: disque.modelData.nom; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Label { visible: text !== ""; text: disque.modelData.modele; color: win.inkSoft; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                                }
+                                Pill { text: "Ouvrir"; onClicked: backend.ouvrirDisque(disque.modelData.chemin) }
+                            }
+                            Item { Layout.fillHeight: true }
+                            // la jauge : cyan, rouge quand il reste moins d'un dixième
                             Rectangle {
-                                width: Math.max(parent.height, parent.width * disque.modelData.ratio)
-                                height: parent.height
-                                radius: 3
-                                color: disque.modelData.plein ? win.red : win.accent
+                                Layout.fillWidth: true
+                                implicitHeight: 12
+                                radius: 6
+                                color: win.veil(0.1)
+                                Rectangle {
+                                    visible: disque.modelData.mesure
+                                    width: Math.max(parent.height, parent.width * disque.modelData.ratio)
+                                    height: parent.height
+                                    radius: 6
+                                    color: disque.modelData.plein ? win.red : win.accent
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 10
+                                spacing: 6
+                                Label {
+                                    text: disque.modelData.mesure ? disque.modelData.libre + " libres" : disque.modelData.total
+                                    font.pixelSize: 18
+                                    font.weight: Font.DemiBold
+                                    color: disque.modelData.plein ? win.red : win.ink
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
+                                Label {
+                                    text: disque.modelData.mesure ? "sur " + disque.modelData.total : "ouvrez-le pour voir la place libre"
+                                    color: win.inkSoft
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
+                                Label {
+                                    visible: disque.modelData.mesure
+                                    text: disque.modelData.pris + " utilisés"
+                                    color: win.inkSoft
+                                    font.pixelSize: 13
+                                    Layout.alignment: Qt.AlignBaseline
+                                }
                             }
                         }
-                        Label {
-                            visible: disque.modelData.ouvert || disque.modelData.systeme
-                            Layout.preferredWidth: 44
-                            horizontalAlignment: Text.AlignRight
-                            text: Math.round(disque.modelData.ratio * 100) + " %"
-                            color: disque.modelData.plein ? win.red : win.inkSoft
-                            font.pixelSize: 13
-                        }
-                        Pill { text: "Ouvrir"; onClicked: backend.ouvrirDisque(disque.modelData.chemin) }
                     }
                 }
             }
