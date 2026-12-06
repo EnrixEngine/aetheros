@@ -33,10 +33,10 @@ install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
 python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py
 
-# « Ce PC » : dossiers personnels et disques (s'appuie sur le module des Paramètres)
-install -d /usr/share/aetheros/cepc
-install -m644 /ctx/cepc/*.py /ctx/cepc/*.qml /usr/share/aetheros/cepc/
-python3 -m py_compile /usr/share/aetheros/cepc/aetheros_cepc.py
+# Fichiers : notre explorateur (page « Ce PC », dossiers, disques ; s'appuie sur le module des Paramètres)
+install -d /usr/share/aetheros/fichiers
+install -m644 /ctx/fichiers/*.py /ctx/fichiers/*.qml /usr/share/aetheros/fichiers/
+python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py
 
 # Magasin (lanceurs, applications Flathub, programmes Windows)
 install -d /usr/share/aetheros/magasin/logos
@@ -60,7 +60,14 @@ if [ -f /usr/share/applications/mimeapps.list ]; then
     sed -i -E 's#^(application/x-ms-dos-executable|application/x-msi|application/vnd.ms-msi|application/x-msdownload)=.*#\1=aetheros-compat.desktop;#' \
         /usr/share/applications/mimeapps.list
 fi
-chmod 755 /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-cepc
+# --- Un dossier s'ouvre dans Fichiers, notre explorateur (Dolphin reste installé, en second choix).
+# L'icône de la barre (« preferred://filemanager ») et « Ouvrir le dossier » des applications suivent.
+touch /etc/xdg/mimeapps.list
+grep -q '^\[Default Applications\]$' /etc/xdg/mimeapps.list || printf '[Default Applications]\n' >> /etc/xdg/mimeapps.list
+sed -i '/^inode\/directory=/d' /etc/xdg/mimeapps.list
+sed -i '0,/^\[Default Applications\]$/s//[Default Applications]\ninode\/directory=aetheros-fichiers.desktop;org.kde.dolphin.desktop;/' /etc/xdg/mimeapps.list
+grep -q '^inode/directory=aetheros-fichiers.desktop' /etc/xdg/mimeapps.list
+chmod 755 /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
 # marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont
@@ -104,7 +111,11 @@ ajouter_raccourci() {   # fichier .desktop, raccourci : ajoute le raccourci s'il
     ln -sf "../applications/$(basename "$1")" "/usr/share/kglobalaccel/$(basename "$1")"
     grep "^X-KDE-Shortcuts=" "$1"
 }
-ajouter_raccourci /usr/share/applications/org.kde.dolphin.desktop Meta+E
+# Win+E ouvre Fichiers : le raccourci quitte Dolphin pour notre explorateur
+if [ -f /usr/share/applications/org.kde.dolphin.desktop ]; then
+    sed -i -E '/^X-KDE-Shortcuts=/{s/Meta\+E,?//; s/,$//}' /usr/share/applications/org.kde.dolphin.desktop
+fi
+ln -sf ../applications/aetheros-fichiers.desktop /usr/share/kglobalaccel/aetheros-fichiers.desktop
 ajouter_raccourci /usr/share/applications/org.kde.krunner.desktop Meta+R
 ajouter_raccourci /usr/share/applications/org.kde.plasma-systemmonitor.desktop Ctrl+Shift+Esc
 # L'outil de capture porte un nom parlant, dans le menu comme dans ses notifications

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Fichiers
+Name[en]=Files
+GenericName=Explorateur de fichiers
+Comment=Vos dossiers, vos fichiers et tous les disques avec leur place libre
+Exec=aetheros-fichiers %u
+Icon=system-file-manager
+Terminal=false
+StartupWMClass=aetheros-fichiers
+MimeType=inode/directory;
+Categories=System;FileTools;FileManager;
+Keywords=fichiers;explorateur;dossiers;ce pc;disque;disques;stockage;place libre;corbeille;
+X-KDE-Shortcuts=Meta+E

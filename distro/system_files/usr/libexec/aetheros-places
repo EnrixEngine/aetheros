@@ -7,7 +7,7 @@
   (réaffichables par clic droit).
 - Affichage en liste détaillée partout, en tuiles sur l'Accueil.
 Les emplacements ajoutés par l'utilisateur sont conservés.
-- Bureau : l'icône « Ce PC » (dossiers et disques avec leur place libre), posée une fois.
+- Bureau : l'icône « Ce PC » (notre explorateur, sur la page des disques), posée une fois.
 """
 import os
 import re
@@ -145,7 +145,7 @@ def reorder(text):
 
 
 def ce_pc():
-    """Pose une fois l'icône « Ce PC » sur le bureau (les disques et leur place libre). Retirée par
+    """Pose une fois l'icône « Ce PC » sur le bureau (Fichiers, ouvert sur les disques). Retirée par
     l'utilisateur, elle ne revient pas."""
     marque = os.path.join(HOME, ".local/state/aetheros/ce-pc-bureau")
     source = "/usr/share/applications/aetheros-cepc.desktop"

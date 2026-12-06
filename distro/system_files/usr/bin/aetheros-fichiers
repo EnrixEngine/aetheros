@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ouvre Fichiers, l'explorateur d'AetherOS (un dossier peut être donné ; « cepc » : la page des disques).
+exec /usr/libexec/aetheros-a-part /usr/bin/python3 /usr/share/aetheros/fichiers/aetheros_fichiers.py "$@"
