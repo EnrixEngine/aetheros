@@ -993,6 +993,32 @@ def pointeurs():
     return res
 
 
+# Disposition du clavier : réglage de Plasma (~/.config/kxkbrc, groupe Layout), relu par KWin dès
+# qu'il est prévenu du changement. Tant que rien n'y est réglé, c'est la disposition du système.
+CLAVIERS = [("fr", "", "Français (AZERTY)"), ("be", "", "Belge (AZERTY)"), ("ch", "fr", "Suisse romand (QWERTZ)"),
+            ("ca", "", "Canadien français (QWERTY)"), ("ca", "multix", "Canadien multilingue"),
+            ("us", "", "Anglais, États-Unis (QWERTY)"), ("us", "intl", "Anglais international (accents)"),
+            ("gb", "", "Anglais, Royaume-Uni"), ("de", "", "Allemand (QWERTZ)"), ("es", "", "Espagnol"),
+            ("it", "", "Italien"), ("pt", "", "Portugais")]
+
+
+def clavier():
+    g = lire_kconfig(os.path.join(HOME, ".config/kxkbrc")).get(("Layout",), {})
+    if g.get("Use", "").lower() == "true" and g.get("LayoutList"):
+        disposition, variante = g["LayoutList"].split(",")[0], g.get("VariantList", "").split(",")[0]
+    else:
+        statut = sh(["localectl", "status"], 5)[1]
+        trouve = lambda cle: (re.search(cle + r":\s*(\S+)", statut) or [None, ""])[1].split(",")[0]
+        disposition, variante = trouve("X11 Layout"), trouve("X11 Variant")
+    options = list(CLAVIERS)
+    if (disposition, variante) not in [(d, v) for d, v, _ in options]:
+        if not disposition:
+            return {"options": [], "courant": 0, "codes": []}
+        options.insert(0, (disposition, variante, f"Actuelle ({disposition}{' ' + variante if variante else ''})"))
+    codes = [[d, v] for d, v, _ in options]
+    return {"options": [{"label": t} for _, _, t in options], "courant": codes.index([disposition, variante]), "codes": codes}
+
+
 def flatpaks_installes():
     return set(sh(["flatpak", "list", "--app", "--columns=application"], 20)[1].split())
 
@@ -1016,7 +1042,8 @@ def load_peripheriques():
             dict(OUTILS[o], id=o, installe=OUTILS[o].get("flatpak", "") in poses or "flatpak" not in OUTILS[o])
             for o in outils]})
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
-            "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS]}
+            "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],
+            "clavier": clavier(), "clavierPossible": bool(shutil.which("kwriteconfig6"))}
 
 
 # --------------------------------------------------------------------------- Énergie
@@ -1840,6 +1867,24 @@ class Backend(QObject):
                         "org.kde.KWin.InputDevice", prop, sig, arg], 5)
             if cle != "vitesse":            # le curseur de vitesse se règle en continu : pas de relecture
                 self._load("peripheriques")
+        self._thread(job)
+
+    @Slot(int)
+    def setClavier(self, index):
+        codes = (self._data["peripheriques"].get("clavier") or {}).get("codes") or []
+        if not 0 <= index < len(codes):
+            return
+        disposition, variante = codes[index]
+
+        def job():
+            base = ["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key"]
+            # la disposition est écrite en dernier, et elle seule prévient KWin : il relit alors un tout cohérent
+            ok = sh(base + ["Use", "--type", "bool", "true"])[0] == 0
+            ok = ok and sh(base + ["VariantList", variante])[0] == 0
+            ok = ok and sh(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", "LayoutList", disposition])[0] == 0
+            if not ok:
+                self._said.emit("La disposition du clavier n'a pas pu être changée.", "bad")
+            self._load("peripheriques")
         self._thread(job)
 
     # ---- énergie

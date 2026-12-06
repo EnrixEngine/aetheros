@@ -1990,6 +1990,19 @@ ApplicationWindow {
                     }
                 }
             }
+            Caption { visible: clavierCarte.visible; text: "Clavier"; Layout.leftMargin: 4 }
+            Card {
+                id: clavierCarte
+                readonly property var c: p.clavier || ({})
+                visible: (c.options || []).length > 0
+                SettingRow {
+                    last: true
+                    title: "Disposition des touches"
+                    sub: "Appliquée tout de suite, dans toutes les applications"
+                    glyph: "M4 6h12a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H4a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 4 6zM5.500 9h.2M8.400 9h.2M11.400 9h.2M14.300 9h.2M7 11.500h6"
+                    Choice { visible: p.clavierPossible === true; implicitWidth: 260; model: clavierCarte.c.options || []; current: clavierCarte.c.courant || 0; onPicked: index => backend.setClavier(index) }
+                }
+            }
             Card {
                 visible: appareils.length === 0
                 Empty { text: win.loading ? "Recherche des appareils branchés…" : "Aucun appareil de marque à régler n'est branché." }
