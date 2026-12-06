@@ -12,6 +12,7 @@ Si quoi que ce soit manque au démarrage, il s'arrête avec le code 3 et le lanc
 import ctypes
 import os
 import pwd
+import re
 import signal
 import sys
 
@@ -263,19 +264,23 @@ class Agent(QObject):
 def en_francais(action, message, details):
     """Le texte de pkexec n'est pas traduit en français par polkit : on le dit nous-mêmes.
 
+    polkit ne transmet pas le programme dans les détails : on le relit dans sa phrase anglaise.
     Les autres demandes (mises à jour, disques, réseau…) arrivent déjà traduites par leur logiciel.
     """
     if action != "org.freedesktop.policykit.exec" or not os.environ.get("LANG", "fr").startswith("fr"):
         return message
     if not message.startswith(("Authentication is needed to run", "Authentication is required to run")):
         return message
-    programme = (details or {}).get("program", "")
-    autre = (details or {}).get("user", "root") not in ("", "root")
-    qui = (details or {}).get("user.display") or (details or {}).get("user", "")
+    trouve = re.match(r"Authentication is needed to run [`'‘’\"](.+)[`'‘’\"] as (the super user|user (.+))$",
+                      message.strip(), re.S)
+    programme = (trouve.group(1) if trouve else (details or {}).get("program", "")).strip()
+    programme = " ".join(programme.split())
+    if len(programme) > 90:
+        programme = programme[:89] + "…"
     if not programme:
         return "Une application demande les droits d'administrateur."
-    if autre:
-        return f"Une application veut lancer « {programme} » au nom de {qui}."
+    if trouve and trouve.group(3):
+        return f"Une application veut lancer « {programme} » au nom de {trouve.group(3).strip()}."
     return f"Une application veut lancer « {programme} » avec les droits d'administrateur."
 
 
