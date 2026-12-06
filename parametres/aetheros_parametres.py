@@ -211,6 +211,18 @@ def taille_disque(n):
     return (f"{go:.0f} Go" if go >= 100 else f"{go:.1f} Go").replace(".", ",")
 
 
+def poids_annonce(ligne):
+    """Le poids à télécharger qu'annonce une ligne de rpm-ostree (« … layers needed: 12 (1.3 GB) »),
+    en octets ; 0 si la ligne n'en dit rien."""
+    m = re.search(r"needed: \d+ \(([\d.,]+)\s*([kMGT]?)i?B\)", ligne)
+    if not m:
+        return 0
+    try:
+        return int(float(m.group(1).replace(",", ".")) * 1000 ** " kMGT".index(m.group(2) or " "))
+    except ValueError:
+        return 0
+
+
 def disques():
     """Les disques et partitions où l'on range des fichiers, à la manière de « Ce PC » : nom, place
     prise et place libre. Une partition pas encore ouverte (Windows) n'a que sa taille."""
@@ -2296,17 +2308,20 @@ class Backend(QObject):
             except OSError as err:
                 self._update.emit("error", str(err))
                 return
-            last, none = "", False
+            last, none, poids = "", False, 0
             for line in p.stdout:
                 line = line.strip()
                 if not line:
                     continue
                 last = line
                 none = none or "No upgrade available" in line
-                if line.startswith(("Pulling", "Importing", "Fetching", "Receiving")):
-                    self._update.emit("running", "Téléchargement de la nouvelle version…")
+                poids += poids_annonce(line)
+                if line.startswith(("Importing", "Fetching", "Receiving", "Storing")) or "layers needed" in line:
+                    self._update.emit("running", "Téléchargement de la nouvelle version"
+                                      + (f" ({human(poids)})" if poids else "")
+                                      + "… Quelques minutes, le PC reste utilisable.")
                 elif line.startswith(("Staging", "Writing", "Checking out")):
-                    self._update.emit("running", "Préparation de la nouvelle version…")
+                    self._update.emit("running", "Téléchargement fini. Préparation de la nouvelle version…")
             code = p.wait()
             if code == 0 and none:
                 self._update.emit("uptodate", "Le système est à jour.")

@@ -2431,7 +2431,7 @@ ApplicationWindow {
                     glyph: m.restart ? "M4 10.6l4 4 8-9"
                          : "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
                     glyphTint: u.state === "error" ? win.red : m.restart ? win.good : win.accentInk
-                    Pill { visible: !m.restart; enabled: !running; text: "Rechercher"; primary: true; onClicked: backend.startUpdate() }
+                    Pill { visible: !m.restart; enabled: !running; text: "Mettre à jour"; primary: true; onClicked: backend.startUpdate() }
                     Pill { visible: m.restart === true; text: "Redémarrer"; primary: true; onClicked: backend.restart() }
                 }
                 Item {
