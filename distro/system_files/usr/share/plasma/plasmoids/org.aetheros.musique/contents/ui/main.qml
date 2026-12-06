@@ -75,7 +75,12 @@ PlasmoidItem {
         Layout.minimumWidth: root.actif ? cote * 2 + 4 : 0
         Layout.maximumWidth: Layout.minimumWidth
         Layout.preferredWidth: Layout.minimumWidth
-        visible: root.actif
+        // Sans musique, la place est nulle et rien ne doit dépasser sur le voisin (la cloche). Plasma
+        // remet lui-même « visible » à vrai sur cet élément : on coupe donc au bord et on éteint le
+        // contenu, au lieu de compter sur « visible ».
+        clip: true
+        opacity: root.actif ? 1 : 0
+        enabled: root.actif
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         onClicked: mouse => {
