@@ -83,6 +83,9 @@ menuentry 'Windows' --class windows --class os {
     search --no-floppy --fs-uuid --set=root $uuid
     chainloader /EFI/Microsoft/Boot/bootmgfw.efi
 }
+# Deux systèmes sur ce PC : le menu reste affiché le temps de choisir (une seconde d'origine)
+set timeout_style=menu
+set timeout=5
 $fin
 CFG
 )

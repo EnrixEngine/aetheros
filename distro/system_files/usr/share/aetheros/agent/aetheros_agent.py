@@ -260,6 +260,25 @@ class Agent(QObject):
         self._ouvrir_session()
 
 
+def en_francais(action, message, details):
+    """Le texte de pkexec n'est pas traduit en français par polkit : on le dit nous-mêmes.
+
+    Les autres demandes (mises à jour, disques, réseau…) arrivent déjà traduites par leur logiciel.
+    """
+    if action != "org.freedesktop.policykit.exec" or not os.environ.get("LANG", "fr").startswith("fr"):
+        return message
+    if not message.startswith(("Authentication is needed to run", "Authentication is required to run")):
+        return message
+    programme = (details or {}).get("program", "")
+    autre = (details or {}).get("user", "root") not in ("", "root")
+    qui = (details or {}).get("user.display") or (details or {}).get("user", "")
+    if not programme:
+        return "Une application demande les droits d'administrateur."
+    if autre:
+        return f"Une application veut lancer « {programme} » au nom de {qui}."
+    return f"Une application veut lancer « {programme} » avec les droits d'administrateur."
+
+
 def brancher(agent):
     """Publie l'agent sur le bus du système et l'inscrit auprès de polkit pour cette session."""
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
@@ -267,8 +286,8 @@ def brancher(agent):
     def appel(_bus, _qui, _chemin, _interface, methode, parametres, invocation):
         try:
             if methode == "BeginAuthentication":
-                action, message, _icone, _details, cookie, identites = parametres.unpack()
-                agent.commencer(invocation, action, message, cookie, identites)
+                action, message, _icone, details, cookie, identites = parametres.unpack()
+                agent.commencer(invocation, action, en_francais(action, message, details), cookie, identites)
             elif methode == "CancelAuthentication":
                 agent.annuler_depuis_polkit(parametres.unpack()[0])
                 invocation.return_value(None)
