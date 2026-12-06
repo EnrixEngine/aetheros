@@ -967,6 +967,8 @@ class Backend(QObject):
             texte = f"{nom} : Ubisoft Connect s'ouvre sur le jeu, lancez-y le téléchargement."
         elif action == "installer" and jeu["source"] == "eaapp":
             texte = f"{nom} : l'EA App s'ouvre et propose de l'installer."
+        elif action == "installer" and jeu["source"] == "battlenet":
+            texte = f"{nom} : Battle.net s'ouvre, lancez-y l'installation."
         elif action == "installer":
             texte = f"{nom} ({lanceur}) : Heroic s'ouvre pour l'installer et demande une confirmation."
         else:
@@ -1041,7 +1043,12 @@ class Backend(QObject):
                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
             except OSError:
                 code = 3
-            if code == 0:
+            if code == 0 and comptes.LANCEURS[ident].get("lectures"):
+                # la fenêtre a lu elle-même la liste des jeux (Battle.net) : elle est déjà gardée
+                n = len((comptes.gardes(ident) or {}).get("jeux", []))
+                self._compte.emit(ident, "ok", f"{nom} : {n} jeu{'x' if n > 1 else ''} dans votre compte." if n
+                                  else f"{nom} : connecté, mais aucun jeu n'a été trouvé dans ce compte.")
+            elif code == 0:
                 self._essais_comptes[ident] = time.monotonic()
                 self._demander_jeux(ident, True)
             elif code == 1:                 # fenêtre fermée avant la fin : rien à dire
@@ -1052,6 +1059,9 @@ class Backend(QObject):
 
     @Slot(str)
     def actualiserCompte(self, ident):
+        if ident in comptes.LANCEURS and comptes.LANCEURS[ident].get("lectures"):
+            self.connecterCompte(ident)         # sa liste se relit par sa fenêtre, qui se referme toute seule
+            return
         if ident in comptes.LANCEURS and ident not in self._comptes:
             self._occuper(ident, True)
             self._essais_comptes[ident] = time.monotonic()

@@ -83,13 +83,21 @@ ApplicationWindow {
             onLoadingChanged: function (chargement) {
                 if (chargement.status === WebEngineView.LoadSucceededStatus) {
                     echec = false
-                    backend.pageChargee(vue.url.toString())
+                    if (backend.etat === "lecture") {
+                        // la liste des jeux, que la page du compte donne en texte (Battle.net)
+                        var lue = vue.url.toString()
+                        vue.runJavaScript("document.body ? document.body.innerText : ''", function (t) { backend.texte(lue, typeof t === "string" ? t : "") })
+                    } else {
+                        backend.pageChargee(vue.url.toString())
+                    }
                 } else if (chargement.status === WebEngineView.LoadFailedStatus) {
-                    echec = true
+                    if (backend.etat === "lecture") backend.texte(vue.url.toString(), "")
+                    else echec = true
                 } else if (chargement.status === WebEngineView.LoadStartedStatus) {
                     echec = false
                 }
             }
+            Connections { target: backend; function onNaviguer(adresse) { vue.url = adresse } }
             // une page qui veut ouvrir une autre fenêtre (connexion par un autre service) : elle s'ouvre ici
             onNewWindowRequested: function (demande) { vue.url = demande.requestedUrl }
             // la session se lit sur la page de l'éditeur une fois la connexion faite (Ubisoft)
@@ -145,16 +153,16 @@ ApplicationWindow {
             }
         }
 
-        // ---- connecté : on le dit, la fenêtre se ferme toute seule
+        // ---- connecté : on le dit (pendant qu'on lit la liste des jeux, puis une fois fini), la fenêtre se ferme toute seule
         Rectangle {
             anchors.fill: vue
-            visible: backend.etat === "fini"
+            visible: backend.etat === "fini" || backend.etat === "lecture"
             color: Theme.window
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 8
                 Label { Layout.alignment: Qt.AlignHCenter; text: "Connecté à " + backend.nom; font.pixelSize: 17; font.weight: Font.DemiBold }
-                Label { Layout.alignment: Qt.AlignHCenter; text: "Vos jeux arrivent dans la bibliothèque."; color: Theme.inkSoft }
+                Label { Layout.alignment: Qt.AlignHCenter; text: backend.etat === "lecture" ? "Lecture de vos jeux…" : "Vos jeux arrivent dans la bibliothèque."; color: Theme.inkSoft }
             }
         }
     }

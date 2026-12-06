@@ -9,6 +9,9 @@ la session qu'elle a obtenue (voir comptes.py), et la fenêtre se ferme.
 
   Ubisoft : la page range son ticket chez elle (localStorage, PRODloginData) ; on le lit quand il y est.
   EA      : la connexion pose des cookies ; quand la page revient sur ea.com, on demande un jeton avec eux.
+  Battle.net : une fois la page du compte atteinte, la fenêtre lit elle-même la liste des jeux (deux adresses
+            de la page du compte), puis se ferme. Ses cookies restent dans le dossier du compte (comme dans un
+            navigateur) : « Actualiser » rouvre la fenêtre, qui relit la liste sans rien redemander.
 
 C'est un programme à part pour que le Magasin ne charge pas le moteur web (lourd) tant qu'on n'en a pas besoin.
 Code de sortie : 0 connecté, 1 fenêtre fermée sans connexion, 2 mauvais appel, 3 moteur web absent.
@@ -40,7 +43,7 @@ import comptes  # noqa: E402
 LIRE_UBISOFT = ('(function () { try { return JSON.stringify([localStorage.getItem("PRODloginData"), '
                 'localStorage.getItem("PRODrememberMe"), localStorage.getItem("PRODlastProfile")]) } '
                 'catch (e) { return "" } })()')
-EDITEURS = {"ubisoft": "Ubisoft", "eaapp": "Electronic Arts"}
+EDITEURS = {"ubisoft": "Ubisoft", "eaapp": "Electronic Arts", "battlenet": "Blizzard"}
 
 
 def moteur_present():
@@ -55,7 +58,7 @@ def moteur_present():
 def main(argv=None):
     argv = sys.argv if argv is None else argv
     if len(argv) != 2 or argv[1] not in comptes.LANCEURS:
-        print("usage : aetheros_compte.py ubisoft|eaapp", file=sys.stderr)
+        print("usage : aetheros_compte.py ubisoft|eaapp|battlenet", file=sys.stderr)
         return 2
     lanceur = argv[1]
     try:
@@ -70,12 +73,17 @@ def main(argv=None):
 
     class Connexion(QObject):
         etatChanged = Signal()
+        naviguer = Signal(str)          # la fenêtre doit aller à cette adresse
         _fini = Signal(bool)
 
         def __init__(self, profil):
             super().__init__()
             self._profil = profil
-            self._etat = "page"             # page (on attend la personne), fini
+            self._etat = "page"             # page (on attend la personne), lecture (on lit la liste des jeux), fini
+            self._lectures = list(comptes.LANCEURS[lanceur].get("lectures") or ())
+            self._a_lire, self._textes = [], {}
+            self._tentatives = 0            # lectures essayées ; la première peut se faire d'entrée (déjà connecté)
+            self._vu_autre = False          # une autre page que l'accueil du compte a été vue (celle de connexion)
             self._vus = None                # ce que la page avait rangé à la dernière lecture (pour le journal)
             self._cookies = {}              # (nom, domaine, chemin) -> cookie, pour EA
             self._essai = 0.0               # dernier essai de jeton EA
@@ -172,6 +180,9 @@ def main(argv=None):
             """Une page vient de finir de se charger. Pour EA, de retour sur ea.com : la connexion est peut-être
             faite, on le sait en demandant un jeton (hors du fil de l'affichage)."""
             comptes.noter(f"fenêtre {lanceur} : page {comptes.sans_parametres(adresse)}")
+            if self._lectures and self._etat == "page":
+                self._peut_etre_connecte(adresse)
+                return
             if lanceur != "eaapp" or self._etat != "page" or self._en_cours or not self.chezEditeur(adresse):
                 return
             if time.monotonic() - self._essai < 2 or not self._cookies:
@@ -190,9 +201,55 @@ def main(argv=None):
                     self._fini.emit(False)          # pas encore connecté : la personne continue sur la page
             threading.Thread(target=demander, daemon=True).start()
 
+        # --- Battle.net : la page du compte donne elle-même la liste des jeux
+        def _peut_etre_connecte(self, adresse):
+            """Arrivé sur l'accueil du compte, la connexion est sans doute faite : on va lire la liste. D'entrée
+            (cookies gardés d'une autre fois) on essaie une fois ; ensuite seulement après être passé par la
+            page de connexion, pour ne pas tourner en rond."""
+            url = QUrl(adresse)
+            if not self.chezEditeur(adresse) or (url.path() or "/") not in comptes.LANCEURS[lanceur]["accueils"]:
+                self._vu_autre = True
+                return
+            if self._tentatives and not self._vu_autre:
+                return
+            self._tentatives += 1
+            self._vu_autre = False
+            self._a_lire, self._textes = list(self._lectures), {}
+            self._etat = "lecture"
+            self.etatChanged.emit()
+            self.naviguer.emit(self._a_lire[0])
+
+        @Slot(str, str)
+        def texte(self, adresse, contenu):
+            """Le texte d'une page que la fenêtre vient de lire pour nous."""
+            if self._etat != "lecture" or not self._a_lire:
+                return
+            if comptes.sans_parametres(adresse) != self._a_lire[0]:
+                # on a été renvoyé ailleurs (la page de connexion) : pas connecté, la personne continue là
+                comptes.noter(f"fenêtre {lanceur} : renvoyé vers {comptes.sans_parametres(adresse)} au lieu de la liste")
+                self._etat, self._vu_autre = "page", True
+                self.etatChanged.emit()
+                return
+            self._textes[self._a_lire.pop(0)] = contenu
+            if self._a_lire:
+                self.naviguer.emit(self._a_lire[0])
+                return
+            try:
+                jeux = comptes.battlenet_depuis_pages(self._textes)
+            except (ValueError, TypeError, KeyError):
+                # pas la liste : pas connecté. On renvoie vers la connexion et on attend la personne.
+                comptes.noter(f"fenêtre {lanceur} : pas encore la liste des jeux, retour à la connexion")
+                self._etat = "page"
+                self.etatChanged.emit()
+                self.naviguer.emit(comptes.LANCEURS[lanceur]["reconnexion"])
+                return
+            comptes.garder(lanceur, {"web": True, "quand": int(time.time())})
+            comptes.garder_jeux(lanceur, jeux)
+            self._terminer(True)
+
         def _terminer(self, reussi):
             self._en_cours = False
-            if reussi and self._etat == "page":
+            if reussi and self._etat in ("page", "lecture"):
                 comptes.noter(f"fenêtre {lanceur} : connecté, session gardée")
                 self._etat = "fini"
                 self.etatChanged.emit()
@@ -205,7 +262,19 @@ def main(argv=None):
     app.setDesktopFileName("aetheros-jeux")         # même décor de fenêtre et même icône que la bibliothèque
     app.setWindowIcon(QIcon.fromTheme("aetheros-jeux", QIcon.fromTheme("applications-games")))
     profil = QQuickWebEngineProfile()
-    profil.setOffTheRecord(True)
+    if comptes.LANCEURS[lanceur].get("lectures"):
+        # la liste se relit par la page du compte : ses cookies sont gardés, dans le dossier du compte
+        dossier = os.path.join(comptes.DOSSIER, lanceur, "navigateur")
+        os.makedirs(dossier, mode=0o700, exist_ok=True)
+        for d in (comptes.DOSSIER, os.path.dirname(dossier), dossier):
+            os.chmod(d, 0o700)
+        profil.setStorageName("aetheros-" + lanceur)
+        profil.setOffTheRecord(False)           # un profil neuf est sans mémoire, même une fois nommé
+        profil.setPersistentStoragePath(dossier)
+        profil.setCachePath(os.path.join(os.path.expanduser("~/.cache/aetheros/comptes"), lanceur))
+        profil.setPersistentCookiesPolicy(QQuickWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+    else:
+        profil.setOffTheRecord(True)
     # la page doit voir un navigateur ordinaire, pas un moteur embarqué qu'elle pourrait refuser
     profil.setHttpUserAgent(re.sub(r"\s*QtWebEngine/\S+", "", profil.httpUserAgent()))
     profil.setHttpAcceptLanguage("fr-FR,fr;q=0.9,en;q=0.6")

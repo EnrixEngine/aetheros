@@ -1,4 +1,4 @@
-"""Les comptes des lanceurs Windows (Ubisoft Connect, EA App) : la session gardée après la connexion, et
+"""Les comptes des lanceurs Windows (Ubisoft Connect, EA App, Battle.net) : la session gardée après la connexion, et
 les jeux que le compte possède, demandés à l'éditeur.
 
 Pourquoi : ces lanceurs ne laissent plus lire la liste des jeux du compte sur le disque (le cache d'Ubisoft
@@ -10,6 +10,8 @@ Ce qui est gardé, par lanceur, dans ~/.local/share/aetheros/comptes/<lanceur>/ 
 personne seule) :
   session.json   la session (jetons d'Ubisoft ; cookies de connexion d'EA), comme un navigateur la garde ;
   jeux.json      la dernière liste des jeux du compte, pour que la bibliothèque s'affiche sans attendre.
+  navigateur/    pour Battle.net seulement : les cookies de sa page de compte, gardés par la vue web comme
+                 dans un navigateur, pour pouvoir relire la liste plus tard sans retaper le mot de passe.
 
 Les adresses et les requêtes sont celles que Lutris emploie (lutris/util/ubisoft/client.py,
 lutris/services/ea_app.py, relus en décembre 2026) : ce ne sont pas des interfaces publiées par les éditeurs,
@@ -67,10 +69,21 @@ EA_FICHES = """query getOffers($offerIds: [String!]!) {
   } }
 }"""
 
-# ce que la fenêtre de connexion et la bibliothèque ont besoin de savoir de chaque lanceur
+# Battle.net : pas de jeton à garder. Une fois connectée, la page du compte sait donner la liste des jeux ; on
+# la lit dans la fenêtre même, comme le fait Playnite (BattleNetAccountClient.cs).
+BNET_COMPTE = "https://account.battle.net/"
+BNET_ACCUEILS = ("/", "/overview")                  # où la page du compte arrive une fois connectée
+BNET_RECONNEXION = "https://account.battle.net/oauth2/authorization/account-settings"
+BNET_JEUX = "https://account.battle.net/api/games-and-subs"
+BNET_CLASSIQUES = "https://account.battle.net/api/classic-games"
+
+# ce que la fenêtre de connexion et la bibliothèque ont besoin de savoir de chaque lanceur. « lectures » : les
+# adresses que la fenêtre lit elle-même après la connexion (la liste des jeux vient de là, pas d'un jeton).
 LANCEURS = {
     "ubisoft": {"nom": "Ubisoft Connect", "connexion": UBI_CONNEXION, "hotes": ("connect.ubisoft.com",)},
     "eaapp": {"nom": "EA App", "connexion": EA_CONNEXION, "hotes": ("www.ea.com",)},
+    "battlenet": {"nom": "Battle.net", "connexion": BNET_COMPTE, "hotes": ("account.battle.net",),
+                  "lectures": (BNET_JEUX, BNET_CLASSIQUES), "accueils": BNET_ACCUEILS, "reconnexion": BNET_RECONNEXION},
 }
 
 
@@ -218,7 +231,7 @@ def etat(lanceur):
 def a_actualiser(lanceur, maintenant=None):
     """Vrai quand on est connecté et que la liste gardée a plus d'une heure (ou n'existe pas encore)."""
     maintenant = time.time() if maintenant is None else maintenant
-    if not session(lanceur):
+    if not session(lanceur) or LANCEURS[lanceur].get("lectures"):      # liste lue par la fenêtre : pas d'ici
         return False
     liste = gardes(lanceur)
     if liste and liste.get("expiree"):          # il faut se reconnecter : redemander n'y changerait rien
@@ -235,6 +248,8 @@ def actualiser(lanceur, maintenant=None):
         raise Expiree("pas de session")
     avant = json.dumps(sess, sort_keys=True)
     chemin = os.path.join(_dossier(lanceur), "jeux.json")
+    if lanceur not in ("ubisoft", "eaapp"):
+        raise Injoignable("la liste de ce lanceur se relit en rouvrant sa fenêtre de connexion")
     try:
         jeux = {"ubisoft": ubisoft_jeux, "eaapp": ea_jeux}[lanceur](sess, maintenant)
     except Expiree as err:
@@ -250,6 +265,71 @@ def actualiser(lanceur, maintenant=None):
     _ecrire(chemin, liste)
     noter(f"{lanceur} : {len(jeux)} jeux du compte gardés")
     return liste
+
+
+def garder_jeux(lanceur, jeux, compte="", maintenant=None):
+    """Garde une liste de jeux lue par la fenêtre de connexion elle-même (Battle.net)."""
+    liste = {"quand": int(time.time() if maintenant is None else maintenant), "compte": str(compte or ""), "jeux": jeux}
+    _ecrire(os.path.join(_dossier(lanceur), "jeux.json"), liste)
+    noter(f"{lanceur} : {len(jeux)} jeux du compte gardés")
+    return liste
+
+
+# --- Battle.net
+
+_TABLE_BNET = None
+
+
+def battlenet_table():
+    """Les jeux de Battle.net : numéro donné par la page du compte, code que le lanceur comprend, nom, jaquette
+    (battlenet.json, repris de la table de Playnite, BattleNetGames.cs)."""
+    global _TABLE_BNET
+    if _TABLE_BNET is None:
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "battlenet.json"), encoding="utf-8") as f:
+                _TABLE_BNET = [x for x in json.load(f) if isinstance(x, dict) and x.get("produit")]
+        except (OSError, ValueError):
+            _TABLE_BNET = []
+    return _TABLE_BNET
+
+
+def battlenet_depuis_pages(textes):
+    """Les jeux du compte Battle.net, à partir du texte des deux pages lues par la fenêtre ({adresse: texte}).
+    Lève ValueError si la première n'est pas la liste attendue, c'est-à-dire si on n'est pas connecté.
+    Un jeu que la table ne connaît pas est gardé sous son nom : on ne saura pas le lancer, mais il est montré."""
+    lu = json.loads(textes.get(BNET_JEUX) or "")
+    if not isinstance(lu, dict) or not isinstance(lu.get("gameAccounts"), list):
+        raise ValueError("pas la liste des jeux")
+    table = battlenet_table()
+    jeux, vus = [], set()
+
+    def ajouter(fiche, ident, nom):
+        ident = str(fiche["produit"] if fiche else ident)
+        if ident not in vus:
+            vus.add(ident)
+            jeux.append({"id": ident, "nom": str(fiche["nom"] if fiche else nom).strip(), "image": (fiche or {}).get("image", ""),
+                         "fond": "", "connu": bool(fiche)})
+    for compte in lu["gameAccounts"]:
+        if not isinstance(compte, dict) or not (compte.get("titleId") or compte.get("localizedGameName")):
+            continue
+        fiche = next((x for x in table if x.get("api") and x["api"] == compte.get("titleId")), None)
+        if fiche or compte.get("localizedGameName"):
+            ajouter(fiche, f"t{compte.get('titleId')}", compte.get("localizedGameName"))
+    try:
+        classiques = json.loads(textes.get(BNET_CLASSIQUES) or "").get("classicGames") or []
+    except (ValueError, AttributeError):
+        classiques = []
+    # les jeux classiques n'ont pas de numéro : on reconnaît Warcraft III et Diablo II à leur icône, le second
+    # exemplaire étant l'extension (même règle que Playnite)
+    for motif, base, extension in (("warcraft-iii", "W3C", "W3CX"), ("diablo-ii", "D2", "D2X")):
+        trouves = [c for c in classiques if isinstance(c, dict) and motif in str(c.get("regionalGameFranchiseIconFilename") or "")]
+        for produit in ([base] if trouves else []) + ([extension] if len(trouves) > 1 else []):
+            ajouter(next((x for x in table if x["produit"] == produit), None), produit, produit)
+    for c in classiques:
+        icone = str((c or {}).get("regionalGameFranchiseIconFilename") or "") if isinstance(c, dict) else ""
+        if isinstance(c, dict) and c.get("localizedGameName") and "warcraft-iii" not in icone and "diablo-ii" not in icone:
+            ajouter(None, "c-" + "".join(ch for ch in str(c["localizedGameName"]).lower() if ch.isalnum())[:40], c["localizedGameName"])
+    return jeux
 
 
 # --- Ubisoft Connect

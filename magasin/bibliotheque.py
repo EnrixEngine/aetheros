@@ -874,6 +874,81 @@ def eaapp_jeux():
     return jeux, etat
 
 
+# --- Battle.net (par l'outil de compatibilité)
+
+def battlenet_lanceur():
+    """Où Battle.net est installé par AetherOS : (préfixe, son programme), ou ('', '')."""
+    for prefixe, origine in prefixes_windows():
+        if origine != "exedoctor":
+            continue
+        for nom in ("Battle.net.exe", "Battle.net Launcher.exe"):
+            exe = _dans_prefixe(prefixe, f"C:/Program Files (x86)/Battle.net/{nom}")
+            if exe and os.path.isfile(exe):
+                return prefixe, exe
+    return "", ""
+
+
+def battlenet_installes(prefixe):
+    """Les jeux que Battle.net a installés : {code interne en minuscules: dossier Windows}. Son agent les note dans
+    ProgramData/Battle.net/Agent/product.db : une suite de fiches {1: code interne, 2: code du produit,
+    3: {1: dossier d'installation}} (forme lue dans Playnite, InstalledProductInfo)."""
+    trouves = {}
+    try:
+        with open(os.path.join(prefixe, "drive_c", "ProgramData", "Battle.net", "Agent", "product.db"), "rb") as f:
+            base = f.read(4 << 20)
+    except OSError:
+        return trouves
+    def lus(octets):
+        """Les champs en octets d'un message, ce qui précède une coupure étant gardé."""
+        champs = []
+        try:
+            for numero, valeur in _champs(octets):
+                if isinstance(valeur, (bytes, bytearray)):
+                    champs.append((numero, bytes(valeur)))
+        except (ValueError, IndexError):
+            pass
+        return champs
+    for numero, valeur in lus(base):
+        if numero != 1:
+            continue
+        fiche = {}
+        for n, v in lus(valeur):
+            fiche.setdefault(n, v)
+        dossier = next((v for n, v in lus(fiche.get(3, b"")) if n == 1), b"")
+        code = fiche.get(1, b"").decode("utf-8", "replace").lower()
+        if code and dossier:
+            trouves[code] = dossier.decode("utf-8", "replace")
+    return trouves
+
+
+def battlenet_jeux():
+    """Les jeux de Battle.net : ceux qui sont installés (product.db de son agent) et ceux du compte, lus par la
+    fenêtre de connexion sur la page du compte. Le lanceur lance et installe par le code du produit."""
+    table = comptes.battlenet_table()
+    jeux = []
+    prefixe, exe = battlenet_lanceur()
+    for code, chemin in (battlenet_installes(prefixe) if prefixe else {}).items():
+        fiche = next((x for x in table if x.get("interne") and x["interne"].lower() == code), None)
+        reel = _dans_prefixe(prefixe, chemin)
+        if not fiche or not reel or not os.path.isdir(reel):         # composants du lanceur, dossier disparu
+            continue
+        jeux.append({"cle": f"battlenet:{fiche['produit']}", "source": "battlenet", "lanceur": "Battle.net", "id": fiche["produit"],
+                     "nom": fiche["nom"], "image": "", "visuels": _visuels_compte(fiche), "etat": "installe",
+                     "part": 1.0, "taille": "", "joue": 0, "dossier": reel, "exe": exe})
+    en_ligne = _du_compte("battlenet")
+    for fiche in en_ligne["jeux"]:
+        if any(j["id"] == fiche["id"] for j in jeux):
+            continue
+        jeux.append({"cle": f"battlenet:{fiche['id']}", "source": "battlenet", "lanceur": "Battle.net", "id": fiche["id"],
+                     "nom": fiche["nom"], "image": "", "visuels": _visuels_compte(fiche), "etat": "a_installer",
+                     "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": exe, "connu": fiche.get("connu", True) is not False})
+    etat = {"id": "battlenet", "nom": "Battle.net", "nombre": len(jeux), "lanceur": bool(exe),
+            "etat": "pret" if en_ligne["connecte"] else "installes" if jeux else "deconnecte" if exe else "absent",
+            "connectable": True, "connecte": en_ligne["connecte"], "compte": en_ligne["compte"], "expiree": en_ligne["expiree"],
+            "relire": True}         # sa liste se relit en rouvrant la fenêtre de connexion
+    return jeux, etat
+
+
 # ------------------------------------------------------------------ l'ensemble
 def sans_accents(texte):
     import unicodedata
@@ -907,7 +982,7 @@ def bibliotheque():
     """Tous les jeux, rangés par nom, et l'état de chaque lanceur. Pour chaque lanceur : « coche » (on reprend
     les jeux de son compte), « duCompte » (combien il en propose à installer), « nombre » (ceux qui sont montrés)."""
     jeux, sources = [], []
-    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux):
+    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux, battlenet_jeux):
         try:
             trouves, etat = lire()
         except Exception as err:            # un lanceur illisible ne doit pas vider toute la bibliothèque
@@ -962,4 +1037,9 @@ def commande(jeu, action):
         contenus = [c for c in jeu.get("contenus") or [ident] if re.fullmatch(r"[\w.:\-]+", str(c))]
         if contenus:
             return ["exedoctor", "run", "-y", jeu["exe"], f"origin2://game/launch?offerIds={','.join(contenus)}&autoDownload=1"]
+    # Battle.net : le lanceur reçoit le code du produit ; un jeu que la table ne connaît pas ouvre le lanceur seul
+    if source == "battlenet" and action in ("jouer", "installer") and jeu.get("exe"):
+        if jeu.get("connu", True) and re.fullmatch(r"[A-Za-z0-9]{1,12}", ident):
+            return ["exedoctor", "run", "-y", jeu["exe"], f"--exec={'launch' if action == 'jouer' else 'install'} {ident}"]
+        return ["exedoctor", "run", "-y", jeu["exe"]] if action == "installer" else []
     return []
