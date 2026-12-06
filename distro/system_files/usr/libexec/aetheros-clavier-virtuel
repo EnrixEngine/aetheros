@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# Le clavier virtuel de Plasma occupe environ 300 Mo de mémoire et ne sert qu'avec un écran tactile.
+# Sans écran tactile, il est coupé une fois par compte (réglable ensuite dans Configuration du
+# système > Clavier virtuel : on n'y revient plus). Avec un écran tactile, rien n'est touché.
+marque="${XDG_STATE_HOME:-$HOME/.local/state}/aetheros/clavier-virtuel-v1"
+[ -e "$marque" ] && exit 0
+if udevadm info --export-db 2>/dev/null | grep -q '^E: ID_INPUT_TOUCHSCREEN=1'; then
+    exit 0
+fi
+actuel="$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod 2>/dev/null)"
+case "$actuel" in
+    *plasma.keyboard*|*plasma-keyboard*)
+        kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "" || exit 0
+        # KWin relit son réglage et arrête le clavier virtuel ; sinon ce sera à la prochaine session
+        busctl --user call org.kde.KWin /KWin org.kde.KWin reconfigure >/dev/null 2>&1 || :
+        ;;
+esac
+mkdir -p "$(dirname "$marque")" && : > "$marque"
+exit 0

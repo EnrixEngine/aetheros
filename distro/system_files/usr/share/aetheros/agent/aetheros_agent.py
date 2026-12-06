@@ -351,8 +351,14 @@ def main():
         print(f"aetheros-agent : inscription refusée ({e})", file=sys.stderr)
         return INUTILISABLE
     brancher_kde(agent)
+    try:                                                 # GLib récent : le nom d'origine est déprécié
+        gi.require_version("GLibUnix", "2.0")
+        from gi.repository import GLibUnix
+        signal_unix = GLibUnix.signal_add
+    except Exception:                                    # noqa: BLE001
+        signal_unix = GLib.unix_signal_add
     for sig in (signal.SIGTERM, signal.SIGINT):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: (agent.annuler(), app.exit(0), False)[2])
+        signal_unix(GLib.PRIORITY_DEFAULT, sig, lambda: (agent.annuler(), app.exit(0), False)[2])
     print("aetheros-agent : prêt", file=sys.stderr)
     return app.exec()
 

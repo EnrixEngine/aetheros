@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - clavier virtuel seulement avec un écran tactile
+Exec=/usr/libexec/aetheros-clavier-virtuel
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=1

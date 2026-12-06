@@ -77,7 +77,7 @@ systemctl enable aetheros-import.service
 # Menu de démarrage : thème GRUB (fond, logo, police Inter), posé dans /boot à chaque démarrage s'il a changé
 systemctl enable aetheros-demarrage.service
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
-chmod 755 /usr/libexec/aetheros-yara
+chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel
 systemctl enable aetheros-yara.timer
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis
