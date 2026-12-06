@@ -133,7 +133,61 @@ def load_systeme():
     except OSError:
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
     return {"name": osr.get("PRETTY_NAME", "AetherOS"), "version": osr.get("VERSION", ""),
-            "rows": rows, "disk": disk, "disques": disques(), "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
+            "rows": rows, "disk": disk, "disques": disques(), "heure": load_heure(), "region": load_region(), "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
+
+
+# --------------------------------------------------------------------------- Date, heure, région
+CONTINENTS = {"Africa": "Afrique", "America": "Amérique", "Antarctica": "Antarctique", "Arctic": "Arctique",
+              "Asia": "Asie", "Atlantic": "Atlantique", "Australia": "Australie", "Europe": "Europe",
+              "Indian": "Océan Indien", "Pacific": "Pacifique"}
+REGIONS = [("fr_FR", "France"), ("fr_BE", "Belgique"), ("fr_CH", "Suisse"), ("fr_LU", "Luxembourg"),
+           ("fr_CA", "Canada")]
+_FUSEAUX = None
+
+
+def fuseaux():
+    """Fuseaux connus du système, rangés par continent : {continent: [ville, …]} (noms du système)."""
+    global _FUSEAUX
+    if _FUSEAUX is None:
+        rang = {}
+        for nom in sh(["timedatectl", "list-timezones", "--no-pager"], 10)[1].split():
+            continent, _, ville = nom.partition("/")
+            if continent in CONTINENTS and ville:
+                rang.setdefault(continent, []).append(ville)
+        _FUSEAUX = rang
+    return _FUSEAUX
+
+
+def load_heure():
+    if not shutil.which("timedatectl"):
+        return {"possible": False}
+    infos = {}
+    for ligne in sh(["timedatectl", "show"])[1].splitlines():
+        cle, _, valeur = ligne.partition("=")
+        infos[cle] = valeur
+    rang = fuseaux()
+    continents = sorted(rang, key=lambda c: CONTINENTS[c])
+    continent, _, ville = infos.get("Timezone", "").partition("/")
+    return {"possible": bool(infos), "auto": infos.get("NTP") == "yes", "autoPossible": infos.get("CanNTP", "yes") == "yes",
+            "fuseau": infos.get("Timezone", ""),
+            "continents": [{"label": CONTINENTS[c]} for c in continents],
+            "continent": continents.index(continent) if continent in continents else -1,
+            "villes": [[{"label": v.replace("_", " ").replace("/", " · "), "code": c + "/" + v} for v in rang[c]] for c in continents],
+            "ville": rang[continent].index(ville) if continent in rang and ville in rang[continent] else -1}
+
+
+def load_region():
+    """Formats régionaux (dates, nombres, monnaie) : ceux de plasma-localerc, sinon ceux de la session."""
+    reglee = lire_kconfig(os.path.join(HOME, ".config/plasma-localerc")).get(("Formats",), {}).get("LANG", "")
+    courante = (reglee or os.environ.get("LANG", "")).split(".")[0]
+    connues = {l.split(".")[0] for l in sh(["locale", "-a"], 10)[1].split()}
+    choix = [(code, nom) for code, nom in REGIONS if code in connues or code == courante]
+    if courante and courante not in dict(choix):
+        choix.insert(0, (courante, courante))
+    return {"possible": bool(shutil.which("kwriteconfig6")) and len(choix) > 1,
+            "options": [{"label": nom} for _, nom in choix], "codes": [code for code, _ in choix],
+            "courante": next((i for i, (code, _) in enumerate(choix) if code == courante), 0),
+            "enAttente": bool(reglee) and reglee.split(".")[0] != os.environ.get("LANG", "").split(".")[0]}
 
 
 # --------------------------------------------------------------------------- Disques
@@ -1037,6 +1091,33 @@ def flatpaks_installes():
     return set(sh(["flatpak", "list", "--app", "--columns=application"], 20)[1].split())
 
 
+def imprimantes():
+    """Imprimantes que le système d'impression connaît ou voit sur le réseau (None s'il est absent)."""
+    if not shutil.which("lpstat"):
+        return None
+    code, sortie, _ = sh(["lpstat", "-e"], 12)
+    if code != 0:
+        return []
+    defaut = sh(["lpstat", "-d"], 8)[1].rpartition(": ")[2].strip()
+    etats = {}
+    for ligne in sh(["lpstat", "-p"], 8)[1].splitlines():
+        mots = ligne.split()
+        if len(mots) > 2 and mots[0] == "printer":
+            etats[mots[1]] = "Impression en cours" if "printing" in ligne else "En pause" if "disabled" in ligne else "Prête"
+    attente = {}
+    for ligne in sh(["lpstat", "-o"], 8)[1].splitlines():
+        nom = ligne.split()[0].rpartition("-")[0] if ligne.split() else ""
+        attente[nom] = attente.get(nom, 0) + 1
+    liste = []
+    for nom in sortie.split():
+        n = attente.get(nom, 0)
+        etat = etats.get(nom, "Prête")
+        if n:
+            etat += f" · {n} document{'s' if n > 1 else ''} en attente"
+        liste.append({"id": nom, "nom": nom.replace("_", " "), "etat": etat, "defaut": nom == defaut, "attente": n})
+    return liste
+
+
 def load_peripheriques():
     poses = flatpaks_installes()
     appareils = []
@@ -1057,7 +1138,8 @@ def load_peripheriques():
             for o in outils]})
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
             "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],
-            "clavier": clavier(), "clavierPossible": bool(shutil.which("kwriteconfig6"))}
+            "clavier": clavier(), "clavierPossible": bool(shutil.which("kwriteconfig6")),
+            "imprimantes": imprimantes()}
 
 
 # --------------------------------------------------------------------------- Énergie
@@ -1949,6 +2031,50 @@ class Backend(QObject):
                 self._said.emit("La disposition du clavier n'a pas pu être changée.", "bad")
             self._load("peripheriques")
         self._thread(job)
+
+    # ---- date, heure, région
+    @Slot(bool)
+    def setHeureAuto(self, on):
+        self._act("systeme", ["timedatectl", "set-ntp", "true" if on else "false"],
+                  fail="Le réglage de l'heure n'a pas pu être changé.", timeout=120)
+
+    @Slot(str)
+    def setFuseau(self, code):
+        continent, _, ville = code.partition("/")
+        if ville not in fuseaux().get(continent, []):
+            return
+        self._act("systeme", ["timedatectl", "set-timezone", code],
+                  fail="Le fuseau horaire n'a pas pu être changé.", timeout=120)
+
+    @Slot(int)
+    def setRegion(self, index):
+        codes = (self._data["systeme"].get("region") or {}).get("codes") or []
+        if not 0 <= index < len(codes):
+            return
+        self._act("systeme", ["kwriteconfig6", "--file", "plasma-localerc", "--group", "Formats", "--key", "LANG", codes[index] + ".UTF-8"],
+                  ok="Région retenue : elle s'applique à la prochaine ouverture de session.",
+                  fail="La région n'a pas pu être changée.")
+
+    # ---- imprimantes
+    def _imprimante(self, nom):
+        return any(i["id"] == nom for i in self._data["peripheriques"].get("imprimantes") or [])
+
+    @Slot(str)
+    def setImprimanteDefaut(self, nom):
+        if self._imprimante(nom):
+            self._act("peripheriques", ["lpoptions", "-d", nom], fail="Cette imprimante n'a pas pu être choisie.")
+
+    @Slot(str)
+    def essaiImprimante(self, nom):
+        if self._imprimante(nom):
+            self._act("peripheriques", ["lp", "-d", nom, "/usr/share/cups/data/testprint"],
+                      ok="Page d'essai envoyée à l'imprimante.", fail="La page d'essai n'a pas pu être envoyée.", timeout=40)
+
+    @Slot(str)
+    def viderImprimante(self, nom):
+        if self._imprimante(nom):
+            self._act("peripheriques", ["cancel", "-a", nom], ok="Impressions en attente annulées.",
+                      fail="Les impressions en attente n'ont pas pu être annulées.")
 
     # ---- énergie
     def _energie(self, sous_groupe, reglages):

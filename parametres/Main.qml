@@ -1004,6 +1004,57 @@ ApplicationWindow {
                 }
             }
 
+            Caption { visible: heureCarte.visible; text: "Date, heure et région"; Layout.leftMargin: 4 }
+            Card {
+                id: heureCarte
+                readonly property var h: s.heure || ({})
+                readonly property var reg: s.region || ({})
+                // continent choisi à la main, tant que la ville n'est pas encore prise ; -1 : celui du système
+                property int continent: -1
+                readonly property int continentMontre: continent >= 0 ? continent : (h.continent === undefined ? -1 : h.continent)
+                onHChanged: continent = -1
+                visible: h.possible === true || reg.possible === true
+                SettingRow {
+                    visible: heureCarte.h.possible === true && heureCarte.h.autoPossible === true
+                    title: "Heure automatique"
+                    sub: "L'horloge se règle toute seule par Internet"
+                    glyph: "M10 2.800a7.200 7.200 0 1 0 0 14.400 7.200 7.200 0 0 0 0-14.400zM10 6v4.200l2.800 1.700"
+                    Toggle { on: heureCarte.h.auto === true; onToggled: value => backend.setHeureAuto(value) }
+                }
+                SettingRow {
+                    visible: heureCarte.h.possible === true
+                    last: heureCarte.reg.possible !== true
+                    title: "Fuseau horaire"
+                    sub: heureCarte.continent >= 0 ? "Choisissez la ville la plus proche" : "L'heure d'été et l'heure d'hiver suivent toutes seules"
+                    Choice {
+                        implicitWidth: 150
+                        model: heureCarte.h.continents || []
+                        current: heureCarte.continentMontre
+                        onPicked: index => heureCarte.continent = index === heureCarte.h.continent ? -1 : index
+                    }
+                    Choice {
+                        id: villeChoix
+                        readonly property var villes: (heureCarte.h.villes || [])[heureCarte.continentMontre] || []
+                        implicitWidth: 210
+                        model: villes
+                        current: heureCarte.continent >= 0 ? -1 : (heureCarte.h.ville === undefined ? -1 : heureCarte.h.ville)
+                        onPicked: index => backend.setFuseau(villes[index].code)
+                    }
+                }
+                SettingRow {
+                    visible: heureCarte.reg.possible === true
+                    last: true
+                    title: "Région"
+                    sub: heureCarte.reg.enAttente === true ? "Prise en compte à la prochaine ouverture de session"
+                                                           : "Format des dates, des nombres et de la monnaie"
+                    Choice {
+                        model: heureCarte.reg.options || []
+                        current: heureCarte.reg.courante || 0
+                        onPicked: index => backend.setRegion(index)
+                    }
+                }
+            }
+
             Caption { visible: s.windows === true; text: "Double démarrage"; Layout.leftMargin: 4 }
             Card {
                 visible: s.windows === true
@@ -2051,6 +2102,34 @@ ApplicationWindow {
                     sub: "Appliquée tout de suite, dans toutes les applications"
                     glyph: "M4 6h12a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H4a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 4 6zM5.500 9h.2M8.400 9h.2M11.400 9h.2M14.300 9h.2M7 11.500h6"
                     Choice { visible: p.clavierPossible === true; implicitWidth: 260; model: clavierCarte.c.options || []; current: clavierCarte.c.courant || 0; onPicked: index => backend.setClavier(index) }
+                }
+            }
+            Caption { visible: imprimantesCarte.visible; text: "Imprimantes"; Layout.leftMargin: 4 }
+            Card {
+                id: imprimantesCarte
+                readonly property var liste: p.imprimantes || []
+                visible: p.imprimantes !== undefined && p.imprimantes !== null
+                Repeater {
+                    model: imprimantesCarte.liste
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        title: modelData.nom
+                        sub: modelData.defaut ? modelData.etat + " · utilisée par défaut" : modelData.etat
+                        glyph: "M6 7V3.500h8V7M6 13.500H4.500A1.500 1.500 0 0 1 3 12V8.500A1.500 1.500 0 0 1 4.500 7h11A1.500 1.500 0 0 1 17 8.500V12a1.500 1.500 0 0 1-1.500 1.500H14M6 11.500h8v5H6z"
+                        glyphTint: modelData.defaut ? win.accentInk : win.inkSoft
+                        last: index === imprimantesCarte.liste.length - 1
+                        Pill { visible: modelData.attente > 0; text: "Annuler les impressions"; onClicked: backend.viderImprimante(modelData.id) }
+                        Pill { visible: !modelData.defaut; text: "Par défaut"; onClicked: backend.setImprimanteDefaut(modelData.id) }
+                        Pill { text: "Page d'essai"; onClicked: backend.essaiImprimante(modelData.id) }
+                    }
+                }
+                SettingRow {
+                    visible: imprimantesCarte.liste.length === 0
+                    last: true
+                    title: "Aucune imprimante"
+                    sub: "Une imprimante du réseau, ou branchée en USB, apparaît ici toute seule"
+                    glyph: "M6 7V3.500h8V7M6 13.500H4.500A1.500 1.500 0 0 1 3 12V8.500A1.500 1.500 0 0 1 4.500 7h11A1.500 1.500 0 0 1 17 8.500V12a1.500 1.500 0 0 1-1.500 1.500H14M6 11.500h8v5H6z"
                 }
             }
             Card {
