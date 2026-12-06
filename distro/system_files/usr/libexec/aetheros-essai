@@ -126,6 +126,7 @@ def noter_refus():
 
 
 def envoyer(config, annoncer=False):
+    """Rend True si le rapport est parti, None si la clé est refusée par GitHub, False sinon."""
     machine = socket.gethostname() or "pc"
     date = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +142,9 @@ def envoyer(config, annoncer=False):
         appel("PUT", chemin, config["jeton"], {
             "message": f"Rapport d'essai de {machine} ({date})",
             "content": base64.b64encode(contenu).decode()})
+    except urllib.error.HTTPError as err:
+        print(f"envoi refusé : {err}", file=sys.stderr)
+        return None if err.code in (401, 403, 404) else False
     except (urllib.error.URLError, OSError, KeyError) as err:
         print(f"envoi impossible : {err}", file=sys.stderr)
         return False
@@ -165,6 +169,12 @@ def main():
         if not config:
             return 1
         ok = envoyer(config)
+        if ok is None:
+            # clé remplacée ou expirée : on la redemande au lieu d'échouer sans rien proposer
+            config = demander_cle()
+            if not config:
+                return 1
+            ok = envoyer(config)
         dire("Rapport d'essai " + ("envoyé" if ok else "non envoyé"),
              "Il est dans le dépôt privé." if ok else "Pas de connexion, ou la clé n'est plus valable.")
         return 0 if ok else 1
@@ -189,9 +199,15 @@ def main():
         return 0
     time.sleep(max(0, PREMIER_DELAI - (time.time() - debut)))
     premier = True
+    prevenu = False
     while True:
-        if envoyer(config, annoncer=premier):
+        ok = envoyer(config, annoncer=premier)
+        if ok:
             premier = False
+        elif ok is None and not prevenu:
+            prevenu = True
+            dire("Rapport d'essai non envoyé", "La clé d'envoi n'est plus valable. Pour en donner une nouvelle : "
+                                               "menu des applications, « Envoyer le rapport d'essai ».")
         time.sleep(INTERVALLE)
 
 
