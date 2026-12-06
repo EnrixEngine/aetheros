@@ -485,6 +485,177 @@ ApplicationWindow {
         }
     }
 
+    // Courbe d'un ventilateur : température en bas, vitesse à gauche, des points qu'on déplace à la souris.
+    // Double-clic dans le vide : un point de plus ; double-clic sur un point : il est retiré.
+    component Courbe: Item {
+        id: cb
+        property var points: []             // [[°C, %], …] rangés par température
+        property int plancher: 0            // vitesse la plus basse permise (%)
+        property int alerte: 85             // à partir de cette température, tout tourne à fond
+        property real mesure: -1            // température suivie en ce moment (°C), -1 si inconnue
+        signal change(var points)
+        readonly property int tMin: 20
+        readonly property int tMax: alerte + 6
+        readonly property real gauche: 46
+        readonly property real droite: 14
+        readonly property real haut: 14
+        readonly property real bas: 30
+        readonly property real lw: Math.max(1, width - gauche - droite)
+        readonly property real lh: Math.max(1, height - haut - bas)
+        property int saisi: -1
+        property int survole: -1
+        readonly property int montre: saisi >= 0 ? saisi : survole
+        Layout.fillWidth: true
+        implicitHeight: 260
+        function px(t) { return gauche + (t - tMin) / (tMax - tMin) * lw }
+        function py(p) { return haut + (1 - p / 100) * lh }
+        function temp(x) { return tMin + (x - gauche) / lw * (tMax - tMin) }
+        function part(y) { return (1 - (y - haut) / lh) * 100 }
+        function vitesse(i) { return Math.max(plancher, Math.min(100, points[i][1])) }
+        function pres(x, y) {
+            var mieux = -1, d = 16 * 16
+            for (var i = 0; i < points.length; i++) {
+                var dx = px(points[i][0]) - x, dy = py(vitesse(i)) - y
+                if (dx * dx + dy * dy < d) { d = dx * dx + dy * dy; mieux = i }
+            }
+            return mieux
+        }
+        function copie() { return points.map(q => [q[0], q[1]]) }
+        function deplacer(i, x, y) {
+            var l = copie()
+            var t = Math.round(temp(x)), v = Math.round(part(y))
+            t = Math.max(i > 0 ? l[i - 1][0] + 1 : tMin, Math.min(i < l.length - 1 ? l[i + 1][0] - 1 : alerte, t))
+            v = Math.max(plancher, Math.min(100, v))
+            if (l[i][0] === t && l[i][1] === v) return
+            l[i] = [t, v]
+            change(l)
+        }
+        function ajouterOuRetirer(x, y) {
+            var i = pres(x, y), l = copie()
+            if (i >= 0) {
+                if (l.length <= 2) return
+                l.splice(i, 1)
+            } else {
+                var t = Math.round(temp(x)), v = Math.max(plancher, Math.min(100, Math.round(part(y))))
+                if (l.length >= 8 || t < tMin || t > alerte) return
+                for (var k = 0; k < l.length; k++) if (l[k][0] === t) return
+                l.push([t, v])
+                l.sort((a, b) => a[0] - b[0])
+            }
+            change(l)
+        }
+        onPointsChanged: toile.requestPaint()
+        onMesureChanged: toile.requestPaint()
+        onAlerteChanged: toile.requestPaint()
+        onPlancherChanged: toile.requestPaint()
+        Connections { target: win; function onDarkChanged() { toile.requestPaint() } }
+        Canvas {
+            id: toile
+            anchors.fill: parent
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                var x0 = cb.gauche, x1 = cb.gauche + cb.lw, y0 = cb.haut, y1 = cb.haut + cb.lh
+                // au-delà du seuil : tout à fond, quelle que soit la courbe
+                c.fillStyle = win.veil(0.05)
+                c.fillRect(cb.px(cb.alerte), y0, x1 - cb.px(cb.alerte), cb.lh)
+                // quadrillage et repères
+                c.lineWidth = 1
+                c.font = "11px '" + win.face + "'"
+                c.textBaseline = "middle"
+                for (var v = 0; v <= 100; v += 25) {
+                    var y = Math.round(cb.py(v)) + 0.5
+                    c.strokeStyle = win.veil(v === 0 ? 0.16 : 0.07)
+                    c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke()
+                    c.fillStyle = win.inkFaint; c.textAlign = "right"
+                    c.fillText(v + " %", x0 - 8, y)
+                }
+                c.textAlign = "center"
+                for (var t = cb.tMin; t <= cb.tMax; t += 10) {
+                    var x = Math.round(cb.px(t)) + 0.5
+                    c.strokeStyle = win.veil(0.05)
+                    c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke()
+                    c.fillStyle = win.inkFaint
+                    c.fillText(t + " °C", x, y1 + 16)
+                }
+                if (cb.points.length < 2) return
+                // la courbe suivie : plate avant le premier point et après le dernier, à fond à partir du seuil
+                var trace = [[cb.tMin, cb.vitesse(0)]]
+                for (var i = 0; i < cb.points.length; i++) trace.push([cb.points[i][0], cb.vitesse(i)])
+                var dernier = trace[trace.length - 1]
+                if (dernier[0] < cb.alerte) trace.push([cb.alerte, dernier[1]])
+                trace.push([cb.alerte, 100]); trace.push([cb.tMax, 100])
+                c.beginPath()
+                c.moveTo(cb.px(trace[0][0]), y1)
+                for (var k = 0; k < trace.length; k++) c.lineTo(cb.px(trace[k][0]), cb.py(trace[k][1]))
+                c.lineTo(x1, y1); c.closePath()
+                c.fillStyle = Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.10)
+                c.fill()
+                c.beginPath()
+                for (var m = 0; m < trace.length; m++) {
+                    if (m === 0) c.moveTo(cb.px(trace[m][0]), cb.py(trace[m][1]))
+                    else c.lineTo(cb.px(trace[m][0]), cb.py(trace[m][1]))
+                }
+                c.strokeStyle = win.accent; c.lineWidth = 2; c.lineJoin = "round"
+                c.stroke()
+                // la température du moment
+                if (cb.mesure >= cb.tMin && cb.mesure <= cb.tMax) {
+                    var xm = Math.round(cb.px(cb.mesure)) + 0.5
+                    c.strokeStyle = win.veil(0.45); c.lineWidth = 1
+                    c.setLineDash([3, 4])
+                    c.beginPath(); c.moveTo(xm, y0); c.lineTo(xm, y1); c.stroke()
+                    c.setLineDash([])
+                }
+            }
+        }
+        Label {
+            x: cb.px(cb.alerte) + 6; y: cb.haut + 6
+            visible: cb.px(cb.tMax) - cb.px(cb.alerte) > 40
+            text: "à fond"; font.pixelSize: 11; color: win.inkFaint
+        }
+        Repeater {
+            model: cb.points.length
+            delegate: Rectangle {
+                required property int index
+                readonly property bool vif: cb.montre === index
+                x: cb.px(cb.points[index][0]) - width / 2
+                y: cb.py(cb.vitesse(index)) - height / 2
+                width: vif ? 16 : 12; height: width; radius: width / 2
+                color: vif ? win.accent : win.popup
+                border.width: 2
+                border.color: win.accent
+                Behavior on width { NumberAnimation { duration: Theme.dureeBreve } }
+            }
+        }
+        // ce que vaut le point touché
+        Rectangle {
+            visible: cb.montre >= 0 && cb.montre < cb.points.length
+            readonly property var q: visible ? cb.points[cb.montre] : [0, 0]
+            width: valeur.implicitWidth + 16; height: 24; radius: 8
+            color: win.popup; border.width: 1; border.color: win.veil(0.13)
+            x: Math.max(cb.gauche, Math.min(cb.width - width - 4, cb.px(q[0]) - width / 2))
+            y: cb.py(Math.max(cb.plancher, q[1])) - height - 12 < 0 ? cb.py(Math.max(cb.plancher, q[1])) + 14 : cb.py(Math.max(cb.plancher, q[1])) - height - 12
+            Label { id: valeur; anchors.centerIn: parent; font.pixelSize: 12; text: parent.q[0] + " °C · " + Math.max(cb.plancher, parent.q[1]) + " %" }
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true           // tirer un point ne doit pas faire défiler la page
+            cursorShape: cb.montre >= 0 ? Qt.SizeAllCursor : Qt.ArrowCursor
+            onPressed: mouse => { cb.saisi = cb.pres(mouse.x, mouse.y) }
+            onReleased: cb.saisi = -1
+            onCanceled: cb.saisi = -1
+            onExited: cb.survole = -1
+            onPositionChanged: mouse => {
+                if (cb.saisi >= 0) cb.deplacer(cb.saisi, mouse.x, mouse.y)
+                else cb.survole = cb.pres(mouse.x, mouse.y)
+            }
+            onDoubleClicked: mouse => { cb.saisi = -1; cb.ajouterOuRetirer(mouse.x, mouse.y); cb.survole = cb.pres(mouse.x, mouse.y) }
+        }
+    }
+
     component Empty: Item {
         property string text: ""
         Layout.fillWidth: true
@@ -2094,6 +2265,28 @@ ApplicationWindow {
             // ce qui bouge (températures, vitesses) est relu toutes les deux secondes, sans refaire la page
             property var vif: ({})
             readonly property var temperatures: vif.temperatures || v.temperatures || []
+            // courbe : celle du profil en place (ou la conseillée tant que la carte mère règle) ; un point déplacé
+            // ouvre un brouillon, qui n'agit sur les ventilateurs qu'une fois appliqué
+            property int role: 0
+            readonly property string cleRole: role === 0 ? "processeur" : "boitier"
+            property var brouillon: null
+            readonly property var enPlace: {
+                var c = (v.courbes || [])[v.profil || 0]
+                return c && c.processeur ? c : ((v.courbes || [])[v.conseille || 0] || ({}))
+            }
+            readonly property var courbes: brouillon !== null ? brouillon : enPlace
+            function modifier(points) {
+                var b = { processeur: (courbes.processeur || []).map(q => [q[0], q[1]]), boitier: (courbes.boitier || []).map(q => [q[0], q[1]]) }
+                b[cleRole] = points
+                brouillon = b
+            }
+            // le brouillon s'efface quand il est devenu le réglage en place (mot de passe donné), pas avant
+            onVChanged: {
+                var c = (v.courbes || [])[v.perso]
+                if (brouillon !== null && v.profil === v.perso && c
+                        && JSON.stringify(c.processeur) === JSON.stringify(brouillon.processeur)
+                        && JSON.stringify(c.boitier) === JSON.stringify(brouillon.boitier)) brouillon = null
+            }
             readonly property string glyphe: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"
             Timer {
                 interval: 2000; running: win.visible; repeat: true; triggeredOnStart: true
@@ -2127,10 +2320,64 @@ ApplicationWindow {
                 }
                 SettingRow {
                     visible: v.possible === true
+                    title: "Conseillé pour ce PC : " + ((v.profils || [])[v.conseille || 0] || { label: "" }).label.replace(" (conseillé)", "")
+                    sub: (v.puce ? v.puce + ". " : "") + "Les courbes proposées sont calées dessus."
+                    glyph: "M10 2.600a7.400 7.400 0 1 0 0 14.800a7.400 7.400 0 1 0 0-14.800zM6.700 10.200l2.300 2.300 4.300-4.600"
+                    Pill { visible: v.profil !== v.conseille; text: "Appliquer"; onClicked: { vent.brouillon = null; backend.setVentilateurs(v.conseille) } }
+                }
+                SettingRow {
+                    visible: v.possible === true
                     last: true
                     title: "Ce qui ne change jamais"
-                    sub: "Aucun ventilateur n'est arrêté, tout passe à fond à 85 °C, et la carte mère reprend la main au moindre doute."
+                    sub: "Aucun ventilateur n'est arrêté, tout passe à fond à " + (v.alerte || 85) + " °C, et la carte mère reprend la main au moindre doute."
                     glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
+                }
+            }
+
+            Caption { visible: v.possible === true; text: "Courbe"; Layout.leftMargin: 4 }
+            Card {
+                visible: v.possible === true
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 12
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Onglets { titres: ["Processeur", "Boîtier"]; courant: vent.role; onChoisi: i => vent.role = i }
+                        Item { Layout.fillWidth: true }
+                        Label {
+                            readonly property real t: { var x = (vent.vif.suivies || v.suivies || ({}))[vent.cleRole]; return x === undefined ? -1 : x }
+                            visible: t >= 0
+                            text: Math.round(t) + " °C en ce moment"
+                            color: win.inkSoft; font.pixelSize: 12
+                        }
+                    }
+                    Courbe {
+                        points: vent.courbes[vent.cleRole] || []
+                        plancher: (v.planchers || ({}))[vent.cleRole] || 0
+                        alerte: v.alerte || 85
+                        mesure: { var t = (vent.vif.suivies || v.suivies || ({}))[vent.cleRole]; return t === undefined ? -1 : t }
+                        onChange: points => vent.modifier(points)
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                            color: win.inkSoft
+                            font.pixelSize: 12
+                            text: vent.brouillon !== null ? "Courbe modifiée : elle n'agit sur les ventilateurs qu'une fois appliquée."
+                                : v.profil === 0 ? "La carte mère règle pour l'instant. Voici la courbe conseillée : déplacez un point pour la faire vôtre, double-cliquez pour en ajouter ou en retirer un."
+                                : "Déplacez un point pour changer la courbe ; double-cliquez pour en ajouter ou en retirer un."
+                                  + (vent.role === 1 ? " Le boîtier suit le processeur et la carte graphique." : "")
+                        }
+                        Pill { visible: vent.brouillon === null && v.profil === v.perso; text: "Reprendre la courbe conseillée"; onClicked: vent.brouillon = JSON.parse(JSON.stringify((v.courbes || [])[v.conseille || 0])) }
+                        Pill { visible: vent.brouillon !== null; text: "Annuler"; onClicked: vent.brouillon = null }
+                        Pill { visible: vent.brouillon !== null; primary: true; text: "Appliquer"; onClicked: backend.setCourbes(vent.brouillon) }
+                    }
                 }
             }
 

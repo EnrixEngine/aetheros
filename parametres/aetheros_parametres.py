@@ -1285,6 +1285,7 @@ PROFILS_VENTILO = [
     ("silencieux", "Silencieux", "Le moins de bruit possible ; le PC chauffe un peu plus avant que ça souffle."),
     ("equilibre", "Équilibré", "Calme au repos, et ça souffle franchement quand le PC travaille."),
     ("performance", "Performance", "Refroidit tôt et fort : plus de bruit, des températures plus basses en jeu."),
+    ("perso", "Personnalisé", "Votre courbe, tracée ci-dessous."),
 ]
 ROLES_VENTILO = [("processeur", "Processeur"), ("boitier", "Boîtier"), ("pompe", "Pompe"), ("aucun", "Ne pas régler")]
 _ventilo = []
@@ -1345,17 +1346,37 @@ def ventilateurs_vivants():
                       "part": v["part"] if v["part"] >= 0 else 0, "pct": f"{round(v['part'] * 100)} %" if v["part"] >= 0 else "",
                       "reglable": bool(v["reglable"]), "role": roles.index(v["role"]) if v["role"] in roles else 3})
     profils = [p for p, _, _ in PROFILS_VENTILO]
+    # la température que suit chaque courbe : le processeur ; le boîtier suit aussi la carte graphique (10 °C plus haut)
+    chaud = [x for x in (t.get("processeur"), (t["graphique"] - 10) if isinstance(t.get("graphique"), (int, float)) else None)
+             if isinstance(x, (int, float))]
+    suivies = {"processeur": t.get("processeur") if isinstance(t.get("processeur"), (int, float)) else -1,
+               "boitier": max(chaud) if chaud else -1}
     return {"lu": True, "possible": bool(e["possible"]), "raison": e["raison"], "carte": e["carte"],
-            "temperatures": temperatures, "ventilateurs": liste,
+            "temperatures": temperatures, "ventilateurs": liste, "suivies": suivies, "brut": e,
             "profil": profils.index(e["profil"]) if e["profil"] in profils else 0,
             "actif": bool(e["actif"]), "arret": e.get("arret", "")}
 
 
 def load_ventilateurs():
     d = ventilateurs_vivants()
+    e = d.pop("brut", None) or {}
     conseille = "equilibre"
     d["profils"] = [{"label": nom + (" (conseillé)" if p == conseille else "")} for p, nom, _ in PROFILS_VENTILO]
     d["explications"] = [texte for _, _, texte in PROFILS_VENTILO]
+    # les courbes de chaque profil, calées sur ce processeur : [température en °C, vitesse en %]
+    courbes = e.get("courbes") or {}
+    d["courbes"] = [{role: [[round(t), round(p * 100)] for t, p in points] for role, points in (courbes.get(p) or {}).items()}
+                    for p, _, _ in PROFILS_VENTILO]
+    d["conseille"] = [p for p, _, _ in PROFILS_VENTILO].index(conseille)
+    d["perso"] = len(PROFILS_VENTILO) - 1
+    d["planchers"] = {role: round(v * 100) for role, v in (e.get("planchers") or {}).items()}
+    d["alerte"] = round(e.get("alerte") or 85)
+    puce = e.get("processeur") or {}
+    if puce.get("nom"):
+        d["puce"] = (f"{puce['nom']} : limite de {round(puce['limite'])} °C" if puce.get("connue")
+                     else f"{puce['nom']} : limite inconnue, {round(puce['limite'])} °C supposés")
+    else:
+        d["puce"] = ""
     d["roles"] = [{"label": nom} for _, nom in ROLES_VENTILO]
     d["pompe"] = any(v["role"] == 2 for v in d["ventilateurs"])
     return d
@@ -2317,7 +2338,19 @@ class Backend(QObject):
     # ---- ventilateurs
     @Slot(result="QVariantMap")
     def ventilateursVivants(self):
-        return ventilateurs_vivants()
+        d = ventilateurs_vivants()
+        d.pop("brut", None)
+        return d
+
+    @Slot("QVariantMap")
+    def setCourbes(self, courbes):
+        """Applique la courbe tracée à la main : {"processeur": [[°C, %], …], "boitier": […]} ; le profil devient Personnalisé."""
+        try:
+            demande = {str(role): [[float(t), float(p) / 100] for t, p in points] for role, points in dict(courbes).items()}
+        except (TypeError, ValueError):
+            return
+        if OUTIL_VENTILO and demande:
+            self._ventilo({"profil": "perso", "courbes": demande})
 
     def _ventilo(self, demande):
         """Passe un choix à l'outil des ventilateurs (mot de passe administrateur demandé par le système)."""

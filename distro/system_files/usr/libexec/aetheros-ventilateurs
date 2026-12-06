@@ -3,7 +3,8 @@
 
 Sur un PC de bureau, la carte mère règle elle-même ses ventilateurs (courbes du BIOS). Cet outil
 lit ce que le noyau en montre (/sys/class/hwmon), devine ce que chaque ventilateur refroidit, et
-peut prendre la main avec un profil : Silencieux, Équilibré ou Performance. Tant qu'aucun profil
+peut prendre la main avec un profil : Silencieux, Équilibré, Performance, ou une courbe tracée à la
+main dans les Paramètres (température -> vitesse, pour le processeur et pour le boîtier). Tant qu'aucun profil
 n'est choisi, rien n'est touché : c'est la carte mère qui règle (profil « carte »).
 
     aetheros-ventilateurs --etat            ce qui est détecté, en JSON (sans droits particuliers)
@@ -14,8 +15,10 @@ n'est choisi, rien n'est touché : c'est la carte mère qui règle (profil « ca
 Garde-fous du service, qui valent pour tous les profils :
   - une pompe de refroidissement liquide n'est jamais ralentie ; un ventilateur dont on ne sait rien
     n'est pas touché ;
-  - aucun ventilateur n'est arrêté : 30 % au moins pour le processeur, 25 % pour le boîtier ;
-  - à 85 °C, ou si une température ne peut plus être lue, tout passe à 100 % ;
+  - aucun ventilateur n'est arrêté : 30 % au moins pour le processeur, 25 % pour le boîtier, même si la
+    courbe tracée à la main demande moins ;
+  - dix degrés sous la limite du processeur (85 °C pour une limite de 95), ou si une température ne peut
+    plus être lue, tout passe à 100 % ;
   - si le ventilateur du processeur ne tourne plus, ou si l'outil s'arrête pour une raison ou une
     autre, la carte mère reprend la main (réglage d'origine remis).
 """
@@ -35,7 +38,7 @@ REGLAGE = RACINE + "/etc/aetheros/ventilateurs.json"
 SUIVI = RACINE + "/run/aetheros-ventilateurs.json"
 PAS = float(os.environ.get("AETHEROS_PAS", "2"))     # secondes entre deux mesures
 
-PROFILS = ["carte", "silencieux", "equilibre", "performance"]
+PROFILS = ["carte", "silencieux", "equilibre", "performance", "perso"]      # perso : la courbe tracée dans les Paramètres
 ROLES = ["processeur", "boitier", "pompe", "aucun"]
 # température (°C) -> part de la vitesse (0 à 1), pour le ventilateur du processeur et ceux du boîtier
 COURBES = {
@@ -44,7 +47,14 @@ COURBES = {
     "performance": {"processeur": [(40, .50), (60, .70), (70, .90), (80, 1.0)], "boitier": [(40, .45), (60, .65), (70, .85), (80, 1.0)]},
 }
 PLANCHER = {"processeur": 0.30, "boitier": 0.25}
-ALERTE = 85.0               # °C : tout à fond
+ALERTE = 85.0               # °C : tout à fond, pour un processeur dont la limite est 95 °C (les courbes ci-dessus aussi)
+# Température limite donnée par le fabricant, pour les processeurs AMD (le noyau ne la donne pas ; pour Intel
+# elle est lue sur le processeur lui-même). Le premier motif reconnu dans le nom du modèle l'emporte.
+LIMITES_AMD = [
+    (r"ryzen \d+ 7\d{3}x3d", 89), (r"ryzen \d+ 9\d{3}x3d", 95), (r"ryzen \d+ [79]\d{3}", 95),
+    (r"ryzen \d+ 5600x\b", 95), (r"ryzen \d+ 5\d{3}", 90),
+    (r"ryzen \d+ 3\d{3}", 95), (r"ryzen \d+ [12]\d{3}", 95),
+]
 PUCES_CARTE = re.compile(r"^(nct6\d+|nct7\d+|w83\d+\w*|it8\d+\w*|f718\d+\w*|sch56\d+)$")      # puces de carte mère réglables
 BUREAU = {"3", "4", "5", "6", "7", "13", "15", "16", "35", "36"}     # châssis de PC fixes (DMI)
 PORTABLE = {"8", "9", "10", "11", "12", "14", "30", "31", "32"}      # portables, tablettes, hybrides
@@ -129,6 +139,38 @@ def temperatures(liste=None):
     return t
 
 
+def le_processeur(liste=None):
+    """Le processeur et sa température limite : {"nom", "limite" (°C), "connue"}. Limite inconnue : 95 °C supposés."""
+    nom = ""
+    for ligne in lire(RACINE + "/proc/cpuinfo").splitlines():
+        if ligne.startswith("model name"):
+            nom = ligne.split(":", 1)[1].strip()
+            break
+    court = re.sub(r"\s+", " ", re.sub(r"\((R|TM|tm)\)|\d+-Core Processor|CPU @.*|with Radeon.*|Processor", "", nom)).strip()
+    limite = None
+    for puce, dossier in (puces() if liste is None else liste):
+        if puce == "coretemp":          # Intel : la limite que le processeur annonce lui-même
+            valeur = nombre(os.path.join(dossier, "temp1_crit"))
+            if valeur and 70000 <= valeur <= 115000:
+                limite = valeur / 1000
+            break
+    if limite is None and "ryzen" in nom.lower():
+        limite = next((t for motif, t in LIMITES_AMD if re.search(motif, nom.lower())), None)
+    return {"nom": court, "limite": float(limite or 95), "connue": limite is not None}
+
+
+def seuil(limite):
+    """La température où tout passe à fond : dix degrés sous la limite du processeur, entre 75 et 90 °C."""
+    return float(max(75, min(90, round(limite) - 10)))
+
+
+def courbes_calees(alerte):
+    """Les courbes des profils, décalées pour ce processeur (elles sont écrites pour un seuil de 85 °C)."""
+    ecart = alerte - ALERTE
+    return {profil: {role: [(t + ecart, p) for t, p in points] for role, points in roles.items()}
+            for profil, roles in COURBES.items()}
+
+
 def carte_mere():
     marque = lire(DMI + "/board_vendor")
     marque = {"ASUSTeK COMPUTER INC.": "ASUS", "Micro-Star International Co., Ltd.": "MSI",
@@ -187,11 +229,41 @@ def ventilateurs(liste=None):
     return trouves
 
 
+def courbe_valide(points):
+    """Une courbe tracée à la main, remise en ordre : [(température, part)], ou None si elle n'est pas acceptable.
+    De 2 à 8 points, températures de 20 à 100 °C toutes différentes, parts de 0 à 1."""
+    try:
+        points = sorted((float(t), float(p)) for t, p in points)
+    except (TypeError, ValueError):
+        return None
+    if not 2 <= len(points) <= 8 or any(not (20 <= t <= 100 and 0 <= p <= 1) for t, p in points):
+        return None
+    if any(b[0] - a[0] < 1 for a, b in zip(points, points[1:])):
+        return None
+    return [(round(t), round(p, 3)) for t, p in points]
+
+
+def courbes_perso(demande):
+    """Les courbes « processeur » et « boîtier » d'une demande ou d'un réglage : celles qui sont acceptables."""
+    if not isinstance(demande, dict):
+        return {}
+    lues = {role: courbe_valide(demande[role]) for role in PLANCHER if role in demande}
+    return {role: points for role, points in lues.items() if points}
+
+
 def reglage():
     r = json_lu(REGLAGE, {})
     profil = r.get("profil") if r.get("profil") in PROFILS else "carte"
     roles = {k: v for k, v in (r.get("roles") or {}).items() if v in ROLES and re.fullmatch(r"[\w.\-]+:\d+", k)}
-    return {"profil": profil, "roles": roles}
+    return {"profil": profil, "roles": roles, "courbes": courbes_perso(r.get("courbes"))}
+
+
+def courbes_de(r, alerte=ALERTE):
+    """Les courbes à suivre pour ce réglage. « perso » : celles tracées à la main, complétées par Équilibré."""
+    calees = courbes_calees(alerte)
+    if r["profil"] == "perso":
+        return dict(calees["equilibre"], **r["courbes"])
+    return calees[r["profil"]]
 
 
 NOMS = {"processeur": "Processeur", "boitier": "Boîtier", "pompe": "Pompe", "aucun": "Autre"}
@@ -232,8 +304,13 @@ def etat():
         possible, raison = False, "La carte mère montre ses ventilateurs mais ne laisse pas régler leur vitesse."
     else:
         possible, raison = False, "La carte mère ne montre pas ses ventilateurs à AetherOS. Ils restent réglés par le BIOS."
+    puce = le_processeur(liste)
+    alerte = seuil(puce["limite"])
+    calees = courbes_calees(alerte)
     return {"possible": possible, "raison": raison, "carte": carte_mere(), "temperatures": temperatures(liste),
+            "processeur": puce,
             "ventilateurs": sortie, "profil": r["profil"], "conseille": "equilibre",
+            "courbes": dict(calees, perso=dict(calees["equilibre"], **r["courbes"])), "planchers": PLANCHER, "alerte": alerte,
             "actif": bool(suivi.get("tenus")), "arret": suivi.get("arret", "")}
 
 
@@ -284,7 +361,8 @@ def service():
         except OSError:
             pass
         return 0
-    courbes = COURBES[r["profil"]]
+    alerte = seuil(le_processeur()["limite"])
+    courbes = courbes_de(r, alerte)
     tenus = {}
     for v in ventilateurs():
         role = r["roles"].get(v["id"], v["role"])
@@ -309,15 +387,15 @@ def service():
             t = temperatures()
             processeur, graphique = t["processeur"], t["graphique"]
             if processeur is None:
-                chaud = ALERTE                      # température illisible : à fond
+                chaud = alerte                      # température illisible : à fond
             else:
                 # le boîtier suit aussi la carte graphique, qui chauffe plus haut sans danger
                 chaud = max(processeur, (graphique or 0) - 10)
-            recentes = (recentes + [(processeur if processeur is not None else ALERTE, chaud)])[-5:]
+            recentes = (recentes + [(processeur if processeur is not None else alerte, chaud)])[-5:]
             pic_processeur, pic_boitier = max(x[0] for x in recentes), max(x[1] for x in recentes)
             for ident, v in tenus.items():
                 mesure = pic_processeur if v["role"] == "processeur" else pic_boitier
-                part = 1.0 if mesure >= ALERTE else max(PLANCHER[v["role"]], courbe(courbes[v["role"]], mesure))
+                part = 1.0 if mesure >= alerte else max(PLANCHER[v["role"]], courbe(courbes[v["role"]], mesure))
                 valeur = max(1, min(255, round(part * 255)))
                 if abs(valeur - posees.get(ident, -9)) >= 3 or (valeur == 255 and posees.get(ident) != 255):
                     ecrire(v["pwm"], valeur)
@@ -351,6 +429,12 @@ def regler(texte):
         return 2
     actuel = reglage()
     profil = demande.get("profil", actuel["profil"])
+    courbes = dict(actuel["courbes"])
+    if "courbes" in demande:
+        nouvelles = courbes_perso(demande["courbes"])
+        if not isinstance(demande["courbes"], dict) or set(nouvelles) != set(demande["courbes"]):
+            return 2                    # une courbe mal faite : rien n'est changé
+        courbes.update(nouvelles)
     roles = dict(actuel["roles"])
     for ident, role in (demande.get("roles") or {}).items():
         if not re.fullmatch(r"[\w.\-]+:\d+", str(ident)) or role not in ROLES:
@@ -358,7 +442,7 @@ def regler(texte):
         roles[ident] = role
     if profil not in PROFILS:
         return 2
-    json_ecrit(REGLAGE, {"profil": profil, "roles": roles})
+    json_ecrit(REGLAGE, {"profil": profil, "roles": roles, "courbes": courbes})
     suivi = json_lu(SUIVI, {})
     if suivi.pop("arret", ""):          # nouveau choix : l'ancien arrêt n'a plus à être rappelé
         json_ecrit(SUIVI, suivi)
