@@ -1399,6 +1399,10 @@ def load_ventilateurs():
     d["perso"] = len(PROFILS_VENTILO) - 1
     d["planchers"] = {role: round(v * 100) for role, v in (e.get("planchers") or {}).items()}
     d["alerte"] = round(e.get("alerte") or 85)
+    # le seuil « tout à fond » : réglable de 60 °C à la limite du processeur
+    seuil = e.get("seuil") or {}
+    d["seuil"] = {"origine": round(seuil.get("origine") or 85), "mini": round(seuil.get("mini") or 60),
+                  "maxi": round(seuil.get("maxi") or 95), "regle": bool(seuil.get("regle"))}
     puce = e.get("processeur") or {}
     if puce.get("nom"):
         d["puce"] = (f"{puce['nom']} : limite de {round(puce['limite'])} °C" if puce.get("connue")
@@ -2394,6 +2398,12 @@ class Backend(QObject):
             return
         if OUTIL_VENTILO and demande:
             self._ventilo({"profil": "perso", "ventilateurs": demande})
+
+    @Slot(int)
+    def setSeuilVentilateurs(self, degres):
+        """La température où tous les ventilateurs passent à fond ; 0 : retour au seuil d'origine."""
+        if OUTIL_VENTILO:
+            self._ventilo({"seuil": int(degres) if degres > 0 else None})
 
     @Slot(str, int)
     def setTransitionVentilateur(self, ident, index):

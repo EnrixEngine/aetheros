@@ -2392,10 +2392,27 @@ ApplicationWindow {
                     Pill { visible: v.profil !== v.conseille; text: "Appliquer"; onClicked: { vent.brouillon = null; backend.setVentilateurs(v.conseille) } }
                 }
                 SettingRow {
+                    id: seuilLigne
+                    visible: v.possible === true
+                    readonly property var s: v.seuil || ({ origine: 85, mini: 60, maxi: 95, regle: false })
+                    title: "Tout à fond à partir de " + Math.round(seuilCurseur.pressed ? seuilCurseur.value : (v.alerte || 85)) + " °C"
+                    sub: "Réglable jusqu'à la limite du processeur (" + s.maxi + " °C)"
+                    glyph: "M10 3.200l7 12.200H3zM10 8v3.600M10 13.700v.300"
+                    Pill { visible: seuilLigne.s.regle && (v.alerte || 85) !== seuilLigne.s.origine; text: "Revenir à " + seuilLigne.s.origine + " °C"; onClicked: backend.setSeuilVentilateurs(0) }
+                    Level {
+                        id: seuilCurseur
+                        implicitWidth: 170
+                        from: seuilLigne.s.mini; to: seuilLigne.s.maxi
+                        value: v.alerte || 85
+                        // un seul mot de passe : le seuil est posé quand on lâche le curseur
+                        onPressedChanged: if (!pressed && Math.round(value) !== (v.alerte || 85)) backend.setSeuilVentilateurs(Math.round(value))
+                    }
+                }
+                SettingRow {
                     visible: v.possible === true
                     last: true
                     title: "Ce qui ne change jamais"
-                    sub: "Aucun ventilateur n'est arrêté, tout passe à fond à " + (v.alerte || 85) + " °C, et la carte mère reprend la main au moindre doute."
+                    sub: "Aucun ventilateur n'est arrêté, et la carte mère reprend la main au moindre doute."
                     glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
                 }
             }
