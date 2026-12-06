@@ -1,0 +1,19 @@
+[Unit]
+Description=AetherOS : Ctrl+Alt comme AltGr dans toutes les applications (keyd)
+# Après que le système a reçu sa disposition de clavier : keyd ne tourne que sur un système en AZERTY.
+After=aetheros-clavier.service systemd-sysusers.service
+ConditionPathExists=/usr/bin/keyd
+ConditionPathExists=/usr/share/aetheros/keyd/aetheros.conf
+# Pour s'en passer : créer ce fichier (sudo touch /etc/aetheros/sans-ctrlalt), puis redémarrer.
+ConditionPathExists=!/etc/aetheros/sans-ctrlalt
+
+[Service]
+Type=simple
+ExecCondition=/usr/libexec/aetheros-clavier --ctrlalt
+ExecStart=/usr/bin/keyd
+# Jamais relancé tout seul : si keyd s'arrête (panne, ou arrêt d'urgence Retour arrière + Échap +
+# Entrée), le clavier revient aussitôt à son fonctionnement d'origine et y reste.
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

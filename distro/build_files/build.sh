@@ -95,6 +95,18 @@ python3 -m py_compile /usr/libexec/aetheros-ventilateurs
 systemctl enable aetheros-ventilateurs.service
 # Un système sans disposition de clavier en reçoit une au démarrage (voir aetheros-clavier --systeme)
 systemctl enable aetheros-clavier.service
+# Ctrl+Alt comme AltGr dans toutes les applications, navigateurs compris : keyd, construit à l'étape
+# « keyd » du Containerfile, avec notre seul réglage (/usr/share/aetheros/keyd). Le service ne démarre
+# que sur un système en AZERTY.
+if [ -x /ctx-keyd/keyd ]; then
+    install -Dm755 /ctx-keyd/keyd /usr/bin/keyd
+    install -Dm644 /ctx-keyd/LICENSE /usr/share/licenses/keyd/LICENSE
+    /usr/bin/keyd --version
+    /usr/bin/keyd check /usr/share/aetheros/keyd/aetheros.conf
+    systemctl enable aetheros-ctrlalt.service
+else
+    echo "ATTENTION : keyd n'a pas pu être construit, Ctrl+Alt reste sans effet dans les navigateurs"
+fi
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
 chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel /usr/libexec/aetheros-capture
 

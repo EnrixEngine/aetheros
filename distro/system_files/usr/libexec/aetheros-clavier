@@ -13,6 +13,7 @@ le quitter. Sous Windows, sur un clavier français ou belge, il agit comme une t
     aetheros-clavier --disposition fr [variante]   la disposition choisie dans les Paramètres
     aetheros-clavier --suivre      après un changement de disposition : garde ou retire l'option
     aetheros-clavier --systeme     au démarrage (root) : donne une disposition au système s'il n'en a pas
+    aetheros-clavier --ctrlalt     réussit si le système est en AZERTY (condition de aetheros-ctrlalt.service)
 
 Le 6 décembre 2026, le PC d'Enrix affichait « X11 Layout: (unset) » après l'installation : le bureau et
 l'écran de connexion étaient en clavier américain. Deux filets depuis : --systeme écrit la disposition
@@ -145,6 +146,14 @@ def regler_systeme():
     return 0
 
 
+def azerty_du_systeme():
+    """Le système est-il en AZERTY ? Lu dans ses fichiers, sans rien demander à un service : c'est la
+    condition de démarrage de keyd (Ctrl+Alt comme AltGr), qui n'a de sens que sur ces claviers."""
+    trouve = (re.search(r'^XKBLAYOUT="?([a-z0-9_]+)', fichier("/etc/vconsole.conf"), re.M)
+              or re.search(r'"XkbLayout"\s+"([a-z0-9_]+)', fichier("/etc/X11/xorg.conf.d/00-keyboard.conf")))
+    return (trouve.group(1) if trouve else devinee()[0]) in AZERTY
+
+
 def systeme():
     """Disposition, variante et options du système, tant que le compte n'a rien réglé ; à défaut,
     celle du clavier de la console ou de la langue : jamais « rien »."""
@@ -253,6 +262,8 @@ def main():
         return 0 if poser(False, disposition, variante) else 1
     if mode == "--systeme":
         return regler_systeme()
+    if mode == "--ctrlalt":
+        return 0 if azerty_du_systeme() else 1
     e = etat()
     if mode == "--session":
         # ni le compte ni le système n'ont de disposition : le bureau est en clavier américain.

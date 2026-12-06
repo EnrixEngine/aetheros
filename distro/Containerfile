@@ -15,12 +15,30 @@ COPY fichiers /fichiers
 COPY commun /commun
 COPY branding /branding
 
+# Étape keyd : l'outil libre qui fait de Ctrl+Alt un vrai AltGr (voir usr/share/aetheros/keyd).
+# Construit depuis ses sources, à une version précise et vérifiée, sur la même base que l'image ;
+# rien de cette étape (compilateur, sources) ne reste dans l'image finale. Si la construction échoue,
+# l'image se fait sans lui : build.sh le dit.
+FROM ${BASE_IMAGE} AS keyd
+ARG KEYD_COMMIT=f564288ac2b19d2305a5b39023c474805ff8fce5
+RUN mkdir -p /sortie && ( set -eux; \
+      dnf5 -y install --setopt=install_weak_deps=False gcc make git-core; \
+      git init -q /keyd; cd /keyd; \
+      git fetch -q --depth 1 https://github.com/rvaiya/keyd "$KEYD_COMMIT"; \
+      git checkout -q FETCH_HEAD; \
+      test "$(git rev-parse HEAD)" = "$KEYD_COMMIT"; \
+      make PREFIX=/usr CONFIG_DIR=/usr/share/aetheros/keyd; \
+      install -m755 bin/keyd /sortie/keyd; \
+      install -m644 LICENSE /sortie/LICENSE \
+    ) || echo "keyd non construit"
+
 FROM ${BASE_IMAGE}
 LABEL org.opencontainers.image.title="AetherOS" \
       org.opencontainers.image.description="Système Linux orienté jeu et compatibilité Windows. Gratuit, sans compte, sans télémétrie." \
       org.opencontainers.image.licenses="GPL-3.0-only"
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=bind,from=keyd,source=/sortie,target=/ctx-keyd \
     bash /ctx/build/build.sh
 
 # Vérification de cohérence de l'image (non bloquante pour l'instant).
