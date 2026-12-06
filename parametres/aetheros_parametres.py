@@ -2232,9 +2232,9 @@ class Backend(QObject):
     def importStyle(self):
         def job():
             import zipfile
-            code, out, _ = sh(["kdialog", "--title", "Importer un style", "--getopenfilename",
-                               sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "Styles AetherOS (*.aetherstyle)"], 600)
-            if code != 0 or not out:
+            out = choisir_fichier("ouvrir", "Importer un style", sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "",
+                                  [("Styles AetherOS", ["*.aetherstyle"])])
+            if not out:
                 return
             try:
                 with zipfile.ZipFile(out) as z:
@@ -2273,10 +2273,9 @@ class Backend(QObject):
     @Slot()
     def chooseWallpaper(self):
         def job():
-            code, out, _ = sh(["kdialog", "--title", "Choisir une image", "--getopenfilename",
-                               sh(["xdg-user-dir", "PICTURES"])[1] or HOME,
-                               "Images (*.jpg *.jpeg *.png *.webp *.jxl *.avif)"], 600)
-            if code == 0 and out:
+            out = choisir_fichier("ouvrir", "Choisir une image", sh(["xdg-user-dir", "PICTURES"])[1] or HOME, "",
+                                  [("Images", ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.jxl", "*.avif"])])
+            if out:
                 c, _, _ = sh(["plasma-apply-wallpaperimage", out])
                 if c != 0:
                     self._said.emit("Cette image n'a pas pu être appliquée.", "bad")
@@ -2694,9 +2693,8 @@ class Backend(QObject):
     def scanFile(self):
         """Analyse à la demande d'un fichier choisi par l'utilisateur."""
         def job():
-            code, out, _ = sh(["kdialog", "--title", "Choisir un fichier à analyser", "--getopenfilename",
-                               sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME], 600)
-            if code != 0 or not out:
+            out = choisir_fichier("ouvrir", "Choisir un fichier à analyser", sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME)
+            if not out:
                 return
             self._said.emit("Analyse de " + os.path.basename(out) + "…", "info")
             sec = core().security_check(out)
