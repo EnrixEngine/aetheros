@@ -74,6 +74,28 @@ LANCEURS = {
 }
 
 
+JOURNAL = os.path.join(HOME, ".cache/aetheros/comptes.log")
+
+
+def noter(texte):
+    """Une ligne dans le journal des comptes (~/.cache/aetheros/comptes.log), pour comprendre à distance ce qui
+    coince chez quelqu'un. On n'y écrit jamais un jeton, un cookie ni une adresse avec ses paramètres : seulement
+    des hôtes, des chemins, des codes de réponse et des noms de champs."""
+    try:
+        os.makedirs(os.path.dirname(JOURNAL), exist_ok=True)
+        if os.path.exists(JOURNAL) and os.path.getsize(JOURNAL) > 200_000:
+            os.replace(JOURNAL, JOURNAL + ".1")
+        with open(JOURNAL, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(texte).replace("\n", " ")[:400] + "\n")
+    except OSError:
+        pass
+
+
+def sans_parametres(adresse):
+    """L'adresse réduite à son hôte et son chemin : les paramètres peuvent porter un jeton."""
+    return str(adresse).split("?", 1)[0].split("#", 1)[0][:200]
+
+
 class Expiree(Exception):
     """L'éditeur n'accepte plus la session gardée : il faut se reconnecter."""
 
@@ -114,6 +136,7 @@ def _appel(methode, adresse, entetes, corps=None, **plus):
         code, brut = ENVOYER(methode, adresse, entetes, donnees, **plus)
     except (urllib.error.URLError, OSError, ValueError) as err:
         cause = getattr(err, "reason", err)
+        noter(f"{methode} {sans_parametres(adresse)} : pas de réponse ({type(cause).__name__} {cause})")
         panne = Injoignable(str(cause) or type(cause).__name__)
         panne.tls = isinstance(cause, ssl.SSLError)         # liaison chiffrée refusée : voir ea_jeton
         raise panne from err
@@ -121,6 +144,13 @@ def _appel(methode, adresse, entetes, corps=None, **plus):
         lu = json.loads(brut.decode("utf-8", "replace")) if brut else None
     except ValueError:
         lu = None
+    # ce que l'éditeur dit quand il refuse : son code et son message d'erreur, jamais le contenu d'une réponse acceptée
+    refus = ""
+    if isinstance(lu, dict) and (code >= 400 or lu.get("error") or lu.get("errors")):
+        refus = " " + json.dumps({k: lu[k] for k in ("errorCode", "message", "error", "error_description", "errors") if k in lu},
+                                 ensure_ascii=False)[:240]
+    noter(f"{methode} {sans_parametres(adresse)} -> {code}, {len(brut or b'')} octets"
+          + (", pas du JSON" if lu is None and brut else "") + refus)
     return code, lu
 
 
@@ -207,7 +237,8 @@ def actualiser(lanceur, maintenant=None):
     chemin = os.path.join(_dossier(lanceur), "jeux.json")
     try:
         jeux = {"ubisoft": ubisoft_jeux, "eaapp": ea_jeux}[lanceur](sess, maintenant)
-    except Expiree:
+    except Expiree as err:
+        noter(f"{lanceur} : session refusée ({err}), à reconnecter")
         ancienne = gardes(lanceur) or {"quand": 0, "compte": str(sess.get("nom") or ""), "jeux": []}
         ancienne["expiree"] = True
         _ecrire(chemin, ancienne)
@@ -217,6 +248,7 @@ def actualiser(lanceur, maintenant=None):
             garder(lanceur, sess)
     liste = {"quand": int(maintenant), "compte": str(sess.get("nom") or ""), "jeux": jeux}
     _ecrire(chemin, liste)
+    noter(f"{lanceur} : {len(jeux)} jeux du compte gardés")
     return liste
 
 
@@ -307,6 +339,8 @@ def _ubi_possedes(sess):
     try:
         noeuds = lu["data"]["viewer"]["ownedGames"]["nodes"]
     except (KeyError, TypeError):
+        noter("Ubisoft : liste des jeux d'une forme inattendue, champs reçus : "
+              + (", ".join(sorted(map(str, lu))) if isinstance(lu, dict) else type(lu).__name__))
         raise Injoignable(f"réponse d'Ubisoft inattendue ({code})") from None
     return noeuds if isinstance(noeuds, list) else []
 

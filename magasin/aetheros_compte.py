@@ -76,6 +76,7 @@ def main(argv=None):
             super().__init__()
             self._profil = profil
             self._etat = "page"             # page (on attend la personne), fini
+            self._vus = None                # ce que la page avait rangé à la dernière lecture (pour le journal)
             self._cookies = {}              # (nom, domaine, chemin) -> cookie, pour EA
             self._essai = 0.0               # dernier essai de jeton EA
             self._en_cours = False
@@ -136,7 +137,19 @@ def main(argv=None):
                 valeurs = json.loads(texte)
             except (TypeError, ValueError):
                 return
-            sess = comptes.ubisoft_depuis_page(valeurs if isinstance(valeurs, list) else [])
+            valeurs = valeurs if isinstance(valeurs, list) else []
+            # journal : les noms des champs que la page a rangés (jamais leurs valeurs), quand ils changent
+            champs = []
+            for v in valeurs:
+                try:
+                    lu = json.loads(v) if isinstance(v, str) else None
+                except ValueError:
+                    lu = None
+                champs.append(sorted(k for k, w in lu.items() if w not in (None, "")) if isinstance(lu, dict) else None)
+            if champs != self._vus:
+                self._vus = champs
+                comptes.noter(f"fenêtre ubisoft : la page a rangé {champs}")
+            sess = comptes.ubisoft_depuis_page(valeurs)
             if sess:
                 comptes.garder(lanceur, sess)
                 self._terminer(True)
@@ -158,29 +171,34 @@ def main(argv=None):
         def pageChargee(self, adresse):
             """Une page vient de finir de se charger. Pour EA, de retour sur ea.com : la connexion est peut-être
             faite, on le sait en demandant un jeton (hors du fil de l'affichage)."""
+            comptes.noter(f"fenêtre {lanceur} : page {comptes.sans_parametres(adresse)}")
             if lanceur != "eaapp" or self._etat != "page" or self._en_cours or not self.chezEditeur(adresse):
                 return
             if time.monotonic() - self._essai < 2 or not self._cookies:
                 return
             self._essai, self._en_cours = time.monotonic(), True
             sess = {"cookies": list(self._cookies.values())}
+            comptes.noter("fenêtre eaapp : cookies " + ", ".join(sorted({f"{c['nom']}@{c['domaine']}" for c in sess["cookies"]})))
 
             def demander():
                 try:
                     comptes.ea_jeton(sess)
                     comptes.garder(lanceur, sess)
                     self._fini.emit(True)
-                except (comptes.Expiree, comptes.Injoignable, OSError):
+                except (comptes.Expiree, comptes.Injoignable, OSError) as err:
+                    comptes.noter(f"fenêtre eaapp : pas de jeton ({type(err).__name__} {err})")
                     self._fini.emit(False)          # pas encore connecté : la personne continue sur la page
             threading.Thread(target=demander, daemon=True).start()
 
         def _terminer(self, reussi):
             self._en_cours = False
             if reussi and self._etat == "page":
+                comptes.noter(f"fenêtre {lanceur} : connecté, session gardée")
                 self._etat = "fini"
                 self.etatChanged.emit()
                 QTimer.singleShot(900, lambda: QGuiApplication.exit(0))
 
+    comptes.noter(f"fenêtre {lanceur} : ouverte")
     QtWebEngineQuick.initialize()
     app = QGuiApplication(argv[:1])
     app.setApplicationName("Jeux")
@@ -202,6 +220,8 @@ def main(argv=None):
         return 3
     code = app.exec()
     del engine
+    if connexion.etat != "fini":
+        comptes.noter(f"fenêtre {lanceur} : fermée sans connexion")
     return 0 if connexion.etat == "fini" else (code or 1)
 
 
