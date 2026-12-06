@@ -459,6 +459,13 @@ def _dans_prefixe(prefixe, chemin_windows):
     return courant
 
 
+def prefixe_de(chemin):
+    """Le préfixe de l'outil de compatibilité qui contient ce fichier, ou ''."""
+    racine = os.path.realpath(PREFIXES)
+    reel = os.path.realpath(chemin) if chemin else ""
+    return os.path.join(racine, reel[len(racine) + 1:].split(os.sep)[0]) if reel.startswith(racine + os.sep) else ""
+
+
 def ubisoft_jeux():
     """Les jeux installés par Ubisoft Connect, quand il tourne par l'outil de compatibilité."""
     jeux = []

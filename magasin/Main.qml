@@ -68,7 +68,8 @@ ApplicationWindow {
             if (filtreJeux === 2 && j.etat !== "a_installer") continue
             var texte = sansAccents(j.nom + " " + j.lanceur)
             if (!mots.every(function (m) { return texte.indexOf(m) >= 0 })) continue
-            vus.push({ cle: j.cle, source: j.source, lanceur: j.lanceur, nom: j.nom, image: j.image, etat: j.etat, taille: j.taille, dossier: j.dossier, rang: i })
+            vus.push({ cle: j.cle, source: j.source, lanceur: j.lanceur, nom: j.nom, image: j.image, etat: j.etat, taille: j.taille, dossier: j.dossier,
+                       forcable: j.forcable, forcee: j.forcee || "", rang: i })
         }
         vus.sort(function (a, b) { return ((a.etat === "a_installer") - (b.etat === "a_installer")) || (a.rang - b.rang) })
         parts = p
@@ -575,7 +576,7 @@ ApplicationWindow {
             anchors.left: parent.left; anchors.right: parent.right
             anchors.leftMargin: 2
             text: jeu.enCours ? "Téléchargement" + (jeu.part >= 0 ? " · " + Math.round(jeu.part * 100) + " %" : "")
-                              : jeu.modelData.lanceur + " · " + (jeu.present ? (jeu.modelData.taille || "installé") : "à installer")
+                              : jeu.modelData.lanceur + " · " + (jeu.present ? (jeu.modelData.forcee ? "manette forcée" : (jeu.modelData.taille || "installé")) : "à installer")
             color: jeu.enCours ? win.accentInk : win.inkFaint
             font.pixelSize: 12
         }
@@ -595,6 +596,7 @@ ApplicationWindow {
             var l = []
             if (jeu.etat === "installe") l.push({ t: "Jouer", a: "jouer" })
             else if (jeu.etat === "a_installer") l.push({ t: "Installer", a: "installer" })
+            if (jeu.forcable) l.push(jeu.forcee ? { t: "Ne plus forcer la manette", a: "liberer" } : { t: "Forcer la manette", a: "forcer" })
             if (jeu.dossier) l.push({ t: "Ouvrir le dossier du jeu", a: "dossier" })
             if (jeu.source === "steam" && jeu.etat !== "a_installer") l.push({ t: "Désinstaller", a: "retirer" })
             return l
@@ -603,6 +605,8 @@ ApplicationWindow {
             close()
             if (a === "jouer") backend.jouer(jeu.cle)
             else if (a === "installer") { win.suivi = 36; backend.installerJeu(jeu.cle) }
+            else if (a === "forcer") backend.forcerManette(jeu.cle, true)
+            else if (a === "liberer") backend.forcerManette(jeu.cle, false)
             else if (a === "dossier") backend.openFolder(jeu.dossier)
             else if (a === "retirer") { win.suivi = 36; backend.desinstallerJeu(jeu.cle) }
         }
@@ -623,6 +627,43 @@ ApplicationWindow {
                     Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.t; color: ligneMenu.modelData.a === "retirer" ? win.red : win.ink }
                     MouseArea { id: zoneMenu; anchors.fill: parent; hoverEnabled: true; onClicked: menuJeu.faire(ligneMenu.modelData.a) }
                 }
+            }
+        }
+    }
+
+    // Forcer la manette d'un jeu Steam : Steam réécrit ses réglages en se fermant, il doit donc être
+    // fermé pendant qu'on écrit le nôtre. On le dit avant de le faire.
+    Connections {
+        target: backend
+        function onSteamARedemarrer(cle, actif, nom) { redemarrage.cle = cle; redemarrage.actif = actif; redemarrage.nom = nom; redemarrage.open() }
+    }
+    Popup {
+        id: redemarrage
+        property string cle: ""
+        property bool actif: true
+        property string nom: ""
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 420
+        padding: 22
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: Theme.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: "Redémarrer Steam ?"; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Label {
+                Layout.fillWidth: true
+                text: "Le réglage de la manette pour « " + redemarrage.nom + " » s'écrit dans les options de Steam, qui doit être fermé pendant ce temps. Steam se ferme puis revient tout seul. Un téléchargement en cours reprendra."
+                color: win.inkSoft
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            RowLayout {
+                Layout.topMargin: 12
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Pill { text: "Annuler"; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); onClicked: redemarrage.close() }
+                Pill { text: "Redémarrer Steam"; primary: true; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); onClicked: { redemarrage.close(); backend.forcerManetteSteam(redemarrage.cle, redemarrage.actif) } }
             }
         }
     }

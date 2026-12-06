@@ -52,6 +52,7 @@ sys.path.insert(0, COMMUN)
 from aetheros_commun import fond_image, regler_moteur  # noqa: E402
 sys.path.insert(0, HERE)
 import bibliotheque as jeux  # noqa: E402
+import manette  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
@@ -430,6 +431,18 @@ def rayon_programmes():
 def rayon_bibliotheque():
     """Les jeux de tous les lanceurs. Les lanceurs absents sont proposés à l'installation."""
     d = jeux.bibliotheque()
+    # manette forcée : le réglage est lu là où chaque lanceur le garde
+    steam, heroic = jeux.steam_racine(), jeux.heroic_racine()
+    forcees = manette.steam_forcees(steam) if steam else {}
+    for j in d["jeux"]:
+        j["forcable"] = j["etat"] == "installe"
+        if j["source"] == "steam":
+            j["forcee"] = forcees.get(j["id"], "")
+        elif j["source"] in jeux.BOUTIQUES:
+            j["forcee"] = manette.heroic_forcee(heroic, j["id"]) if j["forcable"] else ""
+        else:
+            j["forcee"] = manette.prefixe_forcee(jeux.prefixe_de(j.get("exe", "")))
+    d["manettes"] = manette.manettes()
     deja = installes()
     d["heroic"] = jeux.HEROIC_FLATPAK in deja or bool(shutil.which("heroic"))
     d["steam"] = bool(shutil.which("steam")) or "com.valvesoftware.Steam" in deja
@@ -764,6 +777,70 @@ class Backend(QObject):
     @Slot(str)
     def desinstallerJeu(self, cle):
         self._jeu(cle, "desinstaller")
+
+    # ---- manette forcée, pour les vieux jeux qui ne la voient pas (voir manette.py)
+    steamARedemarrer = Signal(str, bool, str)       # clé du jeu, forcer ?, nom du jeu
+
+    def _un_jeu(self, cle):
+        return next((j for j in (self._data.get("bibliotheque") or {}).get("jeux", []) if j["cle"] == cle), None)
+
+    @Slot(str, bool)
+    def forcerManette(self, cle, actif):
+        """Force la manette branchée pour ce jeu, ou retire le réglage. Pour un jeu Steam, Steam doit
+        être fermé le temps d'écrire le réglage : on le demande d'abord (steamARedemarrer)."""
+        jeu = self._un_jeu(cle)
+        if not jeu:
+            return
+        if actif and not any(m["vraie"] for m in manette.manettes()):
+            self._said.emit("Aucune manette branchée : branchez-la, puis réessayez.", "bad")
+            return
+        if jeu["source"] == "steam" and manette.steam_ouvert():
+            self.steamARedemarrer.emit(cle, actif, jeu["nom"])
+            return
+        self._thread(self._forcer, jeu, actif, False)
+
+    @Slot(str, bool)
+    def forcerManetteSteam(self, cle, actif):
+        """Après accord : Steam se ferme, le réglage est écrit, Steam revient sans fenêtre."""
+        jeu = self._un_jeu(cle)
+        if jeu:
+            self._thread(self._forcer, jeu, actif, True)
+
+    def _forcer(self, jeu, actif, redemarrer):
+        pad = next((m for m in manette.manettes() if m["vraie"]), None) if actif else None
+        ident = pad["ident"] if pad else ""
+        if actif and not pad:
+            self._said.emit("Aucune manette branchée : branchez-la, puis réessayez.", "bad")
+            return
+        steam = jeux._steam()
+        if jeu["source"] == "steam":
+            if redemarrer:
+                self._said.emit("Steam se ferme, le temps d'écrire le réglage.", "info")
+                if not manette.steam_fermer(steam):
+                    self._said.emit("Steam ne s'est pas fermé : quittez-le, puis réessayez.", "bad")
+                    return
+            raison = manette.steam_regler(jeux.steam_racine(), jeu["id"], ident)
+            if redemarrer:
+                try:
+                    subprocess.Popen(steam + ["-silent"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                except OSError:
+                    pass
+            portee = jeu["nom"]
+        elif jeu["source"] in jeux.BOUTIQUES:
+            raison = manette.heroic_regler(jeux.heroic_racine(), jeu["id"], ident)
+            portee = jeu["nom"]
+        else:
+            prefixe = jeux.prefixe_de(jeu.get("exe", ""))
+            raison = manette.prefixe_regler(prefixe, ident) if prefixe else "Ce jeu n'a pas de réglages à nous."
+            portee = f"les jeux de {jeu['lanceur']}"
+        if raison:
+            self._said.emit(raison, "bad")
+        elif actif:
+            self._said.emit(f"Manette forcée pour {portee} : le jeu ne verra que « {pad['nom']} », comme une manette Xbox.", "ok")
+        else:
+            self._said.emit(f"Manette : réglage retiré pour {portee}.", "ok")
+        self._load("bibliotheque")
 
     # ---- mes programmes
     def _prefixe_sur(self, chemin):
