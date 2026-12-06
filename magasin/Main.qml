@@ -498,7 +498,8 @@ ApplicationWindow {
             Image {
                 id: jaquette
                 anchors.fill: parent
-                source: jeu.modelData.image
+                // l'image mesurée par la recherche quand elle est arrivée ; d'ici là, celle du lanceur
+                source: { var v = backend.visuels[jeu.modelData.cle + "|affiche"]; return v !== undefined ? v : jeu.modelData.image }
                 sourceSize.width: 400
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
@@ -586,8 +587,11 @@ ApplicationWindow {
     Popup {
         id: menuJeu
         property var jeu: ({})
+        // la bannière du jeu (image large), en tête du menu quand elle existe
+        readonly property string banniere: backend.visuels[(jeu.cle || "") + "|banniere"] || ""
         function ouvrir(j, p) {
             jeu = j
+            backend.demanderVisuel(j.cle, "banniere")
             x = Math.max(8, Math.min(p.x, win.width - width - 8))
             y = Math.max(8, Math.min(p.y, win.height - height - 8))
             open()
@@ -615,6 +619,23 @@ ApplicationWindow {
         readonly property real rayon: 12
         background: Rectangle { radius: menuJeu.rayon; color: Theme.popup; border.width: 1; border.color: win.veil(0.13) }
         contentItem: Column {
+            Item {
+                visible: menuJeu.banniere !== "" && enTete.status === Image.Ready
+                width: menuJeu.width - 12
+                height: visible ? Math.round(width * 215 / 460) + 6 : 0
+                Image {
+                    id: enTete
+                    width: parent.width
+                    height: Math.round(width * 215 / 460)
+                    source: menuJeu.banniere
+                    sourceSize.width: 460
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    visible: false
+                }
+                Rectangle { id: formeEnTete; anchors.fill: enTete; radius: Theme.rayonDedans(menuJeu.rayon, menuJeu.padding); visible: false; layer.enabled: true }
+                MultiEffect { anchors.fill: enTete; source: enTete; maskEnabled: true; maskSource: formeEnTete }
+            }
             Repeater {
                 model: menuJeu.actions
                 delegate: Rectangle {

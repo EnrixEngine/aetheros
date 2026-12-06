@@ -20,6 +20,7 @@ avec sa propre icône dans la barre.
 import glob
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -30,7 +31,7 @@ import urllib.request
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 os.environ.setdefault("QML_DISABLE_DISK_CACHE", "1")
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot  # noqa: E402
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
@@ -52,6 +53,7 @@ sys.path.insert(0, COMMUN)
 from aetheros_commun import fond_image, regler_moteur  # noqa: E402
 sys.path.insert(0, HERE)
 import bibliotheque as jeux  # noqa: E402
+import images  # noqa: E402
 import manette  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
@@ -435,6 +437,14 @@ def rayon_bibliotheque():
     steam, heroic = jeux.steam_racine(), jeux.heroic_racine()
     forcees = manette.steam_forcees(steam) if steam else {}
     for j in d["jeux"]:
+        # la jaquette : celle qui est déjà sur le disque et qui a la bonne forme ; sinon l'adresse donnée par le
+        # lanceur en attendant que la recherche (Backend._images_jeux) l'ait mesurée ou en ait trouvé une autre
+        sure = images.locale(j, "affiche")
+        j["imageSure"] = bool(sure)
+        if sure:
+            j["image"] = sure
+        elif images.deja_cherchee(j["cle"], "affiche"):
+            j["image"] = ""
         j["forcable"] = j["etat"] == "installe"
         if j["source"] == "steam":
             j["forcee"] = forcees.get(j["id"], "")
@@ -466,6 +476,8 @@ class Backend(QObject):
     _said = Signal(str, str)
     _progress = Signal(str, str, int)
     _catalogue_arrive = Signal()
+    visuelsChanged = Signal()
+    _image = Signal(str, str, str)         # clé du jeu, type d'image, adresse (vide : rien trouvé)
 
     def __init__(self, rayon="", mode_jeux=False):
         super().__init__()
@@ -479,6 +491,17 @@ class Backend(QObject):
         self._recherche = ""                   # filtre du rayon Applications
         self._serie = {}                       # rayon -> numéro du dernier chargement demandé
         self._loaded.connect(self._on_loaded)
+        # images des jeux, cherchées par type en arrière-plan (voir images.py)
+        self._visuels = {}                  # « clé du jeu|type » -> adresse de l'image, vide si elle n'existe pas
+        self._demandes = set()
+        self._file = queue.PriorityQueue()
+        self._rang = 0
+        self._chercheurs = 0
+        self._annonce = QTimer(self)        # plusieurs images arrivées coup sur coup : une seule mise à jour
+        self._annonce.setSingleShot(True)
+        self._annonce.setInterval(200)
+        self._annonce.timeout.connect(self.visuelsChanged)
+        self._image.connect(self._on_image)
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
         self._catalogue_arrive.connect(lambda: self.refresh("applications"))
@@ -490,6 +513,59 @@ class Backend(QObject):
         self._busy.discard(rayon)
         self.dataChanged.emit()
         self.busyChanged.emit()
+        if rayon == "bibliotheque":
+            self._images_jeux(value.get("jeux") or [])
+
+    # ---- images des jeux
+    def _on_image(self, cle, genre, adresse):
+        self._visuels[f"{cle}|{genre}"] = adresse
+        if not self._annonce.isActive():
+            self._annonce.start()
+
+    @Property("QVariantMap", notify=visuelsChanged)
+    def visuels(self):
+        return self._visuels
+
+    def _demander_image(self, jeu, genre, presse):
+        marque = f"{jeu['cle']}|{genre}"
+        if marque in self._demandes:
+            return
+        self._demandes.add(marque)
+        self._rang += 1
+        self._file.put((0 if presse else 1, self._rang, jeu, genre))
+        if self._chercheurs < 4:
+            self._chercheurs += 1
+            self._thread(self._chercher_images)
+
+    def _chercher_images(self):
+        while True:
+            _priorite, _rang, jeu, genre = self._file.get()
+            try:
+                adresse = images.chercher(jeu, genre)
+            except Exception:               # une image illisible ne doit pas arrêter la recherche des autres
+                adresse = ""
+            self._image.emit(jeu["cle"], genre, adresse)
+
+    def _images_jeux(self, liste):
+        """Cherche la jaquette des jeux qui n'en ont pas de sûre : ceux sans image d'abord, puis les installés."""
+        attente = [j for j in liste if not j.get("imageSure") and f"{j['cle']}|affiche" not in self._demandes
+                   and not images.deja_cherchee(j["cle"], "affiche")]
+        attente.sort(key=lambda j: (bool(j.get("image")), j["etat"] != "installe"))
+        for j in attente:
+            self._demander_image(j, "affiche", False)
+
+    @Slot(str, str)
+    def demanderVisuel(self, cle, genre):
+        """Une image d'un autre type pour ce jeu (bannière, fond, logo, icône) : elle arrive dans `visuels`."""
+        jeu = self._un_jeu(cle)
+        marque = f"{cle}|{genre}"
+        if not jeu or genre not in images.GENRES or marque in self._visuels or marque in self._demandes:
+            return
+        sure = images.locale(jeu, genre)
+        if sure or images.deja_cherchee(cle, genre):
+            self._on_image(cle, genre, sure)
+        else:
+            self._demander_image(jeu, genre, True)
 
     def _on_said(self, text, level):
         self._notice = {"text": text, "level": level}

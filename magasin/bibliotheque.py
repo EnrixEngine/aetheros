@@ -161,6 +161,13 @@ def _commun(buf, pos, table):
             return None
 
 
+# type d'image -> son champ dans la fiche de Steam (library_assets_full)
+_VISUELS_STEAM = {"affiche": "library_capsule", "fond": "library_hero", "logo": "library_logo", "banniere": "library_header"}
+_FICHIERS_STEAM = {"affiche": "library_600x900.jpg", "fond": "library_hero.jpg", "logo": "logo.png", "banniere": "header.jpg"}
+ICONES_STEAM = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/"
+FORMAT_FICHES = 2       # change quand les fiches gardées sur le disque changent de forme
+
+
 def lire_appinfo(chemin):
     """Les jeux décrits par appinfo.vdf (ni outils, ni contenus additionnels, ni démos) :
     {identifiant: {"nom", "image"}}. Lève ValueError ou OSError si le fichier n'est pas compris."""
@@ -187,10 +194,17 @@ def lire_appinfo(chemin):
             except (ValueError, IndexError, struct.error):
                 commun = None
             if commun and str(commun.get("type", "")).lower() == "game" and commun.get("name"):
-                image = commun.get("library_assets_full") or {}
-                for etape in ("library_capsule", "image", "english"):
-                    image = image.get(etape) if isinstance(image, dict) else None
-                jeux[ident] = {"nom": str(commun["name"]), "image": image if isinstance(image, str) else ""}
+                images = commun.get("library_assets_full") or {}
+                visuels = {}
+                for genre, champ in _VISUELS_STEAM.items():
+                    image = images.get(champ) if isinstance(images, dict) else None
+                    for etape in ("image", "english"):
+                        image = image.get(etape) if isinstance(image, dict) else None
+                    if isinstance(image, str) and image:
+                        visuels[genre] = image
+                jeux[ident] = {"nom": str(commun["name"]), "image": visuels.get("affiche", ""), "visuels": visuels,
+                               "icones": [str(commun[c]) + suffixe for c, suffixe in (("clienticon", ".ico"), ("icon", ".jpg"))
+                                          if isinstance(commun.get(c), str) and re.fullmatch(r"[0-9a-f]{20,64}", commun[c])]}
             pos = suivant
     return jeux
 
@@ -288,7 +302,7 @@ def steam_fiches(racine):
     if racine in _fiches and _fiches[racine][0] == signature:
         return _fiches[racine][1], _fiches[racine][2]
     garde = _json(CACHE, {})
-    if garde.get("racine") == racine and garde.get("signature") == signature:
+    if garde.get("racine") == racine and garde.get("signature") == signature and garde.get("format") == FORMAT_FICHES:
         fiches = {int(k): v for k, v in (garde.get("jeux") or {}).items()}
         licences = set(garde["licences"]) if isinstance(garde.get("licences"), list) else None
         _fiches[racine] = (signature, fiches, licences)
@@ -306,7 +320,7 @@ def steam_fiches(racine):
         try:
             os.makedirs(os.path.dirname(CACHE), exist_ok=True)
             with open(CACHE + ".part", "w", encoding="utf-8") as f:
-                json.dump({"racine": racine, "signature": signature, "jeux": fiches,
+                json.dump({"racine": racine, "signature": signature, "format": FORMAT_FICHES, "jeux": fiches,
                            "licences": sorted(licences) if licences else None}, f)
             os.replace(CACHE + ".part", CACHE)
         except OSError:
@@ -347,6 +361,30 @@ def steam_image(racine, ident, chemin_image=""):
     return IMAGES_STEAM + f"{ident}/" + (chemin_image or "library_600x900.jpg")
 
 
+def steam_visuels(racine, ident, fiche=None):
+    """Où trouver chaque type d'image d'un jeu Steam : d'abord ce que Steam a déjà sur le disque, puis ses adresses."""
+    fiche = fiche or {}
+    cache = os.path.join(racine, "appcache", "librarycache")
+    visuels = {}
+    for genre, fichier in _FICHIERS_STEAM.items():
+        chemin = (fiche.get("visuels") or {}).get(genre, "")
+        sources = [os.path.join(cache, str(ident), fichier), os.path.join(cache, f"{ident}_{fichier}")]
+        if chemin:
+            sources += [os.path.join(cache, str(ident), chemin), os.path.join(cache, str(ident), os.path.basename(chemin))]
+        sources += glob.glob(os.path.join(cache, str(ident), "*", fichier))
+        sources = [f for f in sources if os.path.isfile(f)]
+        if chemin:
+            sources.append(IMAGES_STEAM + f"{ident}/{chemin}")
+        visuels[genre] = sources + [IMAGES_STEAM + f"{ident}/{fichier}"]
+    icones = []
+    for nom in fiche.get("icones") or []:
+        icones += [f for f in (os.path.join(racine, "steam", "games", nom), os.path.join(cache, str(ident), nom))
+                   if os.path.isfile(f)]
+    icones += [f for f in (os.path.join(cache, f"{ident}_icon.jpg"),) if os.path.isfile(f)]
+    visuels["icone"] = icones + [ICONES_STEAM + f"{ident}/{nom}" for nom in fiche.get("icones") or []]
+    return visuels
+
+
 def steam_jeux():
     """Rend (jeux, état de la source)."""
     racine = steam_racine()
@@ -368,6 +406,7 @@ def steam_jeux():
             continue        # ce que Steam installe pour faire tourner les jeux (Proton, bibliothèques)
         jeu = {"cle": f"steam:{ident}", "source": "steam", "lanceur": "Steam", "id": str(ident), "nom": nom,
                "image": steam_image(racine, ident, (fiche or {}).get("image", "")),
+               "visuels": steam_visuels(racine, ident, fiche), "steam": ident,
                "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": ""}
         if sur_disque:
             jeu.update(etat="installe" if sur_disque["pret"] else "telechargement", part=sur_disque["part"],
@@ -393,6 +432,10 @@ def _taille_heroic(texte):
     """Heroic écrit « 45.2 GiB » : la même taille, à notre façon."""
     m = re.match(r"\s*([\d.]+)\s*([KMGT])i?B", str(texte or ""))
     return octets(int(float(m.group(1)) * (1 << {"K": 10, "M": 20, "G": 30, "T": 40}[m.group(2)]))) if m else ""
+
+
+_VISUELS_HEROIC = {"affiche": ("art_square",), "banniere": ("art_cover",), "fond": ("art_background", "art_cover"),
+                   "logo": ("art_logo",), "icone": ("art_icon",)}
 
 
 def heroic_jeux():
@@ -425,9 +468,11 @@ def heroic_jeux():
             ident = str(f["app_name"])
             pose = f.get("install") if isinstance(f.get("install"), dict) else {}
             present = ident in installes[boutique] or bool(f.get("is_installed"))
-            image = f.get("art_square") or f.get("art_cover") or ""
+            # chaque image de Heroic est proposée pour son type ; elle n'est gardée que si elle en a la forme
+            visuels = {genre: [str(f[c]) for c in champs if str(f.get(c) or "").startswith("https://")]
+                       for genre, champs in _VISUELS_HEROIC.items()}
             jeux.append({"cle": f"{boutique}:{ident}", "source": boutique, "lanceur": BOUTIQUES[boutique], "id": ident,
-                         "nom": str(f["title"]), "image": image if str(image).startswith("https://") else "",
+                         "nom": str(f["title"]), "image": (visuels["affiche"] or [""])[0], "visuels": visuels,
                          "etat": "installe" if present else "a_installer", "part": 1.0 if present else 0.0,
                          "taille": _taille_heroic(pose.get("install_size")) if present else "", "joue": 0,
                          "dossier": str(pose.get("install_path") or "") if present else ""})
