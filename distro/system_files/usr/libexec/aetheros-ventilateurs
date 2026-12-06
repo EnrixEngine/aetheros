@@ -4,7 +4,8 @@
 Sur un PC de bureau, la carte mère règle elle-même ses ventilateurs (courbes du BIOS). Cet outil
 lit ce que le noyau en montre (/sys/class/hwmon), devine ce que chaque ventilateur refroidit, et
 peut prendre la main avec un profil : Silencieux, Équilibré, Performance, ou une courbe tracée à la
-main dans les Paramètres (température -> vitesse, pour le processeur et pour le boîtier). Tant qu'aucun profil
+main dans les Paramètres (température -> vitesse, une par ventilateur). Chaque ventilateur change de
+vitesse progressivement ou d'un coup, au choix. Tant qu'aucun profil
 n'est choisi, rien n'est touché : c'est la carte mère qui règle (profil « carte »).
 
     aetheros-ventilateurs --etat            ce qui est détecté, en JSON (sans droits particuliers)
@@ -251,19 +252,54 @@ def courbes_perso(demande):
     return {role: points for role, points in lues.items() if points}
 
 
+TRANSITIONS = ["douce", "directe"]      # la vitesse change progressivement, ou d'un coup
+IDENT = re.compile(r"[\w.\-]+:\d+")
+MONTEE, DESCENTE = 0.10, 0.05           # changement progressif : part de la vitesse gagnée ou perdue à chaque mesure
+
+
+def par_ventilateur(demande):
+    """Les réglages propres à chaque ventilateur ({identifiant: {"courbe", "transition"}}), ou None si l'un
+    d'eux n'est pas acceptable."""
+    if demande is None:
+        return {}
+    if not isinstance(demande, dict):
+        return None
+    lus = {}
+    for ident, choix in demande.items():
+        if not IDENT.fullmatch(str(ident)) or not isinstance(choix, dict) or set(choix) - {"courbe", "transition"}:
+            return None
+        garde = {}
+        if "courbe" in choix:
+            garde["courbe"] = courbe_valide(choix["courbe"])
+            if not garde["courbe"]:
+                return None
+        if "transition" in choix:
+            if choix["transition"] not in TRANSITIONS:
+                return None
+            garde["transition"] = choix["transition"]
+        lus[str(ident)] = garde
+    return lus
+
+
 def reglage():
     r = json_lu(REGLAGE, {})
     profil = r.get("profil") if r.get("profil") in PROFILS else "carte"
-    roles = {k: v for k, v in (r.get("roles") or {}).items() if v in ROLES and re.fullmatch(r"[\w.\-]+:\d+", k)}
-    return {"profil": profil, "roles": roles, "courbes": courbes_perso(r.get("courbes"))}
+    roles = {k: v for k, v in (r.get("roles") or {}).items() if v in ROLES and IDENT.fullmatch(k)}
+    return {"profil": profil, "roles": roles, "courbes": courbes_perso(r.get("courbes")),
+            "ventilateurs": par_ventilateur(r.get("ventilateurs")) or {}}
 
 
-def courbes_de(r, alerte=ALERTE):
-    """Les courbes à suivre pour ce réglage. « perso » : celles tracées à la main, complétées par Équilibré."""
-    calees = courbes_calees(alerte)
-    if r["profil"] == "perso":
-        return dict(calees["equilibre"], **r["courbes"])
-    return calees[r["profil"]]
+def courbe_de(r, ident, role, calees, profil=None):
+    """La courbe que suit ce ventilateur. Profil « perso » : la sienne, sinon celle tracée pour son rôle, sinon
+    celle d'Équilibré ; autres profils : celle du profil pour son rôle."""
+    profil = profil or r["profil"]
+    if profil == "perso":
+        return (r["ventilateurs"].get(ident) or {}).get("courbe") or r["courbes"].get(role) or calees["equilibre"][role]
+    return calees[profil][role]
+
+
+def transition_de(r, ident):
+    return (r["ventilateurs"].get(ident) or {}).get("transition") or "douce"
 
 
 NOMS = {"processeur": "Processeur", "boitier": "Boîtier", "pompe": "Pompe", "aucun": "Autre"}
@@ -276,6 +312,9 @@ def etat():
     vus = ventilateurs(liste)
     compte = {}
     sortie = []
+    puce = le_processeur(liste)
+    alerte = seuil(puce["limite"])
+    calees = courbes_calees(alerte)
     for v in vus:
         if not v["branche"] and v["id"] not in r["roles"]:
             continue                    # sortie de la carte mère où rien n'est branché
@@ -288,6 +327,9 @@ def etat():
         sortie.append({"id": v["id"], "nom": nom, "role": role, "suppose": v["id"] not in r["roles"], "ou": v["ou"],
                        "tours": v["tours"], "part": v["part"], "reglable": v["reglable"],
                        "tenu": v["id"] in (suivi.get("tenus") or {})})
+        if v["reglable"] and role in PLANCHER:      # sa courbe à la main et sa façon de changer de vitesse
+            sortie[-1].update(courbe=courbe_de(r, v["id"], role, calees, "perso"), transition=transition_de(r, v["id"]),
+                              propre=bool((r["ventilateurs"].get(v["id"]) or {}).get("courbe")))
     for role, total in compte.items():     # « Boîtier 1 », « Boîtier 2 » quand il y en a plusieurs
         if total > 1:
             n = 0
@@ -304,9 +346,6 @@ def etat():
         possible, raison = False, "La carte mère montre ses ventilateurs mais ne laisse pas régler leur vitesse."
     else:
         possible, raison = False, "La carte mère ne montre pas ses ventilateurs à AetherOS. Ils restent réglés par le BIOS."
-    puce = le_processeur(liste)
-    alerte = seuil(puce["limite"])
-    calees = courbes_calees(alerte)
     return {"possible": possible, "raison": raison, "carte": carte_mere(), "temperatures": temperatures(liste),
             "processeur": puce,
             "ventilateurs": sortie, "profil": r["profil"], "conseille": "equilibre",
@@ -362,12 +401,13 @@ def service():
             pass
         return 0
     alerte = seuil(le_processeur()["limite"])
-    courbes = courbes_de(r, alerte)
+    calees = courbes_calees(alerte)
     tenus = {}
     for v in ventilateurs():
         role = r["roles"].get(v["id"], v["role"])
-        if v["reglable"] and v["branche"] and role in courbes:
-            tenus[v["id"]] = dict(v, role=role)
+        if v["reglable"] and v["branche"] and role in PLANCHER:
+            tenus[v["id"]] = dict(v, role=role, courbe=courbe_de(r, v["id"], role, calees),
+                                  directe=transition_de(r, v["id"]) == "directe")
     if not tenus:
         json_ecrit(SUIVI, {"tenus": {}})
         return 0
@@ -383,6 +423,8 @@ def service():
         for v in tenus.values():
             ecrire(v["pwm"] + "_enable", 1)         # réglage à la main : c'est nous qui donnons la vitesse
         recentes, posees, immobile = [], {}, 0
+        # changement progressif : on part de la vitesse que le ventilateur avait, sans à-coup
+        vitesses = {i: (nombre(v["pwm"]) or 0) / 255 for i, v in tenus.items()}
         while True:
             t = temperatures()
             processeur, graphique = t["processeur"], t["graphique"]
@@ -392,10 +434,16 @@ def service():
                 # le boîtier suit aussi la carte graphique, qui chauffe plus haut sans danger
                 chaud = max(processeur, (graphique or 0) - 10)
             recentes = (recentes + [(processeur if processeur is not None else alerte, chaud)])[-5:]
-            pic_processeur, pic_boitier = max(x[0] for x in recentes), max(x[1] for x in recentes)
             for ident, v in tenus.items():
-                mesure = pic_processeur if v["role"] == "processeur" else pic_boitier
-                part = 1.0 if mesure >= alerte else max(PLANCHER[v["role"]], courbe(courbes[v["role"]], mesure))
+                rang = 0 if v["role"] == "processeur" else 1
+                if v["directe"]:        # d'un coup : la courbe est suivie à chaque mesure
+                    mesure = recentes[-1][rang]
+                else:                   # progressivement : la vitesse monte par paliers, et ne redescend qu'après
+                    mesure = max(x[rang] for x in recentes)     # dix secondes plus fraîches, par paliers aussi
+                part = 1.0 if mesure >= alerte else max(PLANCHER[v["role"]], courbe(v["courbe"], mesure))
+                if not v["directe"] and mesure < alerte:
+                    part = max(vitesses[ident] - DESCENTE, min(vitesses[ident] + MONTEE, part))
+                vitesses[ident] = part
                 valeur = max(1, min(255, round(part * 255)))
                 if abs(valeur - posees.get(ident, -9)) >= 3 or (valeur == 255 and posees.get(ident) != 255):
                     ecrire(v["pwm"], valeur)
@@ -435,14 +483,20 @@ def regler(texte):
         if not isinstance(demande["courbes"], dict) or set(nouvelles) != set(demande["courbes"]):
             return 2                    # une courbe mal faite : rien n'est changé
         courbes.update(nouvelles)
+    propres = par_ventilateur(demande.get("ventilateurs"))
+    if propres is None:
+        return 2
+    par_fan = {ident: dict(choix) for ident, choix in actuel["ventilateurs"].items()}
+    for ident, choix in propres.items():
+        par_fan[ident] = dict(par_fan.get(ident) or {}, **choix)
     roles = dict(actuel["roles"])
     for ident, role in (demande.get("roles") or {}).items():
-        if not re.fullmatch(r"[\w.\-]+:\d+", str(ident)) or role not in ROLES:
+        if not IDENT.fullmatch(str(ident)) or role not in ROLES:
             return 2
         roles[ident] = role
     if profil not in PROFILS:
         return 2
-    json_ecrit(REGLAGE, {"profil": profil, "roles": roles, "courbes": courbes})
+    json_ecrit(REGLAGE, {"profil": profil, "roles": roles, "courbes": courbes, "ventilateurs": par_fan})
     suivi = json_lu(SUIVI, {})
     if suivi.pop("arret", ""):          # nouveau choix : l'ancien arrêt n'a plus à être rappelé
         json_ecrit(SUIVI, suivi)

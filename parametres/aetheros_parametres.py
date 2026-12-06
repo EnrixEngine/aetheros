@@ -1287,6 +1287,10 @@ PROFILS_VENTILO = [
     ("performance", "Performance", "Refroidit tôt et fort : plus de bruit, des températures plus basses en jeu."),
     ("perso", "Personnalisé", "Votre courbe, tracée ci-dessous."),
 ]
+TRANSITIONS_VENTILO = [
+    ("douce", "Progressivement", "La vitesse monte et redescend par paliers, sans à-coups."),
+    ("directe", "D'un coup", "La vitesse suit la courbe tout de suite, à chaque mesure."),
+]
 ROLES_VENTILO = [("processeur", "Processeur"), ("boitier", "Boîtier"), ("pompe", "Pompe"), ("aucun", "Ne pas régler")]
 _ventilo = []
 
@@ -1379,6 +1383,14 @@ def load_ventilateurs():
         d["puce"] = ""
     d["roles"] = [{"label": nom} for _, nom in ROLES_VENTILO]
     d["pompe"] = any(v["role"] == 2 for v in d["ventilateurs"])
+    # les ventilateurs qui suivent une courbe : chacun la sienne, et sa façon de changer de vitesse
+    d["transitions"] = [{"label": nom} for _, nom, _ in TRANSITIONS_VENTILO]
+    d["transitionsTextes"] = [texte for _, _, texte in TRANSITIONS_VENTILO]
+    noms = {v["id"]: v["nom"] for v in d["ventilateurs"]}
+    d["courbables"] = [{"id": v["id"], "nom": noms.get(v["id"], v["nom"]), "cle": v["role"],
+                        "courbe": [[round(t), round(p * 100)] for t, p in v["courbe"]],
+                        "transition": 1 if v.get("transition") == "directe" else 0}
+                       for v in e.get("ventilateurs") or [] if v.get("courbe")]
     return d
 
 
@@ -2344,13 +2356,21 @@ class Backend(QObject):
 
     @Slot("QVariantMap")
     def setCourbes(self, courbes):
-        """Applique la courbe tracée à la main : {"processeur": [[°C, %], …], "boitier": […]} ; le profil devient Personnalisé."""
+        """Applique les courbes tracées à la main, une par ventilateur : {identifiant: [[°C, %], …]} ; le profil
+        devient Personnalisé."""
         try:
-            demande = {str(role): [[float(t), float(p) / 100] for t, p in points] for role, points in dict(courbes).items()}
+            demande = {str(ident): {"courbe": [[float(t), float(p) / 100] for t, p in points]}
+                       for ident, points in dict(courbes).items()}
         except (TypeError, ValueError):
             return
         if OUTIL_VENTILO and demande:
-            self._ventilo({"profil": "perso", "courbes": demande})
+            self._ventilo({"profil": "perso", "ventilateurs": demande})
+
+    @Slot(str, int)
+    def setTransitionVentilateur(self, ident, index):
+        """Ce ventilateur change de vitesse progressivement (0) ou d'un coup (1)."""
+        if OUTIL_VENTILO and 0 <= index < len(TRANSITIONS_VENTILO):
+            self._ventilo({"ventilateurs": {ident: {"transition": TRANSITIONS_VENTILO[index][0]}}})
 
     def _ventilo(self, demande):
         """Passe un choix à l'outil des ventilateurs (mot de passe administrateur demandé par le système)."""

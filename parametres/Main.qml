@@ -2265,29 +2265,41 @@ ApplicationWindow {
             // ce qui bouge (températures, vitesses) est relu toutes les deux secondes, sans refaire la page
             property var vif: ({})
             readonly property var temperatures: vif.temperatures || v.temperatures || []
-            // courbe : celle du profil en place (ou la conseillée tant que la carte mère règle) ; un point déplacé
-            // ouvre un brouillon, qui n'agit sur les ventilateurs qu'une fois appliqué
-            property int role: 0
-            readonly property string cleRole: role === 0 ? "processeur" : "boitier"
+            readonly property string glyphe: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"
+            // courbes : une par ventilateur. Celle qu'on voit est celle du profil en place (la conseillée tant que la
+            // carte mère règle) ; un point déplacé ouvre un brouillon, qui n'agit qu'une fois appliqué
+            property int rang: 0
+            readonly property var courbables: v.courbables || []
+            readonly property var fan: courbables[Math.min(rang, courbables.length - 1)] || ({ id: "", cle: "processeur", courbe: [], transition: 0 })
             property var brouillon: null
-            readonly property var enPlace: {
+            function enPlace(f) {
+                if (v.profil === v.perso) return f.courbe
                 var c = (v.courbes || [])[v.profil || 0]
-                return c && c.processeur ? c : ((v.courbes || [])[v.conseille || 0] || ({}))
+                if (!c || !c[f.cle]) c = (v.courbes || [])[v.conseille || 0] || ({})
+                return c[f.cle] || []
             }
-            readonly property var courbes: brouillon !== null ? brouillon : enPlace
+            function montree(f) { return brouillon !== null && brouillon[f.id] ? brouillon[f.id] : enPlace(f) }
             function modifier(points) {
-                var b = { processeur: (courbes.processeur || []).map(q => [q[0], q[1]]), boitier: (courbes.boitier || []).map(q => [q[0], q[1]]) }
-                b[cleRole] = points
+                var b = {}
+                for (var k in (brouillon || {})) b[k] = brouillon[k]
+                b[fan.id] = points
                 brouillon = b
+            }
+            // appliquer : chaque ventilateur garde la courbe qu'on voit à l'écran, modifiée ou non
+            function appliquer() {
+                var tout = {}
+                for (var i = 0; i < courbables.length; i++) tout[courbables[i].id] = montree(courbables[i])
+                brouillon = tout
+                backend.setCourbes(tout)
             }
             // le brouillon s'efface quand il est devenu le réglage en place (mot de passe donné), pas avant
             onVChanged: {
-                var c = (v.courbes || [])[v.perso]
-                if (brouillon !== null && v.profil === v.perso && c
-                        && JSON.stringify(c.processeur) === JSON.stringify(brouillon.processeur)
-                        && JSON.stringify(c.boitier) === JSON.stringify(brouillon.boitier)) brouillon = null
+                if (brouillon === null || v.profil !== v.perso) return
+                var l = v.courbables || []      // la liste qui vient d'arriver (la propriété liée peut ne pas être encore à jour)
+                for (var i = 0; i < l.length; i++)
+                    if (brouillon[l[i].id] && JSON.stringify(brouillon[l[i].id]) !== JSON.stringify(l[i].courbe)) return
+                brouillon = null
             }
-            readonly property string glyphe: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"
             Timer {
                 interval: 2000; running: win.visible; repeat: true; triggeredOnStart: true
                 onTriggered: {
@@ -2334,9 +2346,9 @@ ApplicationWindow {
                 }
             }
 
-            Caption { visible: v.possible === true; text: "Courbe"; Layout.leftMargin: 4 }
+            Caption { visible: vent.courbables.length > 0; text: "Courbes"; Layout.leftMargin: 4 }
             Card {
-                visible: v.possible === true
+                visible: vent.courbables.length > 0
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.margins: 18
@@ -2344,20 +2356,20 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
-                        Onglets { titres: ["Processeur", "Boîtier"]; courant: vent.role; onChoisi: i => vent.role = i }
+                        Onglets { titres: vent.courbables.map(f => f.nom); courant: Math.min(vent.rang, vent.courbables.length - 1); onChoisi: i => vent.rang = i }
                         Item { Layout.fillWidth: true }
                         Label {
-                            readonly property real t: { var x = (vent.vif.suivies || v.suivies || ({}))[vent.cleRole]; return x === undefined ? -1 : x }
+                            readonly property real t: { var x = (vent.vif.suivies || v.suivies || ({}))[vent.fan.cle]; return x === undefined ? -1 : x }
                             visible: t >= 0
                             text: Math.round(t) + " °C en ce moment"
                             color: win.inkSoft; font.pixelSize: 12
                         }
                     }
                     Courbe {
-                        points: vent.courbes[vent.cleRole] || []
-                        plancher: (v.planchers || ({}))[vent.cleRole] || 0
+                        points: vent.montree(vent.fan)
+                        plancher: (v.planchers || ({}))[vent.fan.cle] || 0
                         alerte: v.alerte || 85
-                        mesure: { var t = (vent.vif.suivies || v.suivies || ({}))[vent.cleRole]; return t === undefined ? -1 : t }
+                        mesure: { var t = (vent.vif.suivies || v.suivies || ({}))[vent.fan.cle]; return t === undefined ? -1 : t }
                         onChange: points => vent.modifier(points)
                     }
                     RowLayout {
@@ -2369,15 +2381,22 @@ ApplicationWindow {
                             elide: Text.ElideNone
                             color: win.inkSoft
                             font.pixelSize: 12
-                            text: vent.brouillon !== null ? "Courbe modifiée : elle n'agit sur les ventilateurs qu'une fois appliquée."
+                            text: vent.brouillon !== null ? "Courbes modifiées : elles n'agissent sur les ventilateurs qu'une fois appliquées."
                                 : v.profil === 0 ? "La carte mère règle pour l'instant. Voici la courbe conseillée : déplacez un point pour la faire vôtre, double-cliquez pour en ajouter ou en retirer un."
                                 : "Déplacez un point pour changer la courbe ; double-cliquez pour en ajouter ou en retirer un."
-                                  + (vent.role === 1 ? " Le boîtier suit le processeur et la carte graphique." : "")
+                                  + (vent.fan.cle === "boitier" ? " Un ventilateur de boîtier suit le processeur et la carte graphique." : "")
                         }
-                        Pill { visible: vent.brouillon === null && v.profil === v.perso; text: "Reprendre la courbe conseillée"; onClicked: vent.brouillon = JSON.parse(JSON.stringify((v.courbes || [])[v.conseille || 0])) }
+                        Pill { visible: vent.brouillon === null && v.profil === v.perso; text: "Reprendre la courbe conseillée"; onClicked: vent.modifier(JSON.parse(JSON.stringify(((v.courbes || [])[v.conseille || 0] || ({}))[vent.fan.cle] || []))) }
                         Pill { visible: vent.brouillon !== null; text: "Annuler"; onClicked: vent.brouillon = null }
-                        Pill { visible: vent.brouillon !== null; primary: true; text: "Appliquer"; onClicked: backend.setCourbes(vent.brouillon) }
+                        Pill { visible: vent.brouillon !== null; primary: true; text: "Appliquer"; onClicked: vent.appliquer() }
                     }
+                }
+                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; implicitHeight: 1; color: win.veil(0.06) }
+                SettingRow {
+                    last: true
+                    title: "Changement de vitesse de ce ventilateur"
+                    sub: (v.transitionsTextes || [])[vent.fan.transition || 0] || ""
+                    Choice { model: v.transitions || []; current: vent.fan.transition || 0; onPicked: index => backend.setTransitionVentilateur(vent.fan.id, index) }
                 }
             }
 
