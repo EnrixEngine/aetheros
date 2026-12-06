@@ -40,14 +40,19 @@ puis redémarrer. Pour revenir en arrière depuis Windows :
 
 ## État d'avancement
 
-- Vérifié : l'analyse et la simulation sur un PC Windows 11 ; le démarrage de l'installateur depuis une
-  partition du disque, dans une machine virtuelle, à partir d'un chargeur Linux déjà installé.
-- Pas encore exécuté : la préparation réelle sous Windows (réduction, écriture, entrée de démarrage)
-  et le retour en arrière ; le démarrage par le chargeur copié sur la partition EFI ; Secure Boot.
-- Écrit, vérifié en machine virtuelle : l'import des dossiers au premier démarrage.
-- Écrit, pas encore essayé en machine virtuelle : l'écran de rappel de l'installateur
-  (`distro/live/src/aetheros-rappel`), le dépôt des choix dans le système installé, la réinstallation
-  des logiciels reconnus.
-- Pas encore écrit : le nettoyage de la partition de l'installateur après installation.
-- Point ouvert : l'installateur tourne depuis une partition du disque qu'il installe. Remplacer Windows
-  ne pourra donc pas effacer cette partition pendant l'installation ; elle devra être récupérée ensuite.
+- Validé de bout en bout dans une machine virtuelle Windows 11 (VirtualBox, UEFI), avec et sans Secure
+  Boot : analyse, simulation, préparation réelle (réduction, écriture, entrée de démarrage), démarrage
+  de l'installateur depuis le disque, installation à côté de Windows, import des dossiers et reprise
+  des logiciels reconnus, entrée Windows du menu de démarrage, « Redémarrer sous Windows », retour en
+  arrière (`-Annuler`) avant comme après l'installation.
+- Pas encore essayé sur un PC réel.
+- Chiffrement : Windows 11 chiffre le disque tout seul dès que Secure Boot et le TPM sont actifs
+  (« chiffrement de l'appareil »). `analyse.ps1` le signale et `preparer.ps1` refuse de continuer tant
+  qu'il n'est pas désactivé (Paramètres, Confidentialité et sécurité, Chiffrement de l'appareil).
+- Secure Boot : s'il est actif pendant l'installation, un écran bleu « MOK » demande une fois le mot de
+  passe `ether` au premier redémarrage. S'il est activé seulement après l'installation, AetherOS ne
+  démarre pas (clé non enregistrée) : le laisser dans l'état où il était à l'installation.
+- Après l'installation, la partition de l'installateur (5 Go) reste sur le disque : `-Annuler`, lancé
+  depuis Windows, la rend à Windows sans toucher à AetherOS.
+- Remplacer Windows n'est pas proposé par ce chemin (l'installateur tourne depuis le disque) : il
+  faut une clé USB pour effacer le disque entier.

@@ -46,7 +46,7 @@ L'installation dure de dix à trente minutes selon la connexion. À la fin, red�
 ## 4. Premier démarrage
 
 Si Secure Boot est actif, un écran bleu « MOK management » apparaît une seule fois : choisir
-« Enroll MOK », « Continue », « Yes », saisir le mot de passe `aetheros`, puis « Reboot ».
+« Enroll MOK », « Continue », « Yes », saisir le mot de passe `ether`, puis « Reboot ».
 Cette étape autorise le noyau d'AetherOS sur cette carte mère.
 
 Le navigateur et les applications de base (visionneuses, calculatrice, outils de jeu) se

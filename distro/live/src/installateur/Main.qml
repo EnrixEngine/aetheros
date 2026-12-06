@@ -1044,7 +1044,9 @@ ApplicationWindow {
             Titre { Layout.leftMargin: 60; Layout.rightMargin: 60; text: "AetherOS est installé" }
             Sous {
                 Layout.leftMargin: 60; Layout.rightMargin: 60
-                text: "Redémarrez, puis retirez la clé USB quand l'écran s'éteint." +
+                // PC préparé depuis Windows : l'installateur tourne depuis le disque, il n'y a pas de clé à retirer
+                text: (disque && disque.prepare ? "Redémarrez : le PC démarrera sur AetherOS. Windows reste proposé au menu de démarrage."
+                                                : "Redémarrez, puis retirez la clé USB quand l'écran s'éteint.") +
                       (c.chiffrer ? " La phrase secrète du disque sera demandée au démarrage." : "") +
                       (win.avecWindows && !(c.mode === "effacer" && disque && disque.windows) ? " Vos dossiers de Windows seront copiés en arrière-plan à la première ouverture de session." : "")
             }
@@ -1053,7 +1055,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 color: win.inkFaint
                 font.pixelSize: 13
-                text: "Si Secure Boot est activé, un écran bleu « MOK » apparaît au redémarrage : choisissez « Enroll MOK », puis « Continue », « Yes », tapez le mot de passe aetheros et choisissez « Reboot ». Cela n'arrive qu'une fois."
+                textFormat: Text.StyledText
+                text: "Si Secure Boot est activé, un écran bleu « MOK » apparaît au redémarrage : choisissez « Enroll MOK », puis « Continue », « Yes », tapez le mot de passe <b>ether</b> et choisissez « Reboot ». Cela n'arrive qu'une fois."
             }
         }
     }
@@ -1072,7 +1075,7 @@ ApplicationWindow {
             Titre { Layout.leftMargin: 60; Layout.rightMargin: 60; text: "L'installation n'a pas abouti" }
             Sous {
                 Layout.leftMargin: 60; Layout.rightMargin: 60
-                text: "Rien n'est perdu sur la clé USB. Un rapport (AetherOS-rapport-installation.txt) et le journal ont été déposés sur le bureau : ils expliquent ce qui s'est passé."
+                text: (disque && disque.prepare ? "Vos fichiers de Windows n'ont pas été touchés." : "Rien n'est perdu sur la clé USB.") + " Un rapport (AetherOS-rapport-installation.txt) et le journal ont été déposés sur le bureau : ils expliquent ce qui s'est passé."
             }
             Rectangle {
                 Layout.leftMargin: 60; Layout.rightMargin: 60

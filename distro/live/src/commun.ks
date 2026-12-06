@@ -112,7 +112,9 @@ done
 %post --nochroot --log=/tmp/aetheros_installation/secureboot.log
 key=/etc/pki/akmods/certs/akmods-ublue.der
 if [ -d /sys/firmware/efi ] && [ -f "$key" ] && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
-    printf '%s\n%s\n' aetheros aetheros | mokutil --import "$key" || :
+    # « ether » : l'écran MOK lit le clavier comme un clavier américain ; ces lettres sont aux mêmes
+    # touches sur un clavier français (avec « aetheros », il fallait taper Q pour A).
+    printf '%s\n%s\n' ether ether | mokutil --import "$key" || :
 fi
 %end
 
