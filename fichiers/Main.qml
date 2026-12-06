@@ -735,6 +735,13 @@ ApplicationWindow {
                 }
                 Rectangle { visible: entetes.visible; anchors.top: entetes.bottom; x: 12; width: parent.width - 30; height: 1; color: win.veil(0.07) }
 
+                // fichiers lâchés dans le dossier ouvert, depuis une autre application ou un autre dossier
+                DropArea {
+                    id: depotDossier
+                    anchors.fill: parent
+                    keys: ["text/uri-list"]
+                    onDropped: (drop) => { backend.deposer(drop.urls, ""); drop.accept(Qt.CopyAction) }
+                }
                 // clic dans le vide : plus rien de choisi ; clic droit : coller, nouveau dossier…
                 MouseArea {
                     anchors.top: entetes.bottom; anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
@@ -765,6 +772,7 @@ ApplicationWindow {
                         id: ligne
                         required property int index
                         required property string nom
+                        required property string chemin
                         required property bool dossier
                         required property string taille
                         required property string modifie
@@ -778,20 +786,47 @@ ApplicationWindow {
                             anchors.fill: parent
                             anchors.rightMargin: 6
                             radius: 9
-                            color: ligne.choisi ? Theme.teinte(Theme.accent, zoneLigne.containsMouse ? 0.2 : 0.15) : zoneLigne.containsMouse ? win.veil(0.055) : "transparent"
+                            color: depotLigne.containsDrag ? Theme.teinte(Theme.accent, 0.3) : ligne.choisi ? Theme.teinte(Theme.accent, zoneLigne.containsMouse ? 0.2 : 0.15) : zoneLigne.containsMouse ? win.veil(0.055) : "transparent"
+                        }
+                        DropArea {
+                            id: depotLigne
+                            anchors.fill: parent
+                            enabled: ligne.dossier
+                            keys: ["text/uri-list"]
+                            onDropped: (drop) => { backend.deposer(drop.urls, ligne.chemin); drop.accept(Qt.CopyAction) }
                         }
                         MouseArea {
                             id: zoneLigne
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            // Glisser : on emporte ce qui est choisi. Un appui sur une entrée déjà choisie
+                            // garde donc la sélection ; elle ne se réduit à cette entrée qu'au relâcher.
+                            property point appui: Qt.point(0, 0)
+                            property bool enAttente: false
+                            property bool parti: false
                             onPressed: (mouse) => {
                                 win.renomme = -1
                                 win.courant = ligne.index
+                                appui = Qt.point(mouse.x, mouse.y)
+                                parti = false
+                                enAttente = false
                                 if (mouse.button === Qt.RightButton) backend.choisirPourMenu(ligne.index)
+                                else if (ligne.choisi && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))) enAttente = true
                                 else backend.choisir(ligne.index, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
                             }
-                            onClicked: (mouse) => { if (mouse.button === Qt.RightButton) { var p = mapToItem(null, mouse.x, mouse.y); menu.ouvrir(true, p.x, p.y) } }
+                            onPositionChanged: (mouse) => {
+                                if (!(mouse.buttons & Qt.LeftButton) || parti) return
+                                if (Math.abs(mouse.x - appui.x) + Math.abs(mouse.y - appui.y) < 12) return
+                                parti = true
+                                enAttente = false
+                                Qt.callLater(backend.glisser)
+                            }
+                            onClicked: (mouse) => {
+                                if (mouse.button === Qt.RightButton) { var p = mapToItem(null, mouse.x, mouse.y); menu.ouvrir(true, p.x, p.y) }
+                                else if (enAttente) backend.choisir(ligne.index, false, false)
+                                enAttente = false
+                            }
                             onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) backend.ouvrir(ligne.index) }
                         }
                         Row {
@@ -859,7 +894,15 @@ ApplicationWindow {
                             anchors.fill: parent
                             anchors.margins: 4
                             radius: 12
-                            color: tuileFichier.choisi ? Theme.teinte(Theme.accent, zoneTuileFichier.containsMouse ? 0.2 : 0.15) : zoneTuileFichier.containsMouse ? win.veil(0.055) : "transparent"
+                            color: depotTuile.containsDrag ? Theme.teinte(Theme.accent, 0.3) : tuileFichier.choisi ? Theme.teinte(Theme.accent, zoneTuileFichier.containsMouse ? 0.2 : 0.15) : zoneTuileFichier.containsMouse ? win.veil(0.055) : "transparent"
+                        }
+                        DropArea {
+                            id: depotTuile
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            enabled: tuileFichier.dossier
+                            keys: ["text/uri-list"]
+                            onDropped: (drop) => { backend.deposer(drop.urls, tuileFichier.chemin); drop.accept(Qt.CopyAction) }
                         }
                         MouseArea {
                             id: zoneTuileFichier
@@ -867,13 +910,33 @@ ApplicationWindow {
                             anchors.margins: 4
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            // Glisser : on emporte ce qui est choisi. Un appui sur une entrée déjà choisie
+                            // garde donc la sélection ; elle ne se réduit à cette entrée qu'au relâcher.
+                            property point appui: Qt.point(0, 0)
+                            property bool enAttente: false
+                            property bool parti: false
                             onPressed: (mouse) => {
                                 win.renomme = -1
                                 win.courant = tuileFichier.index
+                                appui = Qt.point(mouse.x, mouse.y)
+                                parti = false
+                                enAttente = false
                                 if (mouse.button === Qt.RightButton) backend.choisirPourMenu(tuileFichier.index)
+                                else if (tuileFichier.choisi && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))) enAttente = true
                                 else backend.choisir(tuileFichier.index, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
                             }
-                            onClicked: (mouse) => { if (mouse.button === Qt.RightButton) { var p = mapToItem(null, mouse.x, mouse.y); menu.ouvrir(true, p.x, p.y) } }
+                            onPositionChanged: (mouse) => {
+                                if (!(mouse.buttons & Qt.LeftButton) || parti) return
+                                if (Math.abs(mouse.x - appui.x) + Math.abs(mouse.y - appui.y) < 12) return
+                                parti = true
+                                enAttente = false
+                                Qt.callLater(backend.glisser)
+                            }
+                            onClicked: (mouse) => {
+                                if (mouse.button === Qt.RightButton) { var p = mapToItem(null, mouse.x, mouse.y); menu.ouvrir(true, p.x, p.y) }
+                                else if (enAttente) backend.choisir(tuileFichier.index, false, false)
+                                enAttente = false
+                            }
                             onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) backend.ouvrir(tuileFichier.index) }
                         }
                         Item {

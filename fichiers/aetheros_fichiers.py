@@ -29,8 +29,9 @@ for dossier in (os.path.join(ICI, "../parametres"), "/usr/share/aetheros/paramet
 import aetheros_parametres as P  # noqa: E402
 
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QFileSystemWatcher, QMimeData,  # noqa: E402
-                            QMimeDatabase, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot)
-from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
+                            QMimeDatabase, QModelIndex, QObject, QPoint, QRectF, Qt, QTimer, QUrl, Signal, Slot)
+from PySide6.QtGui import (QColor, QDrag, QFont, QFontMetrics, QGuiApplication, QIcon, QImageReader,  # noqa: E402
+                           QPainter, QPixmap)
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 
@@ -220,6 +221,7 @@ class Backend(QObject):
         self._caches = False
         self._filtre = ""
         self._ancre = -1
+        self._glisse = False         # un glisser parti d'ici est en cours
         self._avis = ""
         self._erreur = ""
         self._chargement = False
@@ -692,6 +694,47 @@ class Backend(QObject):
         if couper:
             QGuiApplication.clipboard().clear()
 
+    # ---- glisser-déposer
+    @Slot()
+    def glisser(self):
+        """Emporte les entrées choisies au bout de la souris : vers une autre application (navigateur,
+        messagerie…) ou vers un autre dossier. Rend la main quand le geste est fini."""
+        chemins = self._choisis()
+        fenetre = QGuiApplication.focusWindow() or next(iter(QGuiApplication.topLevelWindows()), None)
+        if not chemins or fenetre is None or self._lieu in (CEPC, CORBEILLE) or self._glisse:
+            return
+        donnees = QMimeData()
+        donnees.setUrls([QUrl.fromLocalFile(c) for c in chemins])
+        geste = QDrag(fenetre)
+        geste.setMimeData(donnees)
+        geste.setPixmap(vignette_glisser(chemins))
+        geste.setHotSpot(QPoint(18, 18))
+        self._glisse = True
+        try:
+            geste.exec(Qt.CopyAction | Qt.MoveAction, Qt.CopyAction)
+        finally:
+            self._glisse = False
+
+    @Slot("QVariantList", str)
+    def deposer(self, adresses, cible):
+        """Des fichiers lâchés sur un dossier (cible) ou dans le dossier ouvert (cible vide).
+
+        Venus d'ici, ils sont déplacés, comme dans tout explorateur ; venus d'une autre application,
+        ils sont copiés. Rien n'est jamais écrasé (« nom (2) »)."""
+        cible = cible or self._lieu
+        if cible in (CEPC, CORBEILLE) or not os.path.isdir(cible) or not os.access(cible, os.W_OK):
+            self._on_dit("On ne peut pas déposer de fichiers ici.")
+            return
+        if self._travail["texte"]:
+            return
+        sources = []
+        for a in adresses:
+            u = QUrl(a) if not isinstance(a, QUrl) else a
+            if u.isLocalFile() and os.path.dirname(u.toLocalFile().rstrip("/")) != cible and u.toLocalFile() != cible:
+                sources.append(u.toLocalFile())
+        if sources:
+            self.transferer(sources, cible, self._glisse)
+
     def transferer(self, sources, cible, deplacer):
         """Copie ou déplace des fichiers vers un dossier, hors du fil de l'interface, avec l'avancement."""
         sources = [s for s in sources if os.path.lexists(s)]
@@ -849,6 +892,36 @@ class Backend(QObject):
     def nouvelleFenetre(self):
         lieu = self._lieu if self._lieu not in (CEPC, CORBEILLE) else ""
         lancer([sys.executable, os.path.abspath(__file__), "--nouvelle"] + ([lieu] if lieu else []))
+
+
+def vignette_glisser(chemins):
+    """Ce qu'on voit au bout de la souris pendant le geste : l'image elle-même pour une image,
+    sinon une étiquette avec le nom (ou le nombre d'éléments)."""
+    if len(chemins) == 1:
+        lecteur = QImageReader(chemins[0])
+        lecteur.setAutoTransform(True)
+        taille = lecteur.size()
+        if taille.isValid() and taille.width() * taille.height() < 60_000_000:
+            lecteur.setScaledSize(taille.scaled(128, 128, Qt.KeepAspectRatio))
+            image = lecteur.read()
+            if not image.isNull():
+                return QPixmap.fromImage(image)
+    texte = os.path.basename(chemins[0].rstrip("/")) if len(chemins) == 1 else f"{len(chemins)} éléments"
+    police = QFont("Inter", 10)
+    largeur = min(280, QFontMetrics(police).horizontalAdvance(texte) + 28)
+    image = QPixmap(largeur, 34)
+    image.fill(Qt.transparent)
+    p = QPainter(image)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QColor(255, 255, 255, 40))
+    p.setBrush(QColor(8, 14, 22, 235))
+    p.drawRoundedRect(QRectF(0.5, 0.5, largeur - 1, 33), 9, 9)
+    p.setPen(QColor("#e6fcff"))
+    p.setFont(police)
+    p.drawText(QRectF(14, 0, largeur - 28, 34), Qt.AlignVCenter | Qt.AlignLeft,
+               QFontMetrics(police).elidedText(texte, Qt.ElideMiddle, largeur - 28))
+    p.end()
+    return image
 
 
 def lancer(cmd):
