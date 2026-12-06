@@ -1529,11 +1529,75 @@ ApplicationWindow {
                         }
                         SettingRow {
                             visible: modelData.hdrPossible
-                            last: ecrans.length < 2
+                            last: ecrans.length < 2 && !modelData.calibrage
                             title: "HDR"
                             sub: "Des lumières plus vives et des noirs plus profonds, dans les jeux et les films prévus pour"
                             glyph: "M10 5.400a4.600 4.600 0 1 0 0 9.200a4.600 4.600 0 1 0 0-9.200zM10 2.200v1.400M10 16.400v1.400M2.200 10h1.400M16.400 10h1.400"
                             Toggle { on: modelData.hdr; onToggled: value => backend.setHdr(modelData.name, value) }
+                        }
+                        // calibrage HDR : les limites de l'écran, corrigées à la main, et le contenu qui n'est pas en HDR.
+                        // Chaque curseur agit quand on le lâche.
+                        SettingRow {
+                            readonly property var c: modelData.calibrage || ({})
+                            visible: !!modelData.calibrage
+                            title: "Luminosité maximale"
+                            sub: "Le plus fort que cet écran sait afficher" + (c.picAnnonce ? ". Il annonce " + c.picAnnonce + " nits" : ". Il n'annonce rien : voyez sa fiche technique")
+                            Label { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: Math.round(hdrPic.value) + " nits" }
+                            Level {
+                                id: hdrPic
+                                implicitWidth: 190
+                                from: 100; to: Math.max(2000, modelData.calibrage ? modelData.calibrage.pic : 0); stepSize: 10
+                                value: modelData.calibrage ? modelData.calibrage.pic : 400
+                                onPressedChanged: if (!pressed && modelData.calibrage && Math.round(value) !== modelData.calibrage.pic) backend.setCalibrageHdr(modelData.name, { pic: Math.round(value) })
+                            }
+                        }
+                        SettingRow {
+                            visible: !!modelData.calibrage
+                            title: "Noir le plus profond"
+                            sub: "Proche de zéro sur un écran OLED, plus haut sur les autres"
+                            Label { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: hdrNoir.value.toFixed(3).replace(".", ",") + " nit" }
+                            Level {
+                                id: hdrNoir
+                                implicitWidth: 190
+                                from: 0; to: 1; stepSize: 0.005
+                                value: modelData.calibrage ? Math.min(1, modelData.calibrage.noir) : 0
+                                onPressedChanged: if (!pressed && modelData.calibrage && Math.abs(value - modelData.calibrage.noir) > 0.002) backend.setCalibrageHdr(modelData.name, { noir: Math.round(value * 1000) / 1000 })
+                            }
+                        }
+                        SettingRow {
+                            visible: !!modelData.calibrage
+                            title: "Luminosité du contenu normal"
+                            sub: "Le bureau et tout ce qui n'est pas en HDR"
+                            Label { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: Math.round(hdrSdr.value) + " nits" }
+                            Level {
+                                id: hdrSdr
+                                implicitWidth: 190
+                                from: 50; to: 600; stepSize: 5
+                                value: modelData.calibrage ? Math.min(600, modelData.calibrage.sdr) : 200
+                                onPressedChanged: if (!pressed && modelData.calibrage && Math.round(value) !== modelData.calibrage.sdr) backend.setCalibrageHdr(modelData.name, { sdr: Math.round(value) })
+                            }
+                        }
+                        SettingRow {
+                            visible: !!modelData.calibrage
+                            title: "Couleurs du contenu normal"
+                            sub: "Fidèles à gauche, plus vives vers la droite"
+                            Label { Layout.preferredWidth: 72; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: Math.round(hdrCouleurs.value) + " %" }
+                            Level {
+                                id: hdrCouleurs
+                                implicitWidth: 190
+                                from: 0; to: 100; stepSize: 1
+                                value: modelData.calibrage ? modelData.calibrage.couleurs : 0
+                                onPressedChanged: if (!pressed && modelData.calibrage && Math.round(value) !== modelData.calibrage.couleurs) backend.setCalibrageHdr(modelData.name, { couleurs: Math.round(value) })
+                            }
+                        }
+                        SettingRow {
+                            visible: !!modelData.calibrage
+                            last: ecrans.length < 2
+                            title: "Calibrage HDR"
+                            sub: "Fichier AetherOS ou profil de Windows (.icm)"
+                            Pill { visible: !!modelData.calibrage && modelData.calibrage.corrige; text: "Valeurs de l'écran"; onClicked: backend.reinitCalibrageHdr(modelData.name) }
+                            Pill { text: "Importer"; onClicked: backend.importerCalibrageHdr(modelData.name) }
+                            Pill { text: "Exporter"; onClicked: backend.exporterCalibrageHdr(modelData.name) }
                         }
                         SettingRow {
                             visible: ecrans.length > 1

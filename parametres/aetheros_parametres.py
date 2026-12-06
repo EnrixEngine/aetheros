@@ -48,6 +48,8 @@ sys.path.insert(0, COMMUN)
 from aetheros_commun import current_wallpaper, fond_image, regler_moteur, utilisateur  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import hdr  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
@@ -63,6 +65,27 @@ def sh(cmd, timeout=15):
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except (OSError, subprocess.SubprocessError) as err:
         return 1, "", str(err)
+
+
+FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
+
+
+def choisir_fichier(mode, titre, dossier="", nom="", filtres=()):
+    """Demande un fichier par notre fenêtre de choix (celle de l'application Fichiers) : son chemin, ou '' si
+    la personne renonce. `mode` : « ouvrir » ou « enregistrer » ; `filtres` : [(nom, [motifs])]."""
+    demande = {"mode": mode, "titre": titre, "dossier": dossier or HOME, "nom": nom,
+               "filtres": [{"nom": n, "motifs": list(m)} for n, m in filtres]}
+    if os.path.exists(FICHIERS):
+        code, out, _ = sh([FICHIERS, "--choisir", json.dumps(demande)], 900)
+        try:
+            uris = json.loads(out.splitlines()[-1]).get("uris") or [] if out else []
+        except (ValueError, AttributeError, IndexError):
+            uris = []
+        return QUrl(uris[0]).toLocalFile() if uris else ""
+    motifs = " ".join(m for _, liste in filtres for m in liste)
+    code, out, _ = sh(["kdialog", "--title", titre, "--getsavefilename" if mode == "enregistrer" else "--getopenfilename",
+                       os.path.join(dossier or HOME, nom), motifs], 900)
+    return out if code == 0 else ""
 
 
 def read(path):
@@ -471,7 +494,10 @@ def ecrans_branches():
 def load_affichage():
     outputs = []
     branches = ecrans_branches()
-    for o in kscreen().get("outputs", []):
+    sorties = kscreen().get("outputs", [])
+    # calibrage HDR : lu seulement quand un écran est en HDR (kscreen-doctor le donne en texte, pas en JSON)
+    texte_hdr = sh(["kscreen-doctor", "-o"])[1] if any(o.get("hdr") and o.get("enabled") for o in sorties) else ""
+    for o in sorties:
         if not (o.get("enabled") and o.get("connected")):
             continue
         modes = o.get("modes", [])
@@ -506,9 +532,26 @@ def load_affichage():
             "vrrIndex": next((i for i, v in enumerate(VRR) if v[2] == o.get("vrrPolicy")), 0),
             "hdrPossible": "hdr" in o,
             "hdr": bool(o.get("hdr")),
+            "calibrage": calibrage_hdr(texte_hdr, o["name"]) if o.get("hdr") else None,
         })
     return {"outputs": outputs, "ecrans": [e for e in branches if e["enabled"]],
             "eteints": [e for e in branches if not e["enabled"]], "attente": False, "passage": passage()}
+
+
+def calibrage_hdr(texte, nom):
+    """Le calibrage HDR d'un écran, prêt pour la page : chaque valeur avec ce que l'écran annonce et ses bornes."""
+    e = hdr.etat(texte, nom) if texte else None
+    if not e:
+        return None
+    a = e["annonce"]
+    pic = e["pic"] or a["pic"] or 400
+    return {
+        "pic": pic, "picAnnonce": a["pic"], "picRegle": e["pic"] is not None,
+        "moyenne": e["moyenne"] or a["moyenne"] or pic, "moyenneAnnonce": a["moyenne"], "moyenneRegle": e["moyenne"] is not None,
+        "noir": e["noir"] if e["noir"] is not None else a["noir"], "noirAnnonce": a["noir"], "noirRegle": e["noir"] is not None,
+        "sdr": e["sdr"], "couleurs": e["couleurs"],
+        "corrige": e["pic"] is not None or e["moyenne"] is not None or e["noir"] is not None,
+    }
 
 
 PASSAGE = "/usr/share/kwin/scripts/aetheros-passage/metadata.json"
@@ -1841,8 +1884,88 @@ class Backend(QObject):
 
     @Slot(str, bool)
     def setHdr(self, nom, actif):
-        self._act("affichage", ["kscreen-doctor", f"output.{nom}.hdr.{'enable' if actif else 'disable'}"],
+        # le HDR va avec les couleurs étendues, comme dans les réglages de KDE
+        etat = "enable" if actif else "disable"
+        self._act("affichage", ["kscreen-doctor", f"output.{nom}.hdr.{etat}", f"output.{nom}.wcg.{etat}"],
                   fail="Le HDR n'a pas pu être changé sur cet écran.")
+
+    # ---- calibrage HDR (voir hdr.py)
+    def _ecran_nomme(self, nom):
+        return next((o for o in (self._data.get("affichage") or {}).get("outputs", []) if o["name"] == nom), None)
+
+    @Slot(str, "QVariantMap")
+    def setCalibrageHdr(self, nom, reglages):
+        """Pose des réglages du calibrage HDR de cet écran : {"pic", "moyenne", "noir", "sdr", "couleurs"},
+        une valeur absente n'est pas touchée, une valeur nulle revient à ce que l'écran annonce."""
+        try:
+            args = hdr.commandes(nom, dict(reglages))
+        except (ValueError, TypeError):
+            return
+        if args and self._ecran_nomme(nom):
+            self._act("affichage", ["kscreen-doctor"] + args, fail="Le calibrage n'a pas pu être appliqué.")
+
+    @Slot(str)
+    def reinitCalibrageHdr(self, nom):
+        self.setCalibrageHdr(nom, {"pic": None, "moyenne": None, "noir": None})
+
+    @Slot(str)
+    def exporterCalibrageHdr(self, nom):
+        ecran = self._ecran_nomme(nom)
+        c = (ecran or {}).get("calibrage")
+        if not c:
+            return
+
+        def job():
+            texte = hdr.exporter(ecran["label"], {"pic": c["pic"] if c["picRegle"] else None,
+                                                  "moyenne": c["moyenne"] if c["moyenneRegle"] else None,
+                                                  "noir": c["noir"] if c["noirRegle"] else None,
+                                                  "sdr": c["sdr"], "couleurs": c["couleurs"]})
+            propre = re.sub(r"[^\w .()\-]", "", ecran["label"]).strip() or nom
+            chemin = choisir_fichier("enregistrer", "Exporter le calibrage HDR", sh(["xdg-user-dir", "DOCUMENTS"])[1] or HOME,
+                                     f"Calibrage HDR {propre}.json", [("Calibrage HDR", ["*.json"])])
+            if not chemin:
+                return
+            try:
+                with open(chemin, "w", encoding="utf-8") as f:
+                    f.write(texte)
+            except OSError as err:
+                self._said.emit(f"Le calibrage n'a pas pu être enregistré ({err.strerror}).", "bad")
+                return
+            self._said.emit(f"Calibrage exporté : {chemin}", "ok")
+        self._thread(job)
+
+    @Slot(str)
+    def importerCalibrageHdr(self, nom):
+        if not self._ecran_nomme(nom):
+            return
+
+        def job():
+            chemin = choisir_fichier("ouvrir", "Importer un calibrage HDR", sh(["xdg-user-dir", "DOCUMENTS"])[1] or HOME, "",
+                                     [("Calibrage HDR ou profil de couleurs", ["*.json", "*.icc", "*.icm"])])
+            if not chemin:
+                return
+            try:
+                if os.path.getsize(chemin) > 16 * 1024 * 1024:
+                    raise ValueError("ce fichier est trop gros pour être un calibrage")
+                with open(chemin, "rb") as f:
+                    reglages, origine = hdr.importer(f.read())
+                args = hdr.commandes(nom, reglages)
+            except OSError as err:
+                self._said.emit(f"Ce fichier n'a pas pu être lu ({err.strerror}).", "bad")
+                return
+            except ValueError as err:
+                self._said.emit(f"Rien n'a été changé : {err}.", "bad")
+                return
+            code, _, erreur = sh(["kscreen-doctor"] + args, 30)
+            if code != 0:
+                self._said.emit("Le calibrage n'a pas pu être appliqué." + (f" ({erreur.splitlines()[-1]})" if erreur else ""), "bad")
+            else:
+                dit = ", ".join(x for x in (f"{reglages['pic']} nits au plus fort" if reglages.get("pic") else "",
+                                            f"noir à {reglages['noir']:g} nit" if reglages.get("noir") is not None else "",
+                                            f"contenu normal à {reglages['sdr']} nits" if "sdr" in reglages else "") if x)
+                self._said.emit("Calibrage importé" + (f" ({origine})" if origine else "") + (f" : {dit}." if dit else "."), "ok")
+            self._load("affichage")
+        self._thread(job)
 
     @Slot(str, bool)
     def setEcranActif(self, nom, actif):
