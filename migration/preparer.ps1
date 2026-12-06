@@ -143,7 +143,7 @@ if ($tailleIso % 512 -ne 0 -or $tailleIso -lt 1GB) { Arret 'ce fichier ne ressem
 if (Test-Path -LiteralPath $ETAT) { Arret 'ce PC est déjà préparé. Redémarrez pour lancer l''installateur, ou annulez avec -Annuler.' }
 
 $uefi = ($env:firmware_type -eq 'UEFI') -or (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State')
-if (-not $uefi) { Arret 'ce PC démarre en mode ancien (BIOS). La préparation demande l''UEFI ; utilisez une clé USB.' }
+if (-not $uefi) { Arret 'ce PC démarre en mode ancien (BIOS). AetherOS demande l''UEFI, par cette préparation comme par clé USB.' }
 
 $lettre = $env:SystemDrive.TrimEnd(':')
 $windows = Get-Partition -DriveLetter $lettre

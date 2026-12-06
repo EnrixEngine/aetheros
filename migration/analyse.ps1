@@ -121,7 +121,7 @@ $Go = 1GB
 $aTransferer = ($dossiers | Measure-Object octets -Sum).Sum
 $volumeWindows = $volumes | Where-Object systeme
 $obstacles = @()
-if (-not $machine.uefi) { $obstacles += "Ce PC démarre en mode ancien (BIOS) : l'installation automatique demande l'UEFI." }
+if (-not $machine.uefi) { $obstacles += "Ce PC démarre en mode ancien (BIOS) : AetherOS demande l'UEFI, par cette préparation comme par clé USB. Si le PC propose l'UEFI dans ses réglages de démarrage, Windows doit d'abord être converti ; ne changez pas ce réglage avant." }
 if ($machine.memoire -lt 7.5 * $Go) { $obstacles += "Moins de 8 Go de mémoire : AetherOS fonctionnera, mais lentement." }
 if ($volumeWindows.chiffre) { $obstacles += "Le disque de Windows est chiffré par BitLocker : il faut le déchiffrer avant de pouvoir lui prendre de la place." }
 # Le « chiffrement de l'appareil » de Windows 11 chiffre le disque tout seul dès que Secure Boot et le TPM
