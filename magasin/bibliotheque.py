@@ -949,6 +949,55 @@ def battlenet_jeux():
     return jeux, etat
 
 
+# --- Rockstar Games Launcher (par l'outil de compatibilité)
+
+# Le compte Rockstar ne donne nulle part la liste des jeux possédés (Playnite ne montre lui aussi que les jeux
+# installés) : on lit ceux que le lanceur a installés, dans le registre du préfixe. Chaque jeu y laisse une entrée
+# de désinstallation qui finit par « uninstall=<titre> » ; les titres sont ceux de la table de Playnite.
+ROCKSTAR = {"gta5": "Grand Theft Auto V", "gta5_gen9": "Grand Theft Auto V Enhanced", "rdr": "Red Dead Redemption",
+            "rdr2": "Red Dead Redemption 2", "lanoire": "L.A. Noire", "mp3": "Max Payne 3",
+            "lanoirevr": "L.A. Noire: The VR Case Files", "gtasa": "Grand Theft Auto: San Andreas",
+            "gta3": "Grand Theft Auto III", "gtavc": "Grand Theft Auto: Vice City", "bully": "Bully: Scholarship Edition",
+            "gta4": "Grand Theft Auto IV", "gta3unreal": "Grand Theft Auto III: The Definitive Edition",
+            "gtavcunreal": "Grand Theft Auto: Vice City – The Definitive Edition",
+            "gtasaunreal": "Grand Theft Auto: San Andreas – The Definitive Edition"}
+_SECTION_REG = re.compile(r"^\[[^\n]*\\\\Uninstall\\\\[^\n]*\][^\n]*\n((?:[^\[\n][^\n]*\n)*)", re.M | re.I)
+
+
+def rockstar_jeux():
+    """Les jeux installés par le Rockstar Games Launcher d'AetherOS. Il lance un jeu par son dossier."""
+    jeux = []
+    exe = ""
+    for prefixe, origine in prefixes_windows():
+        if origine != "exedoctor":
+            continue
+        lanceur = _dans_prefixe(prefixe, "C:/Program Files/Rockstar Games/Launcher/Launcher.exe")
+        if not lanceur or not os.path.isfile(lanceur):
+            continue
+        exe = exe or lanceur
+        try:
+            with open(os.path.join(prefixe, "system.reg"), encoding="utf-8", errors="replace") as f:
+                registre = f.read()
+        except OSError:
+            continue
+        for m in _SECTION_REG.finditer(registre):
+            titre = re.search(r'^"UninstallString"="[^\n]*(?:Launcher|uninstall)\.exe[^\n]*uninstall=([\w.\-]+)\\?"?\s*$', m.group(1), re.M | re.I)
+            dossier = re.search(r'^"InstallLocation"="(.*)"\s*$', m.group(1), re.M | re.I)
+            if not titre or not dossier or titre.group(1).lower() not in ROCKSTAR:
+                continue
+            ident = titre.group(1).lower()
+            chemin = dossier.group(1).replace("\\\\", "\\").rstrip("\\/")
+            reel = _dans_prefixe(prefixe, chemin)
+            if not reel or not os.path.isdir(reel) or any(j["id"] == ident for j in jeux):
+                continue
+            jeux.append({"cle": f"rockstar:{ident}", "source": "rockstar", "lanceur": "Rockstar Games", "id": ident,
+                         "nom": ROCKSTAR[ident], "image": "", "etat": "installe", "part": 1.0, "taille": "", "joue": 0,
+                         "dossier": reel, "dossierWindows": chemin, "exe": lanceur})
+    etat = {"id": "rockstar", "nom": "Rockstar Games", "nombre": len(jeux), "lanceur": bool(exe),
+            "etat": "installes" if jeux else "deconnecte" if exe else "absent"}
+    return jeux, etat
+
+
 # ------------------------------------------------------------------ l'ensemble
 def sans_accents(texte):
     import unicodedata
@@ -982,7 +1031,7 @@ def bibliotheque():
     """Tous les jeux, rangés par nom, et l'état de chaque lanceur. Pour chaque lanceur : « coche » (on reprend
     les jeux de son compte), « duCompte » (combien il en propose à installer), « nombre » (ceux qui sont montrés)."""
     jeux, sources = [], []
-    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux, battlenet_jeux):
+    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux, battlenet_jeux, rockstar_jeux):
         try:
             trouves, etat = lire()
         except Exception as err:            # un lanceur illisible ne doit pas vider toute la bibliothèque
@@ -1037,6 +1086,9 @@ def commande(jeu, action):
         contenus = [c for c in jeu.get("contenus") or [ident] if re.fullmatch(r"[\w.:\-]+", str(c))]
         if contenus:
             return ["exedoctor", "run", "-y", jeu["exe"], f"origin2://game/launch?offerIds={','.join(contenus)}&autoDownload=1"]
+    # Rockstar : le lanceur démarre le jeu installé dans ce dossier (chemin Windows)
+    if source == "rockstar" and action == "jouer" and jeu.get("exe") and jeu.get("dossierWindows"):
+        return ["exedoctor", "run", "-y", jeu["exe"], "-launchTitleInFolder", jeu["dossierWindows"]]
     # Battle.net : le lanceur reçoit le code du produit ; un jeu que la table ne connaît pas ouvre le lanceur seul
     if source == "battlenet" and action in ("jouer", "installer") and jeu.get("exe"):
         if jeu.get("connu", True) and re.fullmatch(r"[A-Za-z0-9]{1,12}", ident):
