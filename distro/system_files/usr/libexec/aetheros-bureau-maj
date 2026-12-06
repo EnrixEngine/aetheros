@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Met à niveau le bureau d'un compte déjà créé, une fois par changement.
+
+La disposition (look-and-feel) n'est appliquée qu'à la création du compte : ce qui change ensuite
+dans la barre doit être rejoué ici, sur le bureau en marche. Chaque changement porte un numéro et
+n'est fait qu'une fois, pour ne pas revenir sur un réglage que l'utilisateur a repris à la main.
+
+1. La barre ne réserve plus de bande en bas : les fenêtres prennent tout l'écran. Elle reste
+   affichée tant qu'aucune fenêtre ne passe dessous, se range dès qu'une fenêtre la recouvre, et
+   ressort en glissant quand la souris touche le bas de l'écran (« esquiver les fenêtres »).
+"""
+import os
+import subprocess
+import sys
+import time
+
+MARQUES = os.path.expanduser("~/.local/state/aetheros/bureau")
+BARRE = 'p.widgetIds.some(function (i) { return p.widgetById(i).type === "org.aetheros.menu" })'
+CHANGEMENTS = {
+    1: 'panels().forEach(function (p) { if (p.hiding === "none" && %s) p.hiding = "dodgewindows" })' % BARRE,
+}
+
+
+def bureau(script):
+    """Fait exécuter un script de bureau à plasmashell. Rend True s'il l'a pris."""
+    try:
+        r = subprocess.run(["busctl", "--user", "call", "org.kde.plasmashell", "/PlasmaShell",
+                            "org.kde.PlasmaShell", "evaluateScript", "s", script],
+                           capture_output=True, text=True, timeout=20)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def main():
+    os.makedirs(MARQUES, exist_ok=True)
+    a_faire = [n for n in sorted(CHANGEMENTS) if not os.path.exists(os.path.join(MARQUES, str(n)))]
+    for n in a_faire:
+        for _ in range(20):             # à l'ouverture de session, la barre met quelques secondes à arriver
+            if bureau(CHANGEMENTS[n]):
+                open(os.path.join(MARQUES, str(n)), "w").close()
+                break
+            time.sleep(3)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

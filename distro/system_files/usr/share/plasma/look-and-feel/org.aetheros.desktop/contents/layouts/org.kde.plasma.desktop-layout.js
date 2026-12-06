@@ -6,7 +6,10 @@ panel.location = "bottom"
 panel.height = 2 * Math.ceil(gridUnit * 2.9 / 2)
 panel.alignment = "center"
 panel.lengthMode = "fit"
-panel.hiding = "none"
+// La barre esquive les fenêtres : elles prennent tout l'écran, la barre se range quand l'une d'elles
+// la recouvre et ressort quand la souris touche le bas (demande d'Enrix, 6 déc. 2026).
+// Pour un compte déjà créé : /usr/libexec/aetheros-bureau-maj.
+panel.hiding = "dodgewindows"
 panel.floating = true
 
 // Menu AetherOS (touche Windows) : panneau de verre, recherche, catégories qui se déplient.

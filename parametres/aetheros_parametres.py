@@ -210,8 +210,64 @@ def kscreen():
         return {}
 
 
+VRR = [("never", "Jamais", 0), ("automatic", "Dans les jeux en plein écran", 2), ("always", "Toujours", 1)]
+ORIENTATIONS = [("normal", "Paysage", 1), ("left", "Portrait, tourné vers la gauche", 2),
+                ("right", "Portrait, tourné vers la droite", 8), ("inverted", "À l'envers", 4)]
+
+
+def nom_ecran(sortie):
+    """Le nom du modèle, lu dans l'EDID de l'écran (« LS27CG51x »), ou ''."""
+    import glob
+    for chemin in glob.glob(f"/sys/class/drm/card*-{sortie}/edid"):
+        try:
+            with open(chemin, "rb") as f:
+                edid = f.read(128)
+        except OSError:
+            continue
+        for i in (54, 72, 90, 108):
+            bloc = edid[i:i + 18]
+            if len(bloc) == 18 and bloc[:3] == b"\0\0\0" and bloc[3] == 0xFC:
+                nom = bloc[5:].split(b"\n")[0].decode("ascii", "replace").strip()
+                if nom:
+                    return nom
+    return ""
+
+
+def ecrans_branches():
+    """Tous les écrans branchés, allumés ou non, avec leur place sur le bureau (en points du bureau :
+    la définition divisée par la taille des éléments, tournée s'il le faut)."""
+    liste = []
+    for o in kscreen().get("outputs", []):
+        if not o.get("connected"):
+            continue
+        modes = o.get("modes", [])
+        cur = next((m for m in modes if str(m["id"]) == str(o.get("currentModeId"))), None)
+        if not cur:
+            pref = [str(i) for i in o.get("preferredModes", [])]
+            cur = next((m for m in modes if str(m["id"]) in pref), modes[0] if modes else None)
+        if not cur:
+            continue
+        echelle = float(o.get("scale") or 1) or 1.0
+        w, h = cur["size"]["width"] / echelle, cur["size"]["height"] / echelle
+        rotation = int(o.get("rotation") or 1)
+        if rotation in (2, 8, 32, 128):         # portrait
+            w, h = h, w
+        pos = o.get("pos") or {}
+        liste.append({"name": o["name"], "label": nom_ecran(o["name"]) or o["name"],
+                      "enabled": bool(o.get("enabled")), "principal": int(o.get("priority") or 0) == 1,
+                      "x": int(pos.get("x", 0)), "y": int(pos.get("y", 0)), "w": round(w), "h": round(h),
+                      "definition": f"{cur['size']['width']} × {cur['size']['height']}", "rotation": rotation})
+    for e in liste:                 # deux écrans du même modèle : la prise les distingue
+        if sum(1 for autre in liste if autre["label"] == e["label"]) > 1:
+            e["label_long"] = f"{e['label']} ({e['name']})"
+    for e in liste:
+        e["label"] = e.pop("label_long", e["label"])
+    return liste
+
+
 def load_affichage():
     outputs = []
+    branches = ecrans_branches()
     for o in kscreen().get("outputs", []):
         if not (o.get("enabled") and o.get("connected")):
             continue
@@ -228,8 +284,13 @@ def load_affichage():
         rate_list = [{"label": f"{r} Hz", "id": rates[r]} for r in sorted(rates, reverse=True)]
         scale = float(o.get("scale", 1))
         scales = sorted(set(SCALES + [scale]))
+        ecran = next((e for e in branches if e["name"] == o["name"]), {})
         outputs.append({
             "name": o["name"],
+            "label": ecran.get("label") or o["name"],
+            "principal": bool(ecran.get("principal")),
+            "orientations": [{"label": libelle, "key": cle} for cle, libelle, _ in ORIENTATIONS],
+            "orientationIndex": next((i for i, r in enumerate(ORIENTATIONS) if r[2] == ecran.get("rotation")), 0),
             "resolutions": [{"label": f"{w} × {h}", "w": w, "h": h} for w, h in sizes],
             "resolutionIndex": sizes.index(size),
             "rates": rate_list,
@@ -237,8 +298,151 @@ def load_affichage():
             "scales": [{"label": f"{round(s * 100)} %", "value": s} for s in scales],
             "scaleIndex": scales.index(scale),
             "modeId": str(cur["id"]),
+            # présents seulement si l'écran et la carte graphique savent le faire
+            "vrr": ([{"label": libelle, "key": cle} for cle, libelle, _ in VRR] if "vrrPolicy" in o else []),
+            "vrrIndex": next((i for i, v in enumerate(VRR) if v[2] == o.get("vrrPolicy")), 0),
+            "hdrPossible": "hdr" in o,
+            "hdr": bool(o.get("hdr")),
         })
-    return {"outputs": outputs}
+    return {"outputs": outputs, "ecrans": [e for e in branches if e["enabled"]],
+            "eteints": [e for e in branches if not e["enabled"]], "attente": False}
+
+
+# ---- disposition des écrans : où tombe un écran qu'on lâche, sans trou ni chevauchement
+def _recouvre(a0, a1, b0, b1):
+    return min(a1, b1) - max(a0, b0)
+
+
+def _se_touchent(a, b):
+    rx = _recouvre(a["x"], a["x"] + a["w"], b["x"], b["x"] + b["w"])
+    ry = _recouvre(a["y"], a["y"] + a["h"], b["y"], b["y"] + b["h"])
+    return (rx > 0 and ry >= 0) or (rx >= 0 and ry > 0)
+
+
+def _se_chevauchent(a, b):
+    return (_recouvre(a["x"], a["x"] + a["w"], b["x"], b["x"] + b["w"]) > 0
+            and _recouvre(a["y"], a["y"] + a["h"], b["y"], b["y"] + b["h"]) > 0)
+
+
+def _groupes(ecrans):
+    reste, groupes = list(ecrans), []
+    while reste:
+        groupe, file = [reste.pop(0)], 0
+        while file < len(groupe):
+            voisins = [e for e in reste if _se_touchent(groupe[file], e)]
+            for e in voisins:
+                reste.remove(e)
+            groupe += voisins
+            file += 1
+        groupes.append(groupe)
+    return groupes
+
+
+def resserrer(ecrans, ancre=None):
+    """Referme les trous : les écrans isolés glissent jusqu'à toucher le groupe de l'écran `ancre`
+    (ou le plus grand groupe), puis tout est ramené en haut à gauche (0, 0)."""
+    ecrans = [dict(e) for e in ecrans]
+    for _ in range(len(ecrans) + 1):
+        groupes = _groupes(ecrans)
+        if len(groupes) < 2:
+            break
+        base = next((g for g in groupes if any(e["name"] == ancre for e in g)), max(groupes, key=len))
+        autre = next(g for g in groupes if g is not base)
+        dx = [(b["x"] + b["w"] - c["x"]) if c["x"] >= b["x"] + b["w"] else (b["x"] - c["x"] - c["w"])
+              for c in autre for b in base
+              if _recouvre(c["y"], c["y"] + c["h"], b["y"], b["y"] + b["h"]) > 0
+              and (c["x"] >= b["x"] + b["w"] or c["x"] + c["w"] <= b["x"])]
+        dy = [(b["y"] + b["h"] - c["y"]) if c["y"] >= b["y"] + b["h"] else (b["y"] - c["y"] - c["h"])
+              for c in autre for b in base
+              if _recouvre(c["x"], c["x"] + c["w"], b["x"], b["x"] + b["w"]) > 0
+              and (c["y"] >= b["y"] + b["h"] or c["y"] + c["h"] <= b["y"])]
+        if dx:
+            pas = min(dx, key=abs)
+            for c in autre:
+                c["x"] += pas
+        elif dy:
+            pas = min(dy, key=abs)
+            for c in autre:
+                c["y"] += pas
+        else:                       # en diagonale : à droite du groupe, alignés en haut
+            droite = max(b["x"] + b["w"] for b in base)
+            haut = min(b["y"] for b in base)
+            gx, gy = min(c["x"] for c in autre), min(c["y"] for c in autre)
+            for c in autre:
+                c["x"] += droite - gx
+                c["y"] += haut - gy
+    if len(_groupes(ecrans)) > 1 or any(_se_chevauchent(a, b) for a in ecrans for b in ecrans if a is not b):
+        # disposition trop tordue pour être réparée en glissant : une rangée, dans l'ordre de gauche à droite
+        x = 0
+        for e in sorted(ecrans, key=lambda e: (e["x"], e["y"])):
+            e["x"], e["y"] = x, 0
+            x += e["w"]
+    if ecrans:
+        ox, oy = min(e["x"] for e in ecrans), min(e["y"] for e in ecrans)
+        for e in ecrans:
+            e["x"] -= ox
+            e["y"] -= oy
+    return ecrans
+
+
+def placer_ecran(ecrans, nom, x, y):
+    """Pose l'écran `nom` là où on l'a lâché (x, y : son coin) : il se colle au côté le plus proche
+    de l'écran visé, s'aligne s'il est presque aligné, pousse les suivants si on l'insère entre deux."""
+    ecrans = [dict(e) for e in ecrans]
+    d = next((e for e in ecrans if e["name"] == nom), None)
+    autres = [e for e in ecrans if e is not d]
+    if d is None or not autres:
+        return resserrer(ecrans)
+    cx, cy = x + d["w"] / 2, y + d["h"] / 2
+
+    def ecart(o):                   # du centre lâché au bord de l'écran o (0 s'il est dedans)
+        ex = max(o["x"] - cx, 0, cx - o["x"] - o["w"])
+        ey = max(o["y"] - cy, 0, cy - o["y"] - o["h"])
+        return ex * ex + ey * ey
+    o = min(autres, key=ecart)
+    nx = (cx - o["x"] - o["w"] / 2) / (o["w"] / 2)
+    ny = (cy - o["y"] - o["h"] / 2) / (o["h"] / 2)
+
+    def le_long(valeur, debut, longueur, taille):
+        """Coordonnée le long du bord partagé : au moins un quart en commun, aimantée aux alignements."""
+        commun = min(longueur, taille) // 4
+        valeur = max(debut - taille + commun, min(debut + longueur - commun, valeur))
+        for repere in (debut, debut + longueur - taille, debut + (longueur - taille) // 2):
+            if abs(valeur - repere) <= max(longueur, taille) * 0.12:
+                return repere
+        return round(valeur)
+    if abs(nx) >= abs(ny):          # à gauche ou à droite de o
+        d["y"] = le_long(y, o["y"], o["h"], d["h"])
+        if nx > 0:
+            d["x"] = o["x"] + o["w"]
+            if any(_se_chevauchent(d, v) for v in autres):
+                for e in autres:
+                    if e["x"] >= d["x"]:
+                        e["x"] += d["w"]
+        else:
+            d["x"] = o["x"] - d["w"]
+            if any(_se_chevauchent(d, v) for v in autres):
+                for e in autres:
+                    if e["x"] + e["w"] <= o["x"]:
+                        e["x"] -= d["w"]
+    else:                           # au-dessus ou au-dessous de o
+        d["x"] = le_long(x, o["x"], o["w"], d["w"])
+        if ny > 0:
+            d["y"] = o["y"] + o["h"]
+            if any(_se_chevauchent(d, v) for v in autres):
+                for e in autres:
+                    if e["y"] >= d["y"]:
+                        e["y"] += d["h"]
+        else:
+            d["y"] = o["y"] - d["h"]
+            if any(_se_chevauchent(d, v) for v in autres):
+                for e in autres:
+                    if e["y"] + e["h"] <= o["y"]:
+                        e["y"] -= d["h"]
+    if any(_se_chevauchent(d, v) for v in autres):     # disposition tordue : au bout, à droite
+        d["x"] = max(e["x"] + e["w"] for e in autres)
+        d["y"] = min(e["y"] for e in autres)
+    return resserrer(ecrans, nom)
 
 
 def mode_for(output, w, h):
@@ -731,7 +935,7 @@ class Backend(QObject):
         self._busy = set()
         self._notice = {"text": "", "level": "info"}
         self._page = page if page in PAGES else PAGES[0]
-        self._previous = None            # (écran, mode) à rétablir si l'image ne convient pas
+        self._previous = None            # arguments de kscreen-doctor qui rétablissent l'affichage d'avant
         self._upd = {"state": "idle", "text": ""}
         self._dark = is_dark()
         self._themed.connect(self._on_themed)
@@ -869,7 +1073,7 @@ class Backend(QObject):
         mode = mode_for(output, w, h)
         if not cur or not mode or mode == cur["modeId"]:
             return
-        self._previous = (output, cur["modeId"])
+        self._previous = [f"output.{output}.mode.{cur['modeId']}"]
         self.displayPendingChanged.emit()
         self._act("affichage", ["kscreen-doctor", f"output.{output}.mode.{mode}"],
                   fail="Cette définition n'a pas pu être appliquée.")
@@ -879,7 +1083,7 @@ class Backend(QObject):
         cur = next((o for o in self._data["affichage"].get("outputs", []) if o["name"] == output), None)
         if not cur or mode == cur["modeId"]:
             return
-        self._previous = (output, cur["modeId"])
+        self._previous = [f"output.{output}.mode.{cur['modeId']}"]
         self.displayPendingChanged.emit()
         self._act("affichage", ["kscreen-doctor", f"output.{output}.mode.{mode}"],
                   fail="Cette fréquence n'a pas pu être appliquée.")
@@ -892,10 +1096,104 @@ class Backend(QObject):
     @Slot()
     def revertDisplay(self):
         if self._previous:
-            output, mode = self._previous
+            retour = self._previous
             self._previous = None
             self.displayPendingChanged.emit()
-            self._act("affichage", ["kscreen-doctor", f"output.{output}.mode.{mode}"])
+            self._act("affichage", ["kscreen-doctor"] + retour)
+
+    # ---- disposition des écrans (place sur le bureau, écran principal, orientation, allumé ou non)
+    @staticmethod
+    def _positions(ecrans):
+        return [f"output.{e['name']}.position.{e['x']},{e['y']}" for e in ecrans]
+
+    def _disposer(self, args, retour, fail):
+        """Applique un changement d'écrans, avec « Conserver cet affichage ? » pour revenir en arrière."""
+        self._previous = retour
+        self.displayPendingChanged.emit()
+        self._act("affichage", ["kscreen-doctor"] + args, fail=fail)
+
+    @Slot(str, float, float)
+    def placerEcran(self, nom, x, y):
+        """Un écran vient d'être lâché sur le plan : la nouvelle disposition attend « Appliquer »."""
+        page = self._data["affichage"]
+        ecrans = page.get("ecrans", [])
+        if not any(e["name"] == nom for e in ecrans):
+            return
+        places = {e["name"]: e for e in placer_ecran(ecrans, nom, x, y)}
+        nouveaux = [dict(e, x=places[e["name"]]["x"], y=places[e["name"]]["y"]) for e in ecrans]
+        actuels = {e["name"]: (e["x"], e["y"]) for e in resserrer([e for e in ecrans_branches() if e["enabled"]])}
+        attente = any(actuels.get(e["name"]) != (e["x"], e["y"]) for e in nouveaux)
+        self._data = dict(self._data, affichage=dict(page, ecrans=nouveaux, attente=attente))
+        self.dataChanged.emit()
+
+    @Slot()
+    def appliquerDisposition(self):
+        page = self._data["affichage"]
+        if not page.get("attente"):
+            return
+        avant = [e for e in ecrans_branches() if e["enabled"]]
+        self._disposer(self._positions(page["ecrans"]), self._positions(avant),
+                       "Cette disposition n'a pas pu être appliquée.")
+
+    @Slot()
+    def annulerDisposition(self):
+        self._thread(self._load, "affichage")
+
+    @Slot(str)
+    def setPrincipal(self, nom):
+        self._act("affichage", ["kscreen-doctor", f"output.{nom}.primary"],
+                  fail="L'écran principal n'a pas pu être changé.")
+
+    @Slot(str, str)
+    def setOrientation(self, nom, cle):
+        avant = [e for e in ecrans_branches() if e["enabled"]]
+        ecran = next((e for e in avant if e["name"] == nom), None)
+        sens = next((r for r in ORIENTATIONS if r[0] == cle), None)
+        if not ecran or not sens or sens[2] == ecran["rotation"]:
+            return
+        ancien = next((r[0] for r in ORIENTATIONS if r[2] == ecran["rotation"]), "normal")
+        apres = [dict(e) for e in avant]
+        tourne = next(e for e in apres if e["name"] == nom)
+        if (sens[2] in (2, 8)) != (ecran["rotation"] in (2, 8)):       # paysage <-> portrait
+            tourne["w"], tourne["h"] = tourne["h"], tourne["w"]
+        apres = placer_ecran(apres, nom, tourne["x"], tourne["y"]) if len(apres) > 1 else resserrer(apres)
+        self._disposer([f"output.{nom}.rotation.{cle}"] + self._positions(apres),
+                       [f"output.{nom}.rotation.{ancien}"] + self._positions(avant),
+                       "Cette orientation n'a pas pu être appliquée.")
+
+    @Slot(str, str)
+    def setVrr(self, nom, cle):
+        if cle in [v[0] for v in VRR]:
+            self._act("affichage", ["kscreen-doctor", f"output.{nom}.vrrpolicy.{cle}"],
+                      fail="Ce réglage n'a pas pu être appliqué.")
+
+    @Slot(str, bool)
+    def setHdr(self, nom, actif):
+        self._act("affichage", ["kscreen-doctor", f"output.{nom}.hdr.{'enable' if actif else 'disable'}"],
+                  fail="Le HDR n'a pas pu être changé sur cet écran.")
+
+    @Slot(str, bool)
+    def setEcranActif(self, nom, actif):
+        branches = ecrans_branches()
+        ecran = next((e for e in branches if e["name"] == nom), None)
+        avant = [e for e in branches if e["enabled"]]
+        if not ecran or ecran["enabled"] == actif:
+            return
+        if not actif:
+            if len(avant) < 2:
+                self._on_said("C'est le seul écran allumé : il reste actif.", "info")
+                return
+            apres = resserrer([e for e in avant if e["name"] != nom])
+            self._disposer([f"output.{nom}.disable"] + self._positions(apres),
+                           [f"output.{nom}.enable"] + self._positions(avant),
+                           "Cet écran n'a pas pu être éteint.")
+        else:           # rallumé : posé à droite des autres
+            droite = max((e["x"] + e["w"] for e in avant), default=0)
+            haut = min((e["y"] for e in avant), default=0)
+            apres = resserrer(avant + [dict(ecran, x=droite, y=haut)])
+            self._disposer([f"output.{nom}.enable"] + self._positions(apres),
+                           [f"output.{nom}.disable"] + self._positions(avant),
+                           "Cet écran n'a pas pu être allumé.")
 
     @Slot(str, float)
     def setScale(self, output, scale):

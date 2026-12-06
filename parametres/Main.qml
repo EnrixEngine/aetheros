@@ -655,7 +655,8 @@ ApplicationWindow {
                 }
 
                 Item {
-                    visible: backend.advanced[backend.page] !== undefined
+                    // Affichage : tout est dans la page (demande d'Enrix : pas de fenêtre à part)
+                    visible: backend.advanced[backend.page] !== undefined && backend.page !== "affichage"
                     Layout.alignment: Qt.AlignRight
                     implicitWidth: more.implicitWidth + 28
                     implicitHeight: 30
@@ -953,6 +954,8 @@ ApplicationWindow {
         ColumnLayout {
             spacing: 18
             readonly property var outs: win.d.affichage.outputs || []
+            readonly property var ecrans: win.d.affichage.ecrans || []       // allumés, avec leur place
+            readonly property var eteints: win.d.affichage.eteints || []
             property int seconds: 15
             Timer {
                 running: backend.displayPending
@@ -979,13 +982,84 @@ ApplicationWindow {
                     Pill { text: "Conserver"; primary: true; focus: backend.displayPending; onClicked: backend.keepDisplay() }
                 }
             }
+            // ---- disposition : le plan du bureau, où l'on pose les écrans comme ils sont sur la table
+            Caption { visible: ecrans.length > 1; text: "Disposition"; Layout.leftMargin: 4 }
+            Card {
+                visible: ecrans.length > 1
+                Item {
+                    id: plan
+                    Layout.fillWidth: true
+                    implicitHeight: 236
+                    readonly property real large: Math.max(1, Math.max.apply(null, ecrans.map(e => e.x + e.w)))
+                    readonly property real haut: Math.max(1, Math.max.apply(null, ecrans.map(e => e.y + e.h)))
+                    readonly property real k: Math.min((width - 120) / large, (height - 64) / haut)
+                    readonly property real ox: (width - large * k) / 2
+                    readonly property real oy: (height - haut * k) / 2
+                    Repeater {
+                        model: ecrans
+                        delegate: Rectangle {
+                            id: ecran
+                            required property var modelData
+                            readonly property real px: plan.ox + modelData.x * plan.k + 2
+                            readonly property real py: plan.oy + modelData.y * plan.k + 2
+                            x: px; y: py
+                            z: prise.active ? 2 : 1
+                            width: modelData.w * plan.k - 4
+                            height: modelData.h * plan.k - 4
+                            radius: 9
+                            color: prise.active ? Qt.tint(win.popup, Theme.teinte(Theme.accent, 0.22))     // opaque : il passe devant les autres
+                                 : modelData.principal ? Theme.teinte(Theme.accent, 0.1) : win.veil(survol.hovered ? 0.09 : 0.055)
+                            border.width: 1
+                            border.color: prise.active || survol.hovered ? win.accentInk
+                                        : modelData.principal ? Theme.teinte(Theme.accent, 0.5) : win.veil(0.2)
+                            Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
+                            Lisere { force: modelData.principal ? 1 : 0; halo: false; teinte: win.accent }
+                            Column {
+                                anchors.centerIn: parent
+                                width: parent.width - 12
+                                spacing: 2
+                                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: ecran.modelData.label; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: ecran.modelData.definition; font.pixelSize: 11; color: win.inkSoft }
+                                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; visible: ecran.modelData.principal; text: "Principal"; font.pixelSize: 11; color: win.accentInk }
+                            }
+                            HoverHandler { id: survol; cursorShape: prise.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+                            DragHandler {
+                                id: prise
+                                target: ecran
+                                onActiveChanged: if (!active) {
+                                    var lx = (ecran.x - 2 - plan.ox) / plan.k, ly = (ecran.y - 2 - plan.oy) / plan.k
+                                    ecran.x = Qt.binding(() => ecran.px); ecran.y = Qt.binding(() => ecran.py)
+                                    backend.placerEcran(ecran.modelData.name, lx, ly)
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; implicitHeight: 1; color: win.veil(0.06) }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 20
+                    Layout.rightMargin: 14
+                    Layout.preferredHeight: 60
+                    spacing: 10
+                    Label {
+                        Layout.fillWidth: true
+                        text: win.d.affichage.attente ? "Nouvelle disposition, pas encore appliquée."
+                                                      : "Faites glisser un écran pour le placer comme sur votre bureau."
+                        color: win.d.affichage.attente ? win.ink : win.inkSoft
+                        font.pixelSize: 13
+                    }
+                    Pill { visible: win.d.affichage.attente === true; text: "Annuler"; onClicked: backend.annulerDisposition() }
+                    Pill { visible: win.d.affichage.attente === true; text: "Appliquer"; primary: true; onClicked: backend.appliquerDisposition() }
+                }
+            }
             Repeater {
                 model: outs
                 delegate: ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 10
-                    Caption { text: outs.length > 1 ? "Écran " + modelData.name : "Écran"; Layout.leftMargin: 4 }
+                    Caption { text: outs.length + eteints.length > 1 ? modelData.label : "Écran"; Layout.leftMargin: 4 }
                     Card {
                         SettingRow {
                             title: "Définition"
@@ -1008,7 +1082,6 @@ ApplicationWindow {
                             }
                         }
                         SettingRow {
-                            last: true
                             title: "Taille des éléments"
                             sub: "Agrandit le texte et les fenêtres sur les écrans très fins"
                             glyph: "M3.5 16.5l4-11 4 11M5 12.8h5M12.5 16.5l2.4-6.4 2.4 6.4M13.4 14.4h3"
@@ -1017,6 +1090,73 @@ ApplicationWindow {
                                 current: modelData.scaleIndex
                                 onPicked: index => backend.setScale(modelData.name, modelData.scales[index].value)
                             }
+                        }
+                        SettingRow {
+                            last: !(modelData.vrr.length > 0 || modelData.hdrPossible || ecrans.length > 1)
+                            title: "Orientation"
+                            sub: "Pour un écran posé debout ou retourné"
+                            glyph: "M4.6 10a5.4 5.4 0 1 0 1.700-3.900M4.600 3.400v3h3"
+                            Choice {
+                                implicitWidth: 250
+                                model: modelData.orientations
+                                current: modelData.orientationIndex
+                                onPicked: index => backend.setOrientation(modelData.name, modelData.orientations[index].key)
+                            }
+                        }
+                        SettingRow {
+                            visible: modelData.vrr.length > 0
+                            last: !(modelData.hdrPossible || ecrans.length > 1)
+                            title: "Fréquence variable"
+                            sub: "L'écran suit le rythme du jeu (FreeSync, G-Sync) : moins de déchirures"
+                            glyph: "M3 12.500c2-5.500 3.500-5.500 5 0s3 5.500 5 0 2.500-4 4-4"
+                            Choice {
+                                implicitWidth: 250
+                                model: modelData.vrr
+                                current: modelData.vrrIndex
+                                onPicked: index => backend.setVrr(modelData.name, modelData.vrr[index].key)
+                            }
+                        }
+                        SettingRow {
+                            visible: modelData.hdrPossible
+                            last: ecrans.length < 2
+                            title: "HDR"
+                            sub: "Des lumières plus vives et des noirs plus profonds, dans les jeux et les films prévus pour"
+                            glyph: "M10 5.400a4.600 4.600 0 1 0 0 9.200a4.600 4.600 0 1 0 0-9.200zM10 2.200v1.400M10 16.400v1.400M2.200 10h1.400M16.400 10h1.400"
+                            Toggle { on: modelData.hdr; onToggled: value => backend.setHdr(modelData.name, value) }
+                        }
+                        SettingRow {
+                            visible: ecrans.length > 1
+                            title: "Écran principal"
+                            sub: "Il porte la barre, et les jeux s'y ouvrent"
+                            glyph: "M10 3.200l2 4.200 4.600.6-3.400 3.200.9 4.600L10 13.500l-4.100 2.300.9-4.600L3.400 8l4.600-.6z"
+                            Toggle { on: modelData.principal; onToggled: value => { if (value) backend.setPrincipal(modelData.name) } }
+                        }
+                        SettingRow {
+                            visible: ecrans.length > 1
+                            last: true
+                            title: "Utiliser cet écran"
+                            sub: "Éteint ici, il reste branché et se rallume d'un clic"
+                            glyph: "M10 3v6.200M6.300 5.600a5.600 5.600 0 1 0 7.400 0"
+                            Toggle { on: true; onToggled: value => backend.setEcranActif(modelData.name, value) }
+                        }
+                    }
+                }
+            }
+            // écrans branchés mais éteints
+            Repeater {
+                model: eteints
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Caption { text: modelData.label; Layout.leftMargin: 4 }
+                    Card {
+                        SettingRow {
+                            last: true
+                            title: "Utiliser cet écran"
+                            sub: "Branché, mais éteint pour le moment"
+                            glyph: "M10 3v6.200M6.300 5.600a5.600 5.600 0 1 0 7.400 0"
+                            Toggle { on: false; onToggled: value => backend.setEcranActif(modelData.name, value) }
                         }
                     }
                 }

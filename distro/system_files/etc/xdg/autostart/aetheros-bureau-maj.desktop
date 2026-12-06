@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - mise à niveau du bureau
+Exec=/usr/libexec/aetheros-bureau-maj
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2
