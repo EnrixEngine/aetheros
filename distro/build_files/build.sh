@@ -88,6 +88,11 @@ chmod 755 /usr/libexec/aetheros-import /usr/libexec/aetheros-import-avis
 systemctl enable aetheros-import.service
 # Menu de démarrage : thème GRUB (fond, logo, police Inter), posé dans /boot à chaque démarrage s'il a changé
 systemctl enable aetheros-demarrage.service
+# Ventilateurs : détection et profils (Paramètres > Ventilateurs). Tant qu'aucun profil n'est choisi, le
+# service charge seulement les pilotes des puces de carte mère et laisse le BIOS régler.
+chmod 755 /usr/libexec/aetheros-ventilateurs
+python3 -m py_compile /usr/libexec/aetheros-ventilateurs
+systemctl enable aetheros-ventilateurs.service
 # Sécurité : règles YARA mises à jour chaque semaine (indices de comportement suspect)
 chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel /usr/libexec/aetheros-capture
 

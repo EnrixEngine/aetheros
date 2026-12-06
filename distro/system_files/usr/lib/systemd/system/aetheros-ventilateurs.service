@@ -1,0 +1,14 @@
+[Unit]
+Description=Ventilateurs : profil choisi dans les Paramètres d'AetherOS
+Documentation=file:///usr/libexec/aetheros-ventilateurs
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/aetheros-ventilateurs --service
+# Quoi qu'il arrive au service (arrêt, plantage, mise à jour), la carte mère reprend le réglage.
+ExecStopPost=/usr/libexec/aetheros-ventilateurs --rendre
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

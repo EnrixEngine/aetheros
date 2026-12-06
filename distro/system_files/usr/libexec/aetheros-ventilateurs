@@ -1,0 +1,387 @@
+#!/usr/bin/python3
+"""Ventilateurs : les reconnaître, les montrer, et les régler selon un profil.
+
+Sur un PC de bureau, la carte mère règle elle-même ses ventilateurs (courbes du BIOS). Cet outil
+lit ce que le noyau en montre (/sys/class/hwmon), devine ce que chaque ventilateur refroidit, et
+peut prendre la main avec un profil : Silencieux, Équilibré ou Performance. Tant qu'aucun profil
+n'est choisi, rien n'est touché : c'est la carte mère qui règle (profil « carte »).
+
+    aetheros-ventilateurs --etat            ce qui est détecté, en JSON (sans droits particuliers)
+    aetheros-ventilateurs --regler '{…}'    choix fait dans les Paramètres (administrateur)
+    aetheros-ventilateurs --service         applique le profil choisi, en continu (service système)
+    aetheros-ventilateurs --rendre          rend la main à la carte mère (arrêt du service)
+
+Garde-fous du service, qui valent pour tous les profils :
+  - une pompe de refroidissement liquide n'est jamais ralentie ; un ventilateur dont on ne sait rien
+    n'est pas touché ;
+  - aucun ventilateur n'est arrêté : 30 % au moins pour le processeur, 25 % pour le boîtier ;
+  - à 85 °C, ou si une température ne peut plus être lue, tout passe à 100 % ;
+  - si le ventilateur du processeur ne tourne plus, ou si l'outil s'arrête pour une raison ou une
+    autre, la carte mère reprend la main (réglage d'origine remis).
+"""
+import glob
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+RACINE = os.environ.get("AETHEROS_SYS", "")          # essais : une fausse racine
+HWMON = RACINE + "/sys/class/hwmon"
+DMI = RACINE + "/sys/class/dmi/id"
+REGLAGE = RACINE + "/etc/aetheros/ventilateurs.json"
+SUIVI = RACINE + "/run/aetheros-ventilateurs.json"
+PAS = float(os.environ.get("AETHEROS_PAS", "2"))     # secondes entre deux mesures
+
+PROFILS = ["carte", "silencieux", "equilibre", "performance"]
+ROLES = ["processeur", "boitier", "pompe", "aucun"]
+# température (°C) -> part de la vitesse (0 à 1), pour le ventilateur du processeur et ceux du boîtier
+COURBES = {
+    "silencieux":  {"processeur": [(45, .30), (60, .40), (75, .65), (85, 1.0)], "boitier": [(45, .25), (60, .35), (75, .60), (85, 1.0)]},
+    "equilibre":   {"processeur": [(40, .35), (60, .55), (75, .80), (85, 1.0)], "boitier": [(40, .30), (60, .45), (75, .70), (85, 1.0)]},
+    "performance": {"processeur": [(40, .50), (60, .70), (70, .90), (80, 1.0)], "boitier": [(40, .45), (60, .65), (70, .85), (80, 1.0)]},
+}
+PLANCHER = {"processeur": 0.30, "boitier": 0.25}
+ALERTE = 85.0               # °C : tout à fond
+PUCES_CARTE = re.compile(r"^(nct6\d+|nct7\d+|w83\d+\w*|it8\d+\w*|f718\d+\w*|sch56\d+)$")      # puces de carte mère réglables
+BUREAU = {"3", "4", "5", "6", "7", "13", "15", "16", "35", "36"}     # châssis de PC fixes (DMI)
+PORTABLE = {"8", "9", "10", "11", "12", "14", "30", "31", "32"}      # portables, tablettes, hybrides
+
+
+def lire(chemin, defaut=""):
+    try:
+        with open(chemin, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return defaut
+
+
+def nombre(chemin):
+    try:
+        return int(lire(chemin, "x"))
+    except ValueError:
+        return None
+
+
+def ecrire(chemin, valeur):
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(str(valeur))
+
+
+def json_lu(chemin, defaut):
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            valeur = json.load(f)
+        return valeur if isinstance(valeur, type(defaut)) else defaut
+    except (OSError, ValueError):
+        return defaut
+
+
+def json_ecrit(chemin, valeur):
+    os.makedirs(os.path.dirname(chemin), exist_ok=True)
+    with open(chemin + ".part", "w", encoding="utf-8") as f:
+        json.dump(valeur, f, indent=2, ensure_ascii=False)
+    os.replace(chemin + ".part", chemin)
+
+
+# ------------------------------------------------------------------ détection
+def puces():
+    """Les capteurs du noyau : [(nom, dossier)], dans un ordre stable."""
+    trouvees = []
+    for dossier in sorted(glob.glob(HWMON + "/hwmon*"), key=lambda d: int(re.sub(r"\D", "", os.path.basename(d)) or 0)):
+        nom = lire(os.path.join(dossier, "name"))
+        if nom:
+            trouvees.append((nom, dossier))
+    return trouvees
+
+
+def temperatures(liste=None):
+    """Processeur, carte graphique et carte mère, en °C (None si le capteur manque)."""
+    liste = puces() if liste is None else liste
+    t = {"processeur": None, "graphique": None, "carte": None}
+
+    def temp(dossier, n):
+        valeur = nombre(os.path.join(dossier, f"temp{n}_input"))
+        return valeur / 1000 if valeur is not None and 0 < valeur < 150000 else None
+
+    def etiquettes(dossier):
+        return {lire(f).lower(): int(re.search(r"temp(\d+)_label", f).group(1)) for f in glob.glob(dossier + "/temp*_label")}
+    for nom, dossier in liste:
+        e = etiquettes(dossier)
+        if nom in ("k10temp", "zenpower") and t["processeur"] is None:
+            t["processeur"] = temp(dossier, e.get("tctl", e.get("tdie", 1)))
+        elif nom == "coretemp" and t["processeur"] is None:
+            t["processeur"] = temp(dossier, next((n for texte, n in e.items() if texte.startswith("package")), 1))
+        elif nom in ("amdgpu", "nouveau", "xe") and t["graphique"] is None:
+            t["graphique"] = temp(dossier, e.get("edge", 1))
+        elif PUCES_CARTE.match(nom):
+            if t["carte"] is None:
+                t["carte"] = temp(dossier, next((n for texte, n in e.items() if texte in ("systin", "system", "motherboard")), 1))
+    if t["processeur"] is None:         # pas de capteur du processeur : celui que la carte mère en donne
+        for nom, dossier in liste:
+            e = etiquettes(dossier)
+            n = next((n for texte, n in e.items() if texte.startswith(("tsi0", "peci", "cputin", "cpu"))), None)
+            if PUCES_CARTE.match(nom) and n:
+                t["processeur"] = temp(dossier, n)
+                break
+    return t
+
+
+def carte_mere():
+    marque = lire(DMI + "/board_vendor")
+    marque = {"ASUSTeK COMPUTER INC.": "ASUS", "Micro-Star International Co., Ltd.": "MSI",
+              "Gigabyte Technology Co., Ltd.": "Gigabyte"}.get(marque, marque)
+    return " ".join(x for x in (marque, lire(DMI + "/board_name")) if x)
+
+
+def role_suppose(puce, rang, etiquette, marque, tours, mode):
+    """Ce que ce ventilateur refroidit, d'après son nom, sa place sur la carte mère et sa façon de tourner."""
+    texte = etiquette.lower()
+    if "pump" in texte or "aio" in texte or "pompe" in texte:
+        return "pompe"
+    if "cpu" in texte:
+        return "processeur"
+    if "cha" in texte or "sys" in texte or "case" in texte or "chassis" in texte:
+        return "boitier"
+    if puce.startswith("nct6"):
+        # Cartes ASUS, MSI, ASRock à puce Nuvoton : la deuxième sortie est celle du processeur ; chez ASUS,
+        # la septième est celle de la pompe (AIO_PUMP).
+        if rang == 2:
+            return "processeur"
+        if rang == 7 and marque.startswith("ASUS"):
+            return "pompe"
+    if puce.startswith("it8") and rang == 1:
+        return "processeur"             # Gigabyte : la première sortie
+    if mode == 0 or tours > 2600:       # réglé « à fond » par le BIOS, ou très rapide : sans doute une pompe
+        return "pompe"
+    return "boitier"
+
+
+def ventilateurs(liste=None):
+    """Tous les ventilateurs que le noyau montre, avec ce qu'on peut en faire."""
+    liste = puces() if liste is None else liste
+    marque = carte_mere()
+    trouves = []
+    for nom, dossier in liste:
+        for fichier in sorted(glob.glob(dossier + "/fan*_input"), key=lambda f: int(re.search(r"fan(\d+)_", f).group(1))):
+            rang = int(re.search(r"fan(\d+)_", fichier).group(1))
+            tours = nombre(fichier) or 0
+            pwm = os.path.join(dossier, f"pwm{rang}")
+            part = nombre(pwm)
+            mode = nombre(pwm + "_enable")
+            sur_carte = bool(PUCES_CARTE.match(nom))
+            etiquette = lire(os.path.join(dossier, f"fan{rang}_label"))
+            v = {"id": f"{nom}:{rang}", "puce": nom, "rang": rang, "tours": tours, "branche": tours > 0,
+                 "part": round(part / 255, 3) if part is not None else -1,
+                 "reglable": sur_carte and part is not None and mode is not None,
+                 "mode": mode, "pwm": pwm, "fan": fichier, "etiquette": etiquette}
+            if sur_carte:
+                v["role"] = role_suppose(nom, rang, etiquette, marque, tours, mode)
+                v["ou"] = "carte mère"
+            else:
+                v["role"] = "aucun"
+                v["ou"] = "carte graphique" if nom in ("amdgpu", "nouveau", "xe") else nom
+            trouves.append(v)
+    return trouves
+
+
+def reglage():
+    r = json_lu(REGLAGE, {})
+    profil = r.get("profil") if r.get("profil") in PROFILS else "carte"
+    roles = {k: v for k, v in (r.get("roles") or {}).items() if v in ROLES and re.fullmatch(r"[\w.\-]+:\d+", k)}
+    return {"profil": profil, "roles": roles}
+
+
+NOMS = {"processeur": "Processeur", "boitier": "Boîtier", "pompe": "Pompe", "aucun": "Autre"}
+
+
+def etat():
+    liste = puces()
+    r = reglage()
+    suivi = json_lu(SUIVI, {})
+    vus = ventilateurs(liste)
+    compte = {}
+    sortie = []
+    for v in vus:
+        if not v["branche"] and v["id"] not in r["roles"]:
+            continue                    # sortie de la carte mère où rien n'est branché
+        role = r["roles"].get(v["id"], v["role"]) if v["reglable"] else v["role"]
+        if v["ou"] == "carte graphique":
+            nom = "Carte graphique"
+        else:
+            compte[role] = compte.get(role, 0) + 1
+            nom = NOMS[role]
+        sortie.append({"id": v["id"], "nom": nom, "role": role, "suppose": v["id"] not in r["roles"], "ou": v["ou"],
+                       "tours": v["tours"], "part": v["part"], "reglable": v["reglable"],
+                       "tenu": v["id"] in (suivi.get("tenus") or {})})
+    for role, total in compte.items():     # « Boîtier 1 », « Boîtier 2 » quand il y en a plusieurs
+        if total > 1:
+            n = 0
+            for v in sortie:
+                if v["role"] == role and v["ou"] == "carte mère":
+                    n += 1
+                    v["nom"] = f"{NOMS[role]} {n}"
+    reglables = [v for v in sortie if v["reglable"]]
+    if reglables:
+        possible, raison = True, ""
+    elif lire(DMI + "/chassis_type") in PORTABLE:
+        possible, raison = False, "Sur un portable, les ventilateurs sont réglés par le constructeur : ils ne se règlent pas d'ici."
+    elif any(v["ou"] == "carte mère" for v in sortie):
+        possible, raison = False, "La carte mère montre ses ventilateurs mais ne laisse pas régler leur vitesse."
+    else:
+        possible, raison = False, "La carte mère ne montre pas ses ventilateurs à AetherOS. Ils restent réglés par le BIOS."
+    return {"possible": possible, "raison": raison, "carte": carte_mere(), "temperatures": temperatures(liste),
+            "ventilateurs": sortie, "profil": r["profil"], "conseille": "equilibre",
+            "actif": bool(suivi.get("tenus")), "arret": suivi.get("arret", "")}
+
+
+# ------------------------------------------------------------------ service
+def courbe(points, temperature):
+    """La part de vitesse voulue à cette température (segments droits entre les points)."""
+    if temperature <= points[0][0]:
+        return points[0][1]
+    for (t0, p0), (t1, p1) in zip(points, points[1:]):
+        if temperature <= t1:
+            return p0 + (p1 - p0) * (temperature - t0) / (t1 - t0)
+    return points[-1][1]
+
+
+def charger_pilotes():
+    """Sur un PC fixe, charge les pilotes des puces de carte mère : sans eux, aucun ventilateur n'est visible."""
+    if RACINE or lire(DMI + "/chassis_type") not in BUREAU:
+        return
+    for module in ("nct6775", "it87"):
+        subprocess.run(["modprobe", "-q", module], capture_output=True, timeout=30, check=False)
+
+
+def rendre():
+    """Rend la main à la carte mère : remet le mode de réglage d'origine de chaque ventilateur tenu."""
+    suivi = json_lu(SUIVI, {})
+    for ident, origine in (suivi.get("tenus") or {}).items():
+        try:
+            if origine.get("mode") == 1 and origine.get("part") is not None:
+                ecrire(origine["pwm"], origine["part"])
+            ecrire(origine["pwm"] + "_enable", origine["mode"])
+        except (OSError, KeyError, TypeError):
+            pass
+    if suivi.get("tenus"):
+        suivi["tenus"] = {}
+        try:
+            json_ecrit(SUIVI, suivi)
+        except OSError:
+            pass
+
+
+def service():
+    charger_pilotes()
+    rendre()                            # un arrêt brutal a pu laisser des ventilateurs tenus
+    r = reglage()
+    if r["profil"] == "carte":
+        try:                            # la raison d'un arrêt reste lisible par les Paramètres
+            json_ecrit(SUIVI, {"tenus": {}, "arret": json_lu(SUIVI, {}).get("arret", "")})
+        except OSError:
+            pass
+        return 0
+    courbes = COURBES[r["profil"]]
+    tenus = {}
+    for v in ventilateurs():
+        role = r["roles"].get(v["id"], v["role"])
+        if v["reglable"] and v["branche"] and role in courbes:
+            tenus[v["id"]] = dict(v, role=role)
+    if not tenus:
+        json_ecrit(SUIVI, {"tenus": {}})
+        return 0
+    json_ecrit(SUIVI, {"profil": r["profil"],
+                       "tenus": {i: {"pwm": v["pwm"], "mode": v["mode"], "part": nombre(v["pwm"])} for i, v in tenus.items()}})
+
+    def fin(*_):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, fin)
+    signal.signal(signal.SIGINT, fin)
+    arret = ""
+    try:
+        for v in tenus.values():
+            ecrire(v["pwm"] + "_enable", 1)         # réglage à la main : c'est nous qui donnons la vitesse
+        recentes, posees, immobile = [], {}, 0
+        while True:
+            t = temperatures()
+            processeur, graphique = t["processeur"], t["graphique"]
+            if processeur is None:
+                chaud = ALERTE                      # température illisible : à fond
+            else:
+                # le boîtier suit aussi la carte graphique, qui chauffe plus haut sans danger
+                chaud = max(processeur, (graphique or 0) - 10)
+            recentes = (recentes + [(processeur if processeur is not None else ALERTE, chaud)])[-5:]
+            pic_processeur, pic_boitier = max(x[0] for x in recentes), max(x[1] for x in recentes)
+            for ident, v in tenus.items():
+                mesure = pic_processeur if v["role"] == "processeur" else pic_boitier
+                part = 1.0 if mesure >= ALERTE else max(PLANCHER[v["role"]], courbe(courbes[v["role"]], mesure))
+                valeur = max(1, min(255, round(part * 255)))
+                if abs(valeur - posees.get(ident, -9)) >= 3 or (valeur == 255 and posees.get(ident) != 255):
+                    ecrire(v["pwm"], valeur)
+                    posees[ident] = valeur
+            # le ventilateur du processeur doit tourner : sinon la carte mère reprend la main
+            bloque = [v for v in tenus.values() if v["role"] == "processeur" and (nombre(v["fan"]) or 0) == 0]
+            immobile = immobile + 1 if bloque else 0
+            if immobile >= 6:
+                arret = "Le ventilateur du processeur ne tournait plus."
+                return 1
+            time.sleep(PAS)
+    except OSError as erreur:
+        arret = f"Un ventilateur n'a pas pu être réglé ({erreur.strerror})."
+        return 1
+    finally:
+        rendre()
+        if arret:
+            try:
+                json_ecrit(SUIVI, {"tenus": {}, "arret": arret})
+                json_ecrit(REGLAGE, dict(reglage(), profil="carte"))    # pas de nouvel essai tout seul
+            except OSError:
+                pass
+
+
+def regler(texte):
+    """Enregistre le choix des Paramètres et relance le service."""
+    try:
+        demande = json.loads(texte)
+        assert isinstance(demande, dict)
+    except (ValueError, AssertionError):
+        return 2
+    actuel = reglage()
+    profil = demande.get("profil", actuel["profil"])
+    roles = dict(actuel["roles"])
+    for ident, role in (demande.get("roles") or {}).items():
+        if not re.fullmatch(r"[\w.\-]+:\d+", str(ident)) or role not in ROLES:
+            return 2
+        roles[ident] = role
+    if profil not in PROFILS:
+        return 2
+    json_ecrit(REGLAGE, {"profil": profil, "roles": roles})
+    suivi = json_lu(SUIVI, {})
+    if suivi.pop("arret", ""):          # nouveau choix : l'ancien arrêt n'a plus à être rappelé
+        json_ecrit(SUIVI, suivi)
+    if RACINE:
+        return 0
+    code = subprocess.run(["systemctl", "restart", "aetheros-ventilateurs.service"], capture_output=True, timeout=60).returncode
+    return 0 if code == 0 else 1
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "--etat"
+    if mode == "--etat":
+        print(json.dumps(etat(), ensure_ascii=False))
+        return 0
+    if mode == "--service":
+        return service()
+    if mode == "--rendre":
+        rendre()
+        return 0
+    if mode == "--regler" and len(sys.argv) > 2:
+        return regler(sys.argv[2])
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

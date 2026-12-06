@@ -116,6 +116,8 @@ ApplicationWindow {
           glyph: "M10 3.200a4.600 4.600 0 0 0-4.600 4.600v2.900l-1.300 2.600h11.800l-1.300-2.600V7.800A4.600 4.600 0 0 0 10 3.200zM8.300 15.900a1.800 1.800 0 0 0 3.400 0" },
         { key: "energie", groupe: "appareil", mots: "veille écran éteindre alimentation batterie bouton économie", title: "Énergie", sub: "Extinction de l'écran, veille et bouton d'alimentation",
           glyph: "M10 3v6.200M6.300 5.400a6.200 6.200 0 1 0 7.400 0" },
+        { key: "ventilateurs", groupe: "appareil", mots: "ventilateur ventilo refroidissement température chaleur bruit silence pompe watercooling", title: "Ventilateurs", sub: "Températures, vitesses et profil de refroidissement",
+          glyph: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z" },
         { key: "reseau", groupe: "appareil", mots: "wifi wi-fi internet ethernet câble connexion", title: "Réseau", sub: "Wi-Fi et connexion par câble",
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
         { key: "bluetooth", groupe: "appareil", mots: "casque manette écouteurs téléphone appairer", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
@@ -470,6 +472,19 @@ ApplicationWindow {
         }
     }
 
+    // jauge fine : une part entre 0 et 1, teintée seulement quand ça chauffe
+    component Part: Item {
+        property real part: 0
+        property color teinte: win.accent
+        implicitWidth: 120; implicitHeight: 4
+        Rectangle { anchors.fill: parent; radius: 2; color: win.veil(0.09) }
+        Rectangle {
+            width: Math.max(4, parent.width * Math.min(1, Math.max(0, parent.part))); height: 4; radius: 2
+            color: parent.teinte
+            Behavior on width { NumberAnimation { duration: Theme.dureeLongue; easing.type: Theme.courbeEntree } }
+        }
+    }
+
     component Empty: Item {
         property string text: ""
         Layout.fillWidth: true
@@ -695,6 +710,7 @@ ApplicationWindow {
                                    : backend.page === "son" ? pageSon
                                    : backend.page === "notifications" ? pageNotifications
                                    : backend.page === "energie" ? pageEnergie
+                                   : backend.page === "ventilateurs" ? pageVentilateurs
                                    : backend.page === "reseau" ? pageReseau
                                    : backend.page === "bluetooth" ? pageBluetooth
                                    : backend.page === "apparence" ? pageApparence
@@ -2064,6 +2080,116 @@ ApplicationWindow {
                     sub: e.batterie === true ? "Réglé pareil sur secteur et sur batterie" : "Un appui court ; l'appui long éteint toujours le PC"
                     glyph: "M10 3v6.200M6.300 5.400a6.200 6.200 0 1 0 7.400 0"
                     Choice { visible: e.possible === true; implicitWidth: 220; model: e.boutons || []; current: e.bouton || 0; onPicked: index => backend.setEnergie("bouton", index) }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: pageVentilateurs
+        ColumnLayout {
+            id: vent
+            spacing: 18
+            readonly property var v: win.d.ventilateurs
+            // ce qui bouge (températures, vitesses) est relu toutes les deux secondes, sans refaire la page
+            property var vif: ({})
+            readonly property var temperatures: vif.temperatures || v.temperatures || []
+            readonly property string glyphe: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z"
+            Timer { interval: 2000; running: win.visible; repeat: true; triggeredOnStart: true; onTriggered: vent.vif = backend.ventilateursVivants() }
+
+            Card {
+                visible: (v.arret || "") !== ""
+                SettingRow {
+                    last: true
+                    title: "La carte mère a repris le réglage"
+                    sub: (v.arret || "") + " Le profil est revenu sur « Carte mère » ; vérifiez le ventilateur avant d'en choisir un autre."
+                    glyph: "M10 3.200l7 12.200H3zM10 8v3.600M10 13.700v.300"
+                    glyphTint: win.amber
+                }
+            }
+
+            Caption { text: "Réglage"; Layout.leftMargin: 4 }
+            Card {
+                SettingRow {
+                    last: v.possible !== true
+                    title: v.possible === true ? "Profil" : "Réglés par le PC lui-même"
+                    sub: v.possible === true ? (v.explications || [])[v.profil || 0] || "" : v.raison || ""
+                    glyph: vent.glyphe
+                    Choice { visible: v.possible === true; implicitWidth: 210; model: v.profils || []; current: v.profil || 0; onPicked: index => backend.setVentilateurs(index) }
+                }
+                SettingRow {
+                    visible: v.possible === true
+                    last: true
+                    title: "Ce qui ne change jamais"
+                    sub: "Aucun ventilateur n'est arrêté, tout passe à fond à 85 °C, et la carte mère reprend la main au moindre doute."
+                    glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
+                }
+            }
+
+            Caption { visible: (v.ventilateurs || []).length > 0; text: "Ventilateurs"; Layout.leftMargin: 4 }
+            Card {
+                visible: (v.ventilateurs || []).length > 0
+                Repeater {
+                    model: v.ventilateurs || []
+                    delegate: SettingRow {
+                        id: ligne
+                        required property var modelData
+                        required property int index
+                        // la ligne reste en place ; seules ses mesures sont relues
+                        readonly property var mesure: (vent.vif.ventilateurs || [])[index] && vent.vif.ventilateurs[index].id === modelData.id ? vent.vif.ventilateurs[index] : modelData
+                        last: index === (v.ventilateurs || []).length - 1
+                        title: modelData.nom
+                        sub: mesure.detail
+                        glyph: vent.glyphe
+                        ColumnLayout {
+                            spacing: 6
+                            Layout.alignment: Qt.AlignVCenter
+                            Label {
+                                Layout.alignment: Qt.AlignRight
+                                font.pixelSize: 13
+                                color: win.inkSoft
+                                text: ligne.mesure.pct !== "" ? ligne.mesure.tours + " · " + ligne.mesure.pct : ligne.mesure.tours
+                            }
+                            Part { visible: ligne.mesure.pct !== ""; part: ligne.mesure.part }
+                        }
+                        Choice {
+                            visible: ligne.modelData.reglable === true && v.possible === true
+                            implicitWidth: 150
+                            model: v.roles || []
+                            current: ligne.modelData.role
+                            onPicked: index => backend.setRoleVentilateur(ligne.modelData.id, index)
+                        }
+                    }
+                }
+            }
+            Label {
+                visible: v.possible === true
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Layout.rightMargin: 4
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: win.inkSoft
+                font.pixelSize: 12
+                text: "Ce que refroidit chaque ventilateur est deviné d'après la carte mère" + (v.carte ? " (" + v.carte + ")" : "") + ". Si l'un d'eux est mal reconnu, corrigez-le dans sa liste : une pompe de refroidissement liquide doit être marquée « Pompe » pour ne jamais être ralentie."
+            }
+
+            Caption { visible: vent.temperatures.length > 0; text: "Températures"; Layout.leftMargin: 4 }
+            Card {
+                visible: vent.temperatures.length > 0
+                Repeater {
+                    model: vent.temperatures.length
+                    delegate: SettingRow {
+                        id: chaleur
+                        required property int index
+                        readonly property var t: vent.temperatures[index] || ({})
+                        readonly property color teinte: t.etat === "chaud" ? win.red : t.etat === "tiede" ? win.amber : win.accent
+                        last: index === vent.temperatures.length - 1
+                        title: t.nom || ""
+                        sub: t.etat === "chaud" ? "Très chaud" : t.etat === "tiede" ? "Chaud" : ""
+                        Part { part: chaleur.t.part || 0; teinte: chaleur.teinte; implicitWidth: 160 }
+                        Label { text: chaleur.t.texte || ""; font.pixelSize: 13; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 52 }
+                    }
                 }
             }
         }

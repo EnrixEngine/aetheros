@@ -52,7 +52,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "notifications", "energie", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "notifications", "energie", "ventilateurs", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
 ADVANCED = {"systeme": "kcm_about-distro", "affichage": "kcm_kscreen", "son": "kcm_pulseaudio",
             "reseau": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
             "apparence": "kcm_lookandfeel", "comptes": "kcm_users"}
@@ -1275,6 +1275,92 @@ def load_energie():
     return d
 
 
+# --------------------------------------------------------------------------- Ventilateurs
+OUTIL_VENTILO = os.environ.get("AETHEROS_VENTILATEURS") or next(
+    (c for c in ("/usr/libexec/aetheros-ventilateurs",
+                 os.path.join(HERE, "..", "distro/system_files/usr/libexec/aetheros-ventilateurs")) if os.path.exists(c)), "")
+# (profil de l'outil, nom, ce que ça fait)
+PROFILS_VENTILO = [
+    ("carte", "Carte mère", "Le réglage du BIOS, celui d'origine. AetherOS ne touche à rien."),
+    ("silencieux", "Silencieux", "Le moins de bruit possible ; le PC chauffe un peu plus avant que ça souffle."),
+    ("equilibre", "Équilibré", "Calme au repos, et ça souffle franchement quand le PC travaille."),
+    ("performance", "Performance", "Refroidit tôt et fort : plus de bruit, des températures plus basses en jeu."),
+]
+ROLES_VENTILO = [("processeur", "Processeur"), ("boitier", "Boîtier"), ("pompe", "Pompe"), ("aucun", "Ne pas régler")]
+_ventilo = []
+
+
+def outil_ventilo():
+    """L'outil des ventilateurs, chargé comme un module : lire l'état ne demande aucun droit."""
+    if not _ventilo:
+        module = None
+        if OUTIL_VENTILO:
+            try:
+                import importlib.machinery
+                import importlib.util
+                chargeur = importlib.machinery.SourceFileLoader("aetheros_ventilateurs", OUTIL_VENTILO)
+                module = importlib.util.module_from_spec(importlib.util.spec_from_loader("aetheros_ventilateurs", chargeur))
+                chargeur.exec_module(module)
+            except Exception:           # outil absent ou abîmé : la page le dit, rien ne casse
+                module = None
+        _ventilo.append(module)
+    return _ventilo[0]
+
+
+def _degres(valeur):
+    return f"{round(valeur)} °C" if isinstance(valeur, (int, float)) else ""
+
+
+def ventilateurs_vivants():
+    """Ce qui bouge : températures et vitesses (relu toutes les deux secondes par la page)."""
+    outil = outil_ventilo()
+    try:
+        e = outil.etat() if outil else None
+    except Exception:
+        e = None
+    if not e:
+        return {"lu": False, "possible": False, "raison": "Les ventilateurs ne peuvent pas être lus sur ce PC.",
+                "temperatures": [], "ventilateurs": [], "profil": 0, "actif": False, "arret": "", "carte": ""}
+    roles = [r for r, _ in ROLES_VENTILO]
+    t = e["temperatures"]
+    temperatures = [{"nom": nom, "texte": _degres(t.get(cle)), "part": min(1.0, max(0.0, (t[cle] - 20) / 75)),
+                     # orange à partir de 80 °C, rouge à 90 : en dessous, un PC qui travaille est dans son état normal
+                     "etat": "chaud" if t[cle] >= 90 else "tiede" if t[cle] >= 80 else ""}
+                    for cle, nom in (("processeur", "Processeur"), ("graphique", "Carte graphique"), ("carte", "Carte mère"))
+                    if isinstance(t.get(cle), (int, float))]
+    liste = []
+    for v in e["ventilateurs"]:
+        sur_carte = v["ou"] == "carte mère"
+        if not sur_carte:
+            detail = "Réglé par la carte graphique elle-même"
+        elif not v["reglable"]:
+            detail = "La carte mère ne laisse pas régler sa vitesse"
+        elif v["role"] == "pompe":
+            detail = "Jamais ralentie" + (" · rôle supposé" if v["suppose"] else "")
+        elif v["role"] == "aucun":
+            detail = "Laissé à la carte mère"
+        else:
+            detail = ("Tenu par AetherOS" if v["tenu"] else "Réglé par la carte mère") + (" · rôle supposé" if v["suppose"] else "")
+        liste.append({"id": v["id"], "nom": v["nom"], "detail": detail, "tours": f"{v['tours']} tr/min",
+                      "part": v["part"] if v["part"] >= 0 else 0, "pct": f"{round(v['part'] * 100)} %" if v["part"] >= 0 else "",
+                      "reglable": bool(v["reglable"]), "role": roles.index(v["role"]) if v["role"] in roles else 3})
+    profils = [p for p, _, _ in PROFILS_VENTILO]
+    return {"lu": True, "possible": bool(e["possible"]), "raison": e["raison"], "carte": e["carte"],
+            "temperatures": temperatures, "ventilateurs": liste,
+            "profil": profils.index(e["profil"]) if e["profil"] in profils else 0,
+            "actif": bool(e["actif"]), "arret": e.get("arret", "")}
+
+
+def load_ventilateurs():
+    d = ventilateurs_vivants()
+    conseille = "equilibre"
+    d["profils"] = [{"label": nom + (" (conseillé)" if p == conseille else "")} for p, nom, _ in PROFILS_VENTILO]
+    d["explications"] = [texte for _, _, texte in PROFILS_VENTILO]
+    d["roles"] = [{"label": nom} for _, nom in ROLES_VENTILO]
+    d["pompe"] = any(v["role"] == 2 for v in d["ventilateurs"])
+    return d
+
+
 # --------------------------------------------------------------------------- Programmes Windows
 def load_windows():
     items = []
@@ -1388,7 +1474,7 @@ BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc"
           "dolphinrc", "konsolerc", "krunnerrc", "plasmanotifyrc", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini"]
 
 
-LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "notifications": load_notifications, "energie": load_energie, "reseau": load_reseau,
+LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "notifications": load_notifications, "energie": load_energie, "ventilateurs": load_ventilateurs, "reseau": load_reseau,
            "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
            "peripheriques": load_peripheriques,
            "windows": load_windows,
@@ -2227,6 +2313,35 @@ class Backend(QObject):
             self._energie("SuspendAndShutdown", {"AutoSuspendAction": "1" if v else "0", **({"AutoSuspendIdleTimeoutSec": str(v)} if v else {})})
         elif reglage == "bouton":
             self._energie("SuspendAndShutdown", {"PowerButtonAction": str(v)})
+
+    # ---- ventilateurs
+    @Slot(result="QVariantMap")
+    def ventilateursVivants(self):
+        return ventilateurs_vivants()
+
+    def _ventilo(self, demande):
+        """Passe un choix à l'outil des ventilateurs (mot de passe administrateur demandé par le système)."""
+        def job():
+            try:
+                code = subprocess.run(["pkexec", OUTIL_VENTILO, "--regler", json.dumps(demande)], capture_output=True, text=True,
+                                      timeout=300, stdin=subprocess.DEVNULL).returncode
+            except (OSError, subprocess.SubprocessError):
+                code = 1
+            if code not in (0, 126, 127):         # 126 : fenêtre d'autorisation fermée
+                self._said.emit("Le réglage des ventilateurs n'a pas été changé.", "bad")
+            time.sleep(0.8)                       # le service vient de repartir : le temps qu'il prenne la main
+            self._load("ventilateurs")
+        self._thread(job)
+
+    @Slot(int)
+    def setVentilateurs(self, index):
+        if OUTIL_VENTILO and 0 <= index < len(PROFILS_VENTILO):
+            self._ventilo({"profil": PROFILS_VENTILO[index][0]})
+
+    @Slot(str, int)
+    def setRoleVentilateur(self, ident, index):
+        if OUTIL_VENTILO and 0 <= index < len(ROLES_VENTILO):
+            self._ventilo({"roles": {ident: ROLES_VENTILO[index][0]}})
 
     # ---- jeux
     @Slot(bool)
