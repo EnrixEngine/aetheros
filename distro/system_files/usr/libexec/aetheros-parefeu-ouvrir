@@ -79,8 +79,12 @@ def main():
         return 2
     cmd, arg = sys.argv[1], sys.argv[2]
     if os.geteuid() != 0:
-        print("droits administrateur requis", file=sys.stderr)
-        return 1
+        # Lancé sans les droits : on les demande (carte du mot de passe) au lieu de refuser.
+        try:
+            os.execvp("pkexec", ["pkexec", os.path.abspath(sys.argv[0]), cmd, arg])
+        except OSError:
+            print("droits administrateur requis", file=sys.stderr)
+            return 1
     if cmd in ("bloquer", "debloquer"):
         ip = adresse(arg)
         if not ip:

@@ -213,6 +213,10 @@ Principe : l'utilisateur télécharge ce qu'il trouve, double-clique, le systèm
 - Un seul système de design partagé (exedoctor, mode Windows, périphériques, thèmes).
 - Suit le thème actif (clair, sombre, personnalisé).
 - Le prototype kdialog/zenity actuel est temporaire.
+- **Droits d'administrateur** (demande d'Enrix, 2026-12-06) : quand une action a besoin d'un accord, on le
+  demande (carte du mot de passe, via polkit) ; on ne refuse pas et on ne reste pas bloqué en silence.
+  Vaut pour les applis comme pour nos commandes (`aetheros-windows`, `aetheros-comptes`,
+  `aetheros-parefeu-ouvrir` se relancent d'elles-mêmes par `pkexec`).
 - **Coins concentriques** (demande d'Enrix, 2026-12-04) : un élément arrondi logé dans un contenant arrondi
   suit sa courbe. Rayon intérieur = rayon du contenant − bordure − marge ; jamais sous la moitié du rayon
   du contenant ; l'élément retrouve son rayon propre quand il est loin du coin (au moins deux fois le

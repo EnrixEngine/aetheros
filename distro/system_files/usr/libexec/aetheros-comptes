@@ -15,6 +15,9 @@ wheel_local() { grep -q '^wheel:' /etc/group || grep '^wheel:' /usr/lib/group >>
 
 admins() { getent group wheel | cut -d: -f4 | tr ',' '\n' | grep -c . || :; }
 
+# Lancé sans les droits : on les demande (carte du mot de passe) au lieu d'échouer en route.
+case "${1:-}" in ajouter|admin|supprimer) [ "$(id -u)" -eq 0 ] || exec pkexec "$(realpath "$0")" "$@" ;; esac
+
 case "${1:-}" in
 ajouter)
     ident="$2"; nom="$3"; admin="${4:-non}"
