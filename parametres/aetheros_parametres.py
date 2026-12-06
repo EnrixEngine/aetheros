@@ -50,6 +50,7 @@ from aetheros_commun import current_wallpaper, fond_image, regler_moteur, utilis
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hdr  # noqa: E402
+import maj  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
@@ -231,28 +232,7 @@ def taille_disque(n):
     return (f"{go:.0f} Go" if go >= 100 else f"{go:.1f} Go").replace(".", ",")
 
 
-def octets(nombre, unite):
-    """« 1.7 », « G » → octets. Les tailles de rpm-ostree sont en puissances de 1000."""
-    try:
-        return int(float(nombre.replace(",", ".")) * 1000 ** " kMGT".index(unite or " "))
-    except ValueError:
-        return 0
-
-
-def poids_rond(n):
-    """Un poids de téléchargement sans chiffres inutiles : « 382 Mo », « 1,2 Go »."""
-    return f"{n / 1024 ** 2:.0f} Mo" if n < 1024 ** 3 else f"{n / 1024 ** 3:.1f} Go".replace(".", ",")
-
-
-def poids_annonce(ligne):
-    """Le poids à télécharger qu'annonce une ligne de rpm-ostree (« … layers needed: 12 (1.3 GB) »),
-    en octets ; 0 si la ligne n'en dit rien."""
-    m = re.search(r"needed: \d+ \(([\d.,]+)\s*([kMGT]?)i?B\)", ligne)
-    return octets(m.group(1), m.group(2)) if m else 0
-
-
-# « [5/26] Fetching ostree chunk 494771edcc5 (89.2 MB)... done » : une couche de la nouvelle version.
-COUCHE = re.compile(r"\[(\d+)/(\d+)\] Fetching [^(]*\(([\d.,]+)\s*([kMGT]?)i?B\)")
+JOURNAL_MAJ = os.path.expanduser("~/.cache/aetheros/maj.log")
 HABILLAGE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\u2800-\u28ff]")
 
 
@@ -289,7 +269,7 @@ def suivre(cmd, env):
                 if not brut:
                     break
                 *finies, reste = re.split(r"[\r\n]+", reste + texte.decode(brut))
-                for ligne in finies + ([reste] if COUCHE.search(reste) else []):
+                for ligne in finies + ([reste] if maj.COUCHE.search(reste) else []):
                     ligne = HABILLAGE.sub("", ligne).strip()
                     if ligne:
                         yield ligne
@@ -1441,12 +1421,9 @@ def load_ventilateurs():
     d["conseille"] = [p for p, _, _ in PROFILS_VENTILO].index(conseille)
     d["perso"] = len(PROFILS_VENTILO) - 1
     d["planchers"] = {role: round(v * 100) for role, v in (e.get("planchers") or {}).items()}
-    d["alerte"] = round(e.get("alerte") or 85)
-    # le seuil « tout à fond » : réglable de 60 °C à la limite du processeur
-    seuil = e.get("seuil") or {}
-    d["seuil"] = {"origine": round(seuil.get("origine") or 85), "mini": round(seuil.get("mini") or 60),
-                  "maxi": round(seuil.get("maxi") or 95), "regle": bool(seuil.get("regle"))}
     puce = e.get("processeur") or {}
+    # jusqu'où une courbe se trace : la limite du processeur (le moteur accepte des points jusqu'à 100 °C)
+    d["limite"] = max(60, min(100, round(puce.get("limite") or 95)))
     if puce.get("nom"):
         d["puce"] = (f"{puce['nom']} : limite de {round(puce['limite'])} °C" if puce.get("connue")
                      else f"{puce['nom']} : limite inconnue, {round(puce['limite'])} °C supposés")
@@ -1598,7 +1575,7 @@ class Backend(QObject):
     raiseRequested = Signal()
     _loaded = Signal(str, object)
     _said = Signal(str, str)
-    _update = Signal(str, str, float, str)
+    _update = Signal(str, str, float, str, str)
 
     def __init__(self, page, rubrique=""):
         super().__init__()
@@ -1608,7 +1585,7 @@ class Backend(QObject):
         self._notice = {"text": "", "level": "info"}
         self._page = page if page in PAGES else PAGES[0]
         self._previous = None            # arguments de kscreen-doctor qui rétablissent l'affichage d'avant
-        self._upd = {"state": "idle", "text": "", "part": -1.0, "detail": ""}
+        self._upd = {"state": "idle", "text": "", "part": -1.0, "detail": "", "rythme": ""}
         self._dark = is_dark()
         self._themed.connect(self._on_themed)
         self._loaded.connect(self._on_loaded)
@@ -1695,9 +1672,10 @@ class Backend(QObject):
         self._notice = {"text": text, "level": level}
         self.noticeChanged.emit()
 
-    def _on_update(self, state, text, part=-1.0, detail=""):
-        """part : fraction téléchargée, de 0 à 1 ; négative quand elle n'est pas connue."""
-        self._upd = {"state": state, "text": text, "part": part, "detail": detail}
+    def _on_update(self, state, text, part=-1.0, detail="", rythme=""):
+        """part : où en est la mise à jour, de 0 à 1 ; négative quand on ne le sait pas.
+        detail : « 382 Mo sur 1,2 Go » ; rythme : « 12,4 Mo/s · environ 2 min »."""
+        self._upd = {"state": state, "text": text, "part": part, "detail": detail, "rythme": rythme}
         self.updateChanged.emit()
 
     def _thread(self, fn, *args):
@@ -2521,12 +2499,6 @@ class Backend(QObject):
         if OUTIL_VENTILO and demande:
             self._ventilo({"profil": "perso", "ventilateurs": demande})
 
-    @Slot(int)
-    def setSeuilVentilateurs(self, degres):
-        """La température où tous les ventilateurs passent à fond ; 0 : retour au seuil d'origine."""
-        if OUTIL_VENTILO:
-            self._ventilo({"seuil": int(degres) if degres > 0 else None})
-
     @Slot(str, int)
     def setTransitionVentilateur(self, ident, index):
         """Ce ventilateur change de vitesse progressivement (0) ou d'un coup (1)."""
@@ -2712,46 +2684,53 @@ class Backend(QObject):
         self._on_update("running", "Recherche d'une nouvelle version")
 
         def job():
-            def dire(etat, texte, part=-1.0, detail=""):
-                self._update.emit(etat, texte, part, detail)
+            def dire(etat, texte, part=-1.0, detail="", rythme=""):
+                self._update.emit(etat, texte, part, detail, rythme)
             try:
                 p, lignes = suivre(["rpm-ostree", "upgrade"], dict(os.environ, LC_ALL="C.UTF-8"))
             except OSError as err:
                 dire("error", str(err))
                 return
-            last, none, annonce, couches, finies, etape = "", False, 0, {}, set(), ""
-            for line in lignes:
-                none = none or "No upgrade available" in line
-                annonce += poids_annonce(line)
-                couche = COUCHE.search(line)
-                if couche:
-                    rang = int(couche.group(1))
-                    couches[rang] = octets(couche.group(3), couche.group(4))
-                    if line.endswith("done"):
-                        finies.add(rang)
-                    # les couches arrivent l'une après l'autre : celles d'avant sont là
-                    fait = sum(o for r, o in couches.items() if r in finies or r < rang)
-                    total = max(annonce, sum(couches.values()))
-                    recu = fait >= total and len(finies) == int(couche.group(2))
-                    dire("running", "Téléchargement de la nouvelle version",
-                         1.0 if recu else min(0.99, fait / total) if total else -1.0,
-                         f"{poids_rond(fait)} sur {poids_rond(total)}" if total else "")
-                    etape = "couches"
-                    continue
-                last = line
-                if line.startswith(("Importing", "Receiving", "Storing")) or "layers needed" in line:
-                    if etape != "couches":
-                        dire("running", "Téléchargement de la nouvelle version", 0.0 if annonce else -1.0,
-                             f"0 Mo sur {poids_rond(annonce)}" if annonce else "")
-                elif line.startswith(("Staging", "Writing", "Checking out")):
-                    dire("running", "Préparation de la nouvelle version", -1.0, "Téléchargement terminé")
+            suivi, verrou, fini, debut = maj.Avancement(), threading.Lock(), threading.Event(), time.monotonic()
+
+            def point():
+                with verrou:
+                    dire("running", *suivi.point(maj.recu_reseau(), time.monotonic()))
+
+            def battre():
+                # entre deux lignes de rpm-ostree, la barre avance avec ce que le réseau reçoit
+                while not fini.wait(0.5):
+                    point()
+            battement = threading.Thread(target=battre, daemon=True)
+            battement.start()
+            # Ce que rpm-ostree a dit, gardé pour comprendre une barre qui se tromperait.
+            journal = None
+            try:
+                os.makedirs(os.path.dirname(JOURNAL_MAJ), exist_ok=True)
+                journal = open(JOURNAL_MAJ, "w", encoding="utf-8")
+            except OSError:
+                pass
+            try:
+                for line in lignes:
+                    recu = maj.recu_reseau()
+                    if journal:
+                        journal.write(f"{time.monotonic() - debut:7.1f} s  {recu}  {line}\n")
+                        journal.flush()
+                    with verrou:
+                        suivi.ligne(line, recu, time.monotonic())
+                    point()
+            finally:
+                fini.set()
+                battement.join(2)
+                if journal:
+                    journal.close()
             code = p.wait()
-            if code == 0 and none:
+            if code == 0 and suivi.rien:
                 dire("uptodate", "Le système est à jour.")
             elif code == 0:
                 dire("done", "La nouvelle version sera active au prochain redémarrage.")
             else:
-                dire("error", re.sub(r"^error:\s*", "", last) or "Aucun détail donné par le système.")
+                dire("error", re.sub(r"^error:\s*", "", suivi.derniere) or "Aucun détail donné par le système.")
             self._load("maj")
         self._thread(job)
 

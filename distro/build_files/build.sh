@@ -31,7 +31,7 @@ python3 -m py_compile /usr/share/aetheros/commun/aetheros_commun.py
 # Application Paramètres
 install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
-python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr/share/aetheros/parametres/hdr.py
+python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr/share/aetheros/parametres/hdr.py /usr/share/aetheros/parametres/maj.py
 
 # Fichiers : notre explorateur (page « Ce PC », dossiers, disques ; s'appuie sur le module des Paramètres)
 install -d /usr/share/aetheros/fichiers

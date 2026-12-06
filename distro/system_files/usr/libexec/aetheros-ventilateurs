@@ -21,9 +21,10 @@ Garde-fous du service, qui valent pour tous les profils :
   - aucun ventilateur n'est arrêté : 30 % au moins pour le processeur, 25 % pour le boîtier, même si la
     courbe tracée à la main demande moins ; un ventilateur qui cale à basse vitesse est relancé (10 % de plus
     toutes les six secondes) et ne redescend plus sous la vitesse où il est reparti ;
-  - à partir d'un seuil, ou si une température ne peut plus être lue, tout passe à 100 %. Le seuil vaut dix
-    degrés sous la limite du processeur (85 °C pour une limite de 95) tant qu'il n'est pas réglé ; il se règle
-    de 60 °C jusqu'à cette limite, pas au-delà (demande d'Enrix : « mes réglages perso c'est au max à 90 ») ;
+  - si la température du processeur ne peut plus être lue, tout passe à 100 %. Il n'y a pas de température
+    où tout passerait d'office à fond : la courbe décide seule jusqu'au bout (demande d'Enrix du 6 décembre
+    2026 : « il ne faut pas la limite »). Les courbes des profils tout faits atteignent 100 % dix degrés sous
+    la limite du processeur ;
   - si le ventilateur du processeur ou la pompe ne tourne plus, ou si l'outil s'arrête pour une raison ou une
     autre, la carte mère reprend la main (réglage d'origine remis).
 """
@@ -167,24 +168,16 @@ def le_processeur(liste=None):
 
 
 def seuil(limite):
-    """La température où tout passe à fond : dix degrés sous la limite du processeur, entre 75 et 90 °C."""
+    """La température où les courbes des profils tout faits atteignent 100 % : dix degrés sous la limite du
+    processeur, entre 75 et 90 °C."""
     return float(max(75, min(90, round(limite) - 10)))
 
 
-SEUIL_MINI = 60.0
-
-
-def seuil_regle(r, limite):
-    """Le seuil « tout à fond » en vigueur : celui du réglage, tenu entre 60 °C et la limite du processeur ;
-    sinon celui d'origine."""
-    voulu = r.get("seuil")
-    if isinstance(voulu, (int, float)) and not isinstance(voulu, bool):
-        return float(max(SEUIL_MINI, min(round(limite), round(voulu))))
-    return seuil(limite)
+ILLISIBLE = 999.0           # « température » notée quand celle du processeur ne se lit plus : tout à fond
 
 
 def courbes_calees(alerte):
-    """Les courbes des profils, décalées pour ce processeur (elles sont écrites pour un seuil de 85 °C)."""
+    """Les courbes des profils, décalées pour ce processeur (elles sont écrites pour atteindre 100 % à 85 °C)."""
     ecart = alerte - ALERTE
     return {profil: {role: [(t + ecart, p) for t, p in points] for role, points in roles.items()}
             for profil, roles in COURBES.items()}
@@ -305,10 +298,8 @@ def reglage():
     profil = r.get("profil") if r.get("profil") in PROFILS else "carte"
     roles = {k: v for k, v in (r.get("roles") or {}).items() if v in ROLES and IDENT.fullmatch(k)}
     vus = [i for i in (r.get("vus") or []) if isinstance(i, str) and IDENT.fullmatch(i)]
-    voulu = r.get("seuil")
-    voulu = float(voulu) if isinstance(voulu, (int, float)) and not isinstance(voulu, bool) and 20 <= voulu <= 130 else None
     return {"profil": profil, "roles": roles, "courbes": courbes_perso(r.get("courbes")),
-            "ventilateurs": par_ventilateur(r.get("ventilateurs")) or {}, "vus": vus, "seuil": voulu}
+            "ventilateurs": par_ventilateur(r.get("ventilateurs")) or {}, "vus": vus}
 
 
 def courbe_de(r, ident, role, calees, profil=None):
@@ -341,8 +332,7 @@ def etat():
     compte = {}
     sortie = []
     puce = le_processeur(liste)
-    alerte = seuil_regle(r, puce["limite"])
-    calees = courbes_calees(seuil(puce["limite"]))      # les courbes proposées restent calées sur le seuil d'origine
+    calees = courbes_calees(seuil(puce["limite"]))
     connus = set(r["roles"]) | set(r["ventilateurs"]) | set(r["vus"]) | set(suivi.get("tenus") or {}) | set(suivi.get("vus") or [])
     minis = minis_lus(suivi)
     for v in vus:
@@ -380,8 +370,7 @@ def etat():
     return {"possible": possible, "raison": raison, "carte": carte_mere(), "temperatures": temperatures(liste),
             "processeur": puce,
             "ventilateurs": sortie, "profil": r["profil"], "conseille": "equilibre",
-            "courbes": dict(calees, perso=dict(calees["equilibre"], **r["courbes"])), "planchers": PLANCHER, "alerte": alerte,
-            "seuil": {"origine": seuil(puce["limite"]), "mini": SEUIL_MINI, "maxi": float(round(puce["limite"])), "regle": r["seuil"] is not None},
+            "courbes": dict(calees, perso=dict(calees["equilibre"], **r["courbes"])), "planchers": PLANCHER,
             "actif": bool(suivi.get("tenus")), "arret": suivi.get("arret", "")}
 
 
@@ -435,7 +424,6 @@ def service():
             pass
         return 0
     limite = le_processeur()["limite"]
-    alerte = seuil_regle(r, limite)
     calees = courbes_calees(seuil(limite))
     tenus = {}
     tous = ventilateurs()
@@ -472,19 +460,19 @@ def service():
             t = temperatures()
             processeur, graphique = t["processeur"], t["graphique"]
             if processeur is None:
-                chaud = alerte                      # température illisible : à fond
+                chaud = ILLISIBLE                   # température illisible : à fond
             else:
                 # le boîtier suit aussi la carte graphique, qui chauffe plus haut sans danger
                 chaud = max(processeur, (graphique or 0) - 10)
-            recentes = (recentes + [(processeur if processeur is not None else alerte, chaud)])[-5:]
+            recentes = (recentes + [(processeur if processeur is not None else ILLISIBLE, chaud)])[-5:]
             for ident, v in tenus.items():
                 rang = 0 if v["role"] in VITAUX else 1       # la pompe suit le processeur, comme son ventilateur
                 if v["directe"]:        # d'un coup : la courbe est suivie à chaque mesure
                     mesure = recentes[-1][rang]
                 else:                   # progressivement : la vitesse monte par paliers, et ne redescend qu'après
                     mesure = max(x[rang] for x in recentes)     # dix secondes plus fraîches, par paliers aussi
-                part = 1.0 if mesure >= alerte else max(PLANCHER[v["role"]], courbe(v["courbe"], mesure))
-                if not v["directe"] and mesure < alerte:
+                part = 1.0 if mesure >= ILLISIBLE else max(PLANCHER[v["role"]], courbe(v["courbe"], mesure))
+                if not v["directe"] and mesure < ILLISIBLE:
                     part = max(vitesses[ident] - DESCENTE, min(vitesses[ident] + MONTEE, part))
                 part = max(part, minis.get(ident, 0), relances.get(ident, 0))
                 vitesses[ident] = part
@@ -560,14 +548,8 @@ def regler(texte):
         roles[ident] = role
     if profil not in PROFILS:
         return 2
-    voulu = actuel["seuil"]
-    if "seuil" in demande:              # None : retour au seuil d'origine
-        voulu = demande["seuil"]
-        if voulu is not None and (isinstance(voulu, bool) or not isinstance(voulu, (int, float)) or not 20 <= voulu <= 130):
-            return 2
     vus = sorted(set(actuel["vus"]) | {v["id"] for v in ventilateurs() if v["branche"]})
-    json_ecrit(REGLAGE, {"profil": profil, "roles": roles, "courbes": courbes, "ventilateurs": par_fan, "vus": vus,
-                         "seuil": voulu})
+    json_ecrit(REGLAGE, {"profil": profil, "roles": roles, "courbes": courbes, "ventilateurs": par_fan, "vus": vus})
     suivi = json_lu(SUIVI, {})
     if suivi.pop("arret", ""):          # nouveau choix : l'ancien arrêt n'a plus à être rappelé
         json_ecrit(SUIVI, suivi)

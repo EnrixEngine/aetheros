@@ -493,12 +493,12 @@ ApplicationWindow {
         id: cb
         property var points: []             // [[°C, %], …] rangés par température
         property int plancher: 0            // vitesse la plus basse permise (%)
-        property int alerte: 85             // à partir de cette température, tout tourne à fond
+        property int limite: 95             // jusqu'où la courbe se trace : la limite du processeur
         property real mesure: -1            // température suivie en ce moment (°C), -1 si inconnue
         property real actuelle: -1          // vitesse demandée au ventilateur en ce moment (%), -1 si inconnue
         signal change(var points)
         readonly property int tMin: 20
-        readonly property int tMax: alerte + 6
+        readonly property int tMax: limite
         readonly property real gauche: 46
         readonly property real droite: 14
         readonly property real haut: 14
@@ -516,7 +516,7 @@ ApplicationWindow {
         function part(y) { return (1 - (y - haut) / lh) * 100 }
         function vitesse(i) { return Math.max(plancher, Math.min(100, points[i][1])) }
         function pres(x, y) {
-            if (plate && x >= gauche && x <= px(alerte))        // à plat : toute la ligne se saisit, pas seulement ses points
+            if (plate && x >= gauche && x <= px(limite))        // à plat : toute la ligne se saisit, pas seulement ses points
                 return Math.abs(py(vitesse(0)) - y) < 14 ? 0 : -1
             var mieux = -1, d = 16 * 16
             for (var i = 0; i < points.length; i++) {
@@ -537,7 +537,7 @@ ApplicationWindow {
                 change(l.map(q => [q[0], v]))
                 return
             }
-            t = Math.max(i > 0 ? l[i - 1][0] + 1 : tMin, Math.min(i < l.length - 1 ? l[i + 1][0] - 1 : alerte, t))
+            t = Math.max(i > 0 ? l[i - 1][0] + 1 : tMin, Math.min(i < l.length - 1 ? l[i + 1][0] - 1 : limite, t))
             v = Math.max(plancher, Math.min(100, v))
             if (l[i][0] === t && l[i][1] === v) return
             l[i] = [t, v]
@@ -550,7 +550,7 @@ ApplicationWindow {
                 l.splice(i, 1)
             } else {
                 var t = Math.round(temp(x)), v = plate ? vitesse(0) : Math.max(plancher, Math.min(100, Math.round(part(y))))
-                if (l.length >= 8 || t < tMin || t > alerte) return
+                if (l.length >= 8 || t < tMin || t > limite) return
                 for (var k = 0; k < l.length; k++) if (l[k][0] === t) return
                 l.push([t, v])
                 l.sort((a, b) => a[0] - b[0])
@@ -560,7 +560,7 @@ ApplicationWindow {
         onPointsChanged: toile.requestPaint()
         onMesureChanged: toile.requestPaint()
         onActuelleChanged: toile.requestPaint()
-        onAlerteChanged: toile.requestPaint()
+        onLimiteChanged: toile.requestPaint()
         onPlancherChanged: toile.requestPaint()
         Connections { target: win; function onDarkChanged() { toile.requestPaint() } }
         Canvas {
@@ -572,9 +572,6 @@ ApplicationWindow {
                 var c = getContext("2d")
                 c.reset()
                 var x0 = cb.gauche, x1 = cb.gauche + cb.lw, y0 = cb.haut, y1 = cb.haut + cb.lh
-                // au-delà du seuil : tout à fond, quelle que soit la courbe
-                c.fillStyle = win.veil(0.05)
-                c.fillRect(cb.px(cb.alerte), y0, x1 - cb.px(cb.alerte), cb.lh)
                 // quadrillage et repères
                 c.lineWidth = 1
                 c.font = "11px '" + win.face + "'"
@@ -595,12 +592,11 @@ ApplicationWindow {
                     c.fillText(t + " °C", x, y1 + 16)
                 }
                 if (cb.points.length < 2) return
-                // la courbe suivie : plate avant le premier point et après le dernier, à fond à partir du seuil
+                // la courbe suivie : plate avant le premier point et après le dernier
                 var trace = [[cb.tMin, cb.vitesse(0)]]
                 for (var i = 0; i < cb.points.length; i++) trace.push([cb.points[i][0], cb.vitesse(i)])
                 var dernier = trace[trace.length - 1]
-                if (dernier[0] < cb.alerte) trace.push([cb.alerte, dernier[1]])
-                trace.push([cb.alerte, 100]); trace.push([cb.tMax, 100])
+                if (dernier[0] < cb.tMax) trace.push([cb.tMax, dernier[1]])
                 c.beginPath()
                 c.moveTo(cb.px(trace[0][0]), y1)
                 for (var k = 0; k < trace.length; k++) c.lineTo(cb.px(trace[k][0]), cb.py(trace[k][1]))
@@ -628,11 +624,6 @@ ApplicationWindow {
                     }
                 }
             }
-        }
-        Label {
-            x: cb.px(cb.alerte) + 6; y: cb.haut + 6
-            visible: cb.px(cb.tMax) - cb.px(cb.alerte) > 40
-            text: "à fond"; font.pixelSize: 11; color: win.inkFaint
         }
         Repeater {
             model: cb.points.length
@@ -2456,23 +2447,6 @@ ApplicationWindow {
                     Pill { visible: v.profil !== v.conseille; text: "Appliquer"; onClicked: { vent.brouillon = null; backend.setVentilateurs(v.conseille) } }
                 }
                 SettingRow {
-                    id: seuilLigne
-                    visible: v.possible === true
-                    readonly property var s: v.seuil || ({ origine: 85, mini: 60, maxi: 95, regle: false })
-                    title: "Tout à fond à partir de " + Math.round(seuilCurseur.pressed ? seuilCurseur.value : (v.alerte || 85)) + " °C"
-                    sub: "Réglable jusqu'à la limite du processeur (" + s.maxi + " °C)"
-                    glyph: "M10 3.200l7 12.200H3zM10 8v3.600M10 13.700v.300"
-                    Pill { visible: seuilLigne.s.regle && (v.alerte || 85) !== seuilLigne.s.origine; text: "Revenir à " + seuilLigne.s.origine + " °C"; onClicked: backend.setSeuilVentilateurs(0) }
-                    Level {
-                        id: seuilCurseur
-                        implicitWidth: 170
-                        from: seuilLigne.s.mini; to: seuilLigne.s.maxi
-                        value: v.alerte || 85
-                        // un seul mot de passe : le seuil est posé quand on lâche le curseur
-                        onPressedChanged: if (!pressed && Math.round(value) !== (v.alerte || 85)) backend.setSeuilVentilateurs(Math.round(value))
-                    }
-                }
-                SettingRow {
                     visible: v.possible === true
                     last: true
                     title: "Ce qui ne change jamais"
@@ -2503,7 +2477,7 @@ ApplicationWindow {
                     Courbe {
                         points: vent.montree(vent.fan)
                         plancher: vent.fan.plancher || 0
-                        alerte: v.alerte || 85
+                        limite: v.limite || 95
                         mesure: { var t = (vent.vif.suivies || v.suivies || ({}))[vent.fan.cle]; return t === undefined ? -1 : t }
                         actuelle: vent.enDirect.pct ? vent.enDirect.part * 100 : -1
                         onChange: points => vent.modifier(points)
@@ -2519,7 +2493,7 @@ ApplicationWindow {
                             font.pixelSize: 12
                             text: vent.brouillon !== null ? "Courbes modifiées : elles n'agissent sur les ventilateurs qu'une fois appliquées."
                                 : v.profil === 0 ? "La carte mère règle pour l'instant. Voici la courbe conseillée : déplacez un point pour la faire vôtre, double-cliquez pour en ajouter ou en retirer un."
-                                : vent.fixe ? "Vitesse fixe : tirez la ligne vers le haut ou le bas pour la changer. Elle ne bouge plus avec la température, sauf à " + (v.alerte || 85) + " °C où tout passe à fond."
+                                : vent.fixe ? "Vitesse fixe : tirez la ligne vers le haut ou le bas pour la changer. Elle ne bouge plus avec la température."
                                 : "Déplacez un point pour changer la courbe ; double-cliquez pour en ajouter ou en retirer un."
                                   + (vent.fan.cle === "boitier" ? " Un ventilateur de boîtier suit le processeur et la carte graphique." : "")
                         }
@@ -2996,7 +2970,7 @@ ApplicationWindow {
                          : running ? "Mise à jour en cours"
                          : u.state === "error" ? "La mise à jour n'a pas abouti" : "Version installée"
                     sub: m.restart ? "Elle sera active après un redémarrage. Vos fichiers ne sont pas modifiés."
-                       : running ? u.text + (u.detail ? " · " + u.detail : "…")
+                       : running ? u.text + (u.part < 0 ? "…" : "")
                        : u.state === "error" ? u.text
                        : (m.version ? "Version " + m.version + (m.date ? " · du " + m.date : "") : "Lecture de la version…")
                     glyph: m.restart ? "M4 10.6l4 4 8-9"
@@ -3010,12 +2984,25 @@ ApplicationWindow {
                     Pill { visible: !m.restart && !running; text: "Mettre à jour"; primary: true; onClicked: backend.startUpdate() }
                     Pill { visible: m.restart === true; text: "Redémarrer"; primary: true; onClicked: backend.restart() }
                 }
-                // La barre : la part téléchargée quand elle est connue, sinon un trait qui passe
-                // (recherche, puis préparation de la version une fois tout reçu).
+                // La barre : où en est la mise à jour (le téléchargement en fait les neuf dixièmes, la
+                // préparation de la version le reste), ou un trait qui passe tant qu'on ne le sait pas
+                // (recherche). Dessous : ce qui est reçu à gauche, la vitesse et le temps restant à droite.
                 Item {
                     visible: running
                     Layout.fillWidth: true
-                    implicitHeight: 22
+                    implicitHeight: u.detail ? 44 : 22
+                    Label {
+                        visible: !!u.detail
+                        x: 18; y: 16
+                        text: u.detail || ""
+                        color: win.inkSoft; font.pixelSize: 12
+                    }
+                    Label {
+                        visible: !!u.rythme
+                        anchors.right: parent.right; anchors.rightMargin: 18; y: 16
+                        text: u.rythme || ""
+                        color: win.inkSoft; font.pixelSize: 12
+                    }
                     Rectangle {
                         id: voie
                         x: 18; width: parent.width - 36; height: 6; radius: 3
