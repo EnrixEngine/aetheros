@@ -1,0 +1,8 @@
+// Options de clavier propres à AetherOS, ajoutées à celles du système (voir symbols/aetheros).
+! option	=	symbols
+  aetheros:verrmaj	=	+aetheros(verrmaj)
+
+! option	=	types
+  aetheros:verrmaj	=	+aetheros(verrmaj)
+
+! include %S/evdev

@@ -1,0 +1,74 @@
+// Verr. maj comme sous Windows, pour les claviers AZERTY (français, belge).
+//
+// D'origine sous Linux, Verr. maj ne met en capitales que les lettres (é devient É, ù devient Ù) et
+// il faut rappuyer dessus pour le quitter. Sous Windows, il agit comme une touche Maj bloquée :
+// la rangée du haut donne les chiffres, ù donne le pourcentage, et un appui sur Maj le relâche.
+// C'est ce que fait cette option, sans rien changer d'autre : Maj reste Maj, AltGr garde l'euro,
+// l'arobase et le dièse.
+//
+// Le verrouillage reste le modificateur « Lock » (les applications ne voient pas Maj enfoncée :
+// Tab, les flèches et la souris ne changent pas de rôle) ; ce sont les touches de texte qui
+// changent de type pour le traiter comme Maj. Réglage : Paramètres > Périphériques > Clavier.
+partial alphanumeric_keys modifier_keys
+xkb_symbols "verrmaj" {
+    key <TLDE> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE01> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE02> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE03> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE04> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE05> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE06> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE07> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE08> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE09> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE10> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE11> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AE12> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD01> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD02> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD03> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD04> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD05> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD06> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD07> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD08> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD09> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD10> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD11> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AD12> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC01> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC02> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC03> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC04> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC05> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC06> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC07> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC08> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC09> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC10> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC11> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AC12> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <BKSL> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <LSGT> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB01> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB02> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB03> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB04> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB05> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB06> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB07> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB08> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB09> { type[group1] = "AETHEROS_VERRMAJ" };
+    key <AB10> { type[group1] = "AETHEROS_VERRMAJ" };
+
+    // Maj relâche le verrouillage : pendant l'appui les touches restent en majuscule, au relâcher
+    // le verrou est levé. Sans verrou, Maj est la touche Maj ordinaire.
+    key <LFSH> {
+        type[group1] = "ALPHABETIC",
+        actions[group1] = [ SetMods(modifiers=Shift), LockMods(modifiers=Shift+Lock,affect=unlock) ]
+    };
+    key <RTSH> {
+        type[group1] = "ALPHABETIC",
+        actions[group1] = [ SetMods(modifiers=Shift), LockMods(modifiers=Shift+Lock,affect=unlock) ]
+    };
+};

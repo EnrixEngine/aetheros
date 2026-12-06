@@ -1,0 +1,23 @@
+// Verr. maj comme sous Windows, pour les claviers AZERTY (voir symbols/aetheros).
+// Un type de touche à quatre niveaux où le verrouillage (Lock) agit comme Maj sur TOUTES les
+// touches de texte : lettres en capitales, mais aussi chiffres de la rangée du haut, %, ?, etc.
+// AltGr garde ses symboles (€, @, #) que le verrouillage soit mis ou non.
+partial default xkb_types "verrmaj" {
+    virtual_modifiers LevelThree;
+
+    type "AETHEROS_VERRMAJ" {
+        modifiers = Shift+Lock+LevelThree;
+        map[None] = Level1;
+        map[Shift] = Level2;
+        map[Lock] = Level2;
+        map[Shift+Lock] = Level2;
+        map[LevelThree] = Level3;
+        map[Lock+LevelThree] = Level3;
+        map[Shift+LevelThree] = Level4;
+        map[Shift+Lock+LevelThree] = Level4;
+        level_name[Level1] = "Base";
+        level_name[Level2] = "Maj";
+        level_name[Level3] = "AltGr";
+        level_name[Level4] = "Maj AltGr";
+    };
+};

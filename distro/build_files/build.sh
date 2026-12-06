@@ -96,7 +96,7 @@ chmod 755 /usr/libexec/aetheros-yara /usr/libexec/aetheros-clavier-virtuel /usr/
 # partie fichiers à aetheros-portail, et tout le reste à KDE comme avant (aetheros-portail lui
 # repasse aussi la demande si notre fenêtre ne s'ouvre pas). Un fichier de /etc remplace en entier
 # celui de /usr/share : on repart donc du sien.
-chmod 755 /usr/libexec/aetheros-portail
+chmod 755 /usr/libexec/aetheros-portail /usr/libexec/aetheros-clavier
 mkdir -p /etc/xdg-desktop-portal
 portails=/etc/xdg-desktop-portal/kde-portals.conf
 if [ -f /usr/share/xdg-desktop-portal/kde-portals.conf ]; then
@@ -118,6 +118,16 @@ kwriteconfig6 --file /etc/xdg/kwinrc --group EdgeBarrier --key CornerBarrier fal
 grep -A2 '^\[EdgeBarrier\]' /etc/xdg/kwinrc | grep -q '^EdgeBarrier=0'
 if grep -rqs '^EdgeBarrier=\|^CornerBarrier=' /usr/share/kde-settings/kde-profile/default/xdg/kwinrc; then
     echo "kwinrc : le profil de Fedora règle déjà la retenue du pointeur, le nôtre ne s'appliquerait pas" >&2; exit 1
+fi
+
+# Verr. maj comme sous Windows sur les claviers AZERTY : l'option « aetheros:verrmaj » de /etc/xkb
+# (posée par /usr/libexec/aetheros-clavier à l'ouverture de session) doit se compiler avec le
+# clavier français de cette version, et laisser les autres dispositions comme elles étaient.
+if command -v xkbcli >/dev/null 2>&1; then
+    xkbcli compile-keymap --layout fr --options aetheros:verrmaj | grep -q 'AETHEROS_VERRMAJ'
+    xkbcli compile-keymap --layout us > /dev/null
+else
+    echo "xkbcli absent : l'option de clavier aetheros:verrmaj n'est pas vérifiée à la construction" >&2
 fi
 
 # Capture d'ecran facon Windows : Impr. ecran et Meta+Maj+S ouvrent la selection de zone, puis

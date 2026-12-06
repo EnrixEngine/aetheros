@@ -2169,11 +2169,21 @@ ApplicationWindow {
                 readonly property var c: p.clavier || ({})
                 visible: (c.options || []).length > 0
                 SettingRow {
-                    last: true
+                    last: !verrMajLigne.visible
                     title: "Disposition des touches"
                     sub: "Appliquée tout de suite, dans toutes les applications"
                     glyph: "M4 6h12a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H4a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 4 6zM5.500 9h.2M8.400 9h.2M11.400 9h.2M14.300 9h.2M7 11.500h6"
                     Choice { visible: p.clavierPossible === true; implicitWidth: 260; model: clavierCarte.c.options || []; current: clavierCarte.c.courant || 0; onPicked: index => backend.setClavier(index) }
+                }
+                SettingRow {
+                    id: verrMajLigne
+                    readonly property var v: p.verrMaj || ({})
+                    visible: v.azerty === true
+                    last: true
+                    title: "Verr. maj comme sous Windows"
+                    sub: "Verrouillé, le clavier donne les chiffres et le %, et un appui sur Maj le relâche"
+                    glyph: "M10 3.500l5.500 6h-3v4h-5v-4h-3zM7.500 16.500h5"
+                    Toggle { on: verrMajLigne.v.actif === true; onToggled: value => backend.setVerrMaj(value) }
                 }
             }
             Caption { visible: imprimantesCarte.visible; text: "Imprimantes"; Layout.leftMargin: 4 }

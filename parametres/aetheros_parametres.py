@@ -1151,6 +1151,19 @@ CLAVIERS = [("fr", "", "Français (AZERTY)"), ("be", "", "Belge (AZERTY)"), ("ch
             ("it", "", "Italien"), ("pt", "", "Portugais")]
 
 
+OUTIL_CLAVIER = "/usr/libexec/aetheros-clavier" if os.path.exists("/usr/libexec/aetheros-clavier") else shutil.which("aetheros-clavier")
+
+
+def verr_maj():
+    """Verr. maj comme sous Windows (voir /usr/libexec/aetheros-clavier) : {"azerty", "actif"}, ou rien."""
+    if not OUTIL_CLAVIER:
+        return {}
+    try:
+        return json.loads(sh([OUTIL_CLAVIER, "--etat"], 10)[1])
+    except ValueError:
+        return {}
+
+
 def clavier():
     g = lire_kconfig(os.path.join(HOME, ".config/kxkbrc")).get(("Layout",), {})
     if g.get("Use", "").lower() == "true" and g.get("LayoutList"):
@@ -1219,7 +1232,7 @@ def load_peripheriques():
             for o in outils]})
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
             "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],
-            "clavier": clavier(), "clavierPossible": bool(shutil.which("kwriteconfig6")),
+            "clavier": clavier(), "clavierPossible": bool(shutil.which("kwriteconfig6")), "verrMaj": verr_maj(),
             "imprimantes": imprimantes()}
 
 
@@ -2128,6 +2141,16 @@ class Backend(QObject):
             ok = ok and sh(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", "LayoutList", disposition])[0] == 0
             if not ok:
                 self._said.emit("La disposition du clavier n'a pas pu être changée.", "bad")
+            elif OUTIL_CLAVIER:
+                sh([OUTIL_CLAVIER, "--suivre"], 20)    # Verr. maj façon Windows : seulement en AZERTY
+            self._load("peripheriques")
+        self._thread(job)
+
+    @Slot(bool)
+    def setVerrMaj(self, actif):
+        def job():
+            if not OUTIL_CLAVIER or sh([OUTIL_CLAVIER, "--verrmaj", "oui" if actif else "non"], 20)[0] != 0:
+                self._said.emit("Le réglage de Verr. maj n'a pas pu être changé.", "bad")
             self._load("peripheriques")
         self._thread(job)
 

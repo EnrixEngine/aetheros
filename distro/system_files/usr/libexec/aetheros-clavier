@@ -1,0 +1,121 @@
+#!/usr/bin/python3
+"""Verr. maj comme sous Windows, sur les claviers AZERTY.
+
+D'origine sous Linux, Verr. maj ne met en capitales que les lettres et il faut rappuyer dessus pour
+le quitter. Sous Windows, sur un clavier français ou belge, il agit comme une touche Maj bloquée
+(la rangée du haut donne les chiffres, ù donne %) et un appui sur Maj le relâche. L'option de clavier
+« aetheros:verrmaj » (/etc/xkb) fait de même ; cet outil la pose dans le réglage de clavier du compte
+(~/.config/kxkbrc), que KWin relit aussitôt.
+
+    aetheros-clavier --session     à l'ouverture de session : pose l'option une fois, sur un clavier AZERTY
+    aetheros-clavier --etat        affiche {"azerty": …, "actif": …} pour les Paramètres
+    aetheros-clavier --verrmaj oui|non   choix fait dans Paramètres > Périphériques > Clavier
+    aetheros-clavier --suivre      après un changement de disposition : garde ou retire l'option
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+OPTION = "aetheros:verrmaj"
+AZERTY = ("fr", "be")
+MARQUE = os.path.expanduser("~/.local/state/aetheros/clavier-verrmaj")
+
+
+def sh(cmd):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        return p.returncode, p.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+def lire(cle, defaut=""):
+    code, valeur = sh(["kreadconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", cle])
+    return valeur if code == 0 and valeur else defaut
+
+
+def ecrire(cle, valeur, prevenir=False, booleen=False):
+    cmd = ["kwriteconfig6"] + (["--notify"] if prevenir else []) + ["--file", "kxkbrc", "--group", "Layout", "--key", cle]
+    return sh(cmd + (["--type", "bool"] if booleen else []) + [valeur])[0] == 0
+
+
+def systeme():
+    """Disposition, variante et options du système (localectl), tant que le compte n'a rien réglé."""
+    statut = sh(["localectl", "status"])[1]
+    trouve = lambda cle: (re.search(cle + r":\s*(\S+)", statut) or [None, ""])[1]  # noqa: E731
+    return trouve("X11 Layout"), trouve("X11 Variant"), trouve("X11 Options")
+
+
+def reglage():
+    """(disposition, variante, options, réglé par le compte ?)"""
+    if lire("Use").lower() == "true" and lire("LayoutList"):
+        options = lire("Options") if lire("ResetOldOptions").lower() == "true" else ""
+        return lire("LayoutList"), lire("VariantList"), options, True
+    return systeme() + (False,)
+
+
+def etat():
+    disposition, _variante, options, _ = reglage()
+    return {"azerty": disposition.split(",")[0] in AZERTY, "actif": OPTION in options.split(",")}
+
+
+def poser(actif):
+    """Écrit le réglage du compte avec ou sans l'option ; la disposition en cours est gardée."""
+    disposition, variante, options, _ = reglage()
+    if not disposition:
+        return False
+    liste = [o for o in options.split(",") if o and o != OPTION] + ([OPTION] if actif else [])
+    ok = ecrire("Use", "true", booleen=True)
+    ok = ok and ecrire("VariantList", variante)
+    ok = ok and ecrire("Options", ",".join(liste))
+    ok = ok and ecrire("ResetOldOptions", "true", booleen=True)
+    # la disposition est écrite en dernier, et elle seule prévient KWin : il relit alors un tout cohérent
+    return ok and ecrire("LayoutList", disposition, prevenir=True)
+
+
+def voulu():
+    """Le choix du compte : oui tant qu'il n'a pas dit non."""
+    try:
+        with open(MARQUE, encoding="utf-8") as f:
+            return f.read().strip() != "non"
+    except OSError:
+        return True
+
+
+def noter(texte):
+    os.makedirs(os.path.dirname(MARQUE), exist_ok=True)
+    with open(MARQUE, "w", encoding="utf-8") as f:
+        f.write(texte + "\n")
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "--etat"
+    if mode == "--etat":
+        print(json.dumps(etat()))
+        return 0
+    if mode == "--verrmaj" and len(sys.argv) > 2:
+        actif = sys.argv[2] == "oui"
+        noter("oui" if actif else "non")
+        return 0 if poser(actif) else 1
+    e = etat()
+    if mode == "--session":
+        # une seule fois par compte : ensuite c'est le réglage des Paramètres qui décide
+        if os.path.exists(MARQUE) or not os.path.isfile("/etc/xkb/symbols/aetheros"):
+            return 0
+        if e["azerty"]:
+            if not e["actif"] and not poser(True):
+                return 1
+            noter("oui")
+        return 0
+    if mode == "--suivre":
+        attendu = e["azerty"] and voulu() and os.path.isfile("/etc/xkb/symbols/aetheros")
+        if attendu != e["actif"]:
+            return 0 if poser(attendu) else 1
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - Verr. maj comme sous Windows
+Exec=/usr/libexec/aetheros-clavier --session
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=1
