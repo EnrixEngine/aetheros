@@ -280,12 +280,15 @@ def main(argv=None):
     profil.setHttpAcceptLanguage("fr-FR,fr;q=0.9,en;q=0.6")
     connexion = Connexion(profil)
     engine = QQmlApplicationEngine()
+    # une fenêtre qui ne se charge pas : la raison va au journal (ce sont les messages de notre QML, pas ceux des pages)
+    engine.warnings.connect(lambda messages: [comptes.noter(f"fenêtre {lanceur} : {m.toString()}") for m in messages[:5]])
     engine.addImportPath(COMMUN)
     regler_moteur(engine)
     engine.rootContext().setContextProperty("backend", connexion)
     engine.rootContext().setContextProperty("profilWeb", profil)
     engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Compte.qml")))
     if not engine.rootObjects():
+        comptes.noter(f"fenêtre {lanceur} : Compte.qml ne s'est pas chargé")
         return 3
     code = app.exec()
     del engine
@@ -295,4 +298,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as err:        # une panne inattendue : la raison au journal, et le Magasin dit que la fenêtre ne s'est pas ouverte
+        comptes.noter(f"fenêtre : erreur {type(err).__name__} : {err}")
+        sys.exit(3)
