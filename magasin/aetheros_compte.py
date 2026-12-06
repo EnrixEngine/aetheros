@@ -1,0 +1,209 @@
+#!/usr/bin/python3
+"""Fenêtre de connexion au compte d'un lanceur (Ubisoft Connect, EA App), ouverte par la bibliothèque des jeux.
+
+    aetheros_compte.py <lanceur>
+
+Elle montre la vraie page de connexion de l'éditeur, dans une vue web sans mémoire (rien n'est gardé de la
+navigation elle-même). AetherOS ne lit ni ne garde ce qui est tapé : il attend que la page ait fini, puis garde
+la session qu'elle a obtenue (voir comptes.py), et la fenêtre se ferme.
+
+  Ubisoft : la page range son ticket chez elle (localStorage, PRODloginData) ; on le lit quand il y est.
+  EA      : la connexion pose des cookies ; quand la page revient sur ea.com, on demande un jeton avec eux.
+
+C'est un programme à part pour que le Magasin ne charge pas le moteur web (lourd) tant qu'on n'en a pas besoin.
+Code de sortie : 0 connecté, 1 fenêtre fermée sans connexion, 2 mauvais appel, 3 moteur web absent.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _commun():
+    for relatif in ("../commun", "../../commun"):
+        dossier = os.path.normpath(os.path.join(HERE, relatif))
+        if os.path.isdir(os.path.join(dossier, "AetherOS")):
+            return dossier
+    return "/usr/share/aetheros/commun"
+
+
+COMMUN = _commun()
+sys.path.insert(0, COMMUN)
+sys.path.insert(0, HERE)
+import comptes  # noqa: E402
+
+LIRE_UBISOFT = ('(function () { try { return JSON.stringify([localStorage.getItem("PRODloginData"), '
+                'localStorage.getItem("PRODrememberMe"), localStorage.getItem("PRODlastProfile")]) } '
+                'catch (e) { return "" } })()')
+EDITEURS = {"ubisoft": "Ubisoft", "eaapp": "Electronic Arts"}
+
+
+def moteur_present():
+    """Vrai quand la vue web de Qt est installée (sans la charger dans le programme qui demande)."""
+    import importlib.util
+    try:
+        return all(importlib.util.find_spec(m) is not None for m in ("PySide6.QtWebEngineQuick", "PySide6.QtWebEngineCore"))
+    except (ImportError, ValueError):
+        return False
+
+
+def main(argv=None):
+    argv = sys.argv if argv is None else argv
+    if len(argv) != 2 or argv[1] not in comptes.LANCEURS:
+        print("usage : aetheros_compte.py ubisoft|eaapp", file=sys.stderr)
+        return 2
+    lanceur = argv[1]
+    try:
+        from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+        from PySide6.QtGui import QGuiApplication, QIcon
+        from PySide6.QtQml import QQmlApplicationEngine
+        from PySide6.QtWebEngineQuick import QQuickWebEngineProfile, QtWebEngineQuick
+    except ImportError as err:
+        print(f"moteur web absent : {err}", file=sys.stderr)
+        return 3
+    from aetheros_commun import fond_image, regler_moteur
+
+    class Connexion(QObject):
+        etatChanged = Signal()
+        _fini = Signal(bool)
+
+        def __init__(self, profil):
+            super().__init__()
+            self._profil = profil
+            self._etat = "page"             # page (on attend la personne), fini
+            self._cookies = {}              # (nom, domaine, chemin) -> cookie, pour EA
+            self._essai = 0.0               # dernier essai de jeton EA
+            self._en_cours = False
+            self._fini.connect(self._terminer)
+            if lanceur == "eaapp":
+                magasin = profil.cookieStore()
+                magasin.cookieAdded.connect(self._cookie)
+                magasin.cookieRemoved.connect(self._cookie_retire)
+            try:
+                sortie = subprocess.run(["kreadconfig6", "--group", "General", "--key", "ColorScheme"],
+                                        capture_output=True, text=True, timeout=5).stdout
+            except (OSError, subprocess.SubprocessError):
+                sortie = ""
+            self._sombre = "clair" not in sortie.lower()
+
+        # --- ce que la fenêtre affiche
+        @Property(str, constant=True)
+        def nom(self):
+            return comptes.LANCEURS[lanceur]["nom"]
+
+        @Property(str, constant=True)
+        def editeur(self):
+            return EDITEURS.get(lanceur, comptes.LANCEURS[lanceur]["nom"])
+
+        @Property(str, constant=True)
+        def adresse(self):
+            return comptes.LANCEURS[lanceur]["connexion"]
+
+        @Property(bool, constant=True)
+        def dark(self):
+            return self._sombre
+
+        @Property(str, constant=True)
+        def fond(self):
+            chemin = fond_image(self._sombre)
+            return QUrl.fromLocalFile(chemin).toString() if chemin else ""
+
+        @Property(str, notify=etatChanged)
+        def etat(self):
+            return self._etat
+
+        @Property(str, constant=True)
+        def lecture(self):
+            """Ce que la fenêtre demande à la page, chaque seconde, quand elle est chez l'éditeur ; vide : rien."""
+            return LIRE_UBISOFT if lanceur == "ubisoft" else ""
+
+        @Slot(str, result=bool)
+        def chezEditeur(self, adresse):
+            """Vrai sur les pages où la session peut se lire (l'adresse de la page de connexion et de son retour)."""
+            return QUrl(adresse).host() in comptes.LANCEURS[lanceur]["hotes"]
+
+        # --- Ubisoft : la page a rangé son ticket
+        @Slot(str)
+        def lu(self, texte):
+            if self._etat != "page" or lanceur != "ubisoft":
+                return
+            try:
+                valeurs = json.loads(texte)
+            except (TypeError, ValueError):
+                return
+            sess = comptes.ubisoft_depuis_page(valeurs if isinstance(valeurs, list) else [])
+            if sess:
+                comptes.garder(lanceur, sess)
+                self._terminer(True)
+
+        # --- EA : les cookies de la connexion, puis un jeton
+        def _cookie(self, c):
+            domaine = c.domain()
+            if not domaine.lstrip(".").endswith("ea.com"):
+                return
+            fin = c.expirationDate()
+            self._cookies[(bytes(c.name()), domaine, c.path())] = {
+                "nom": bytes(c.name()).decode("latin-1"), "valeur": bytes(c.value()).decode("latin-1"),
+                "domaine": domaine, "chemin": c.path(), "expire": fin.toSecsSinceEpoch() if fin.isValid() else 0}
+
+        def _cookie_retire(self, c):
+            self._cookies.pop((bytes(c.name()), c.domain(), c.path()), None)
+
+        @Slot(str)
+        def pageChargee(self, adresse):
+            """Une page vient de finir de se charger. Pour EA, de retour sur ea.com : la connexion est peut-être
+            faite, on le sait en demandant un jeton (hors du fil de l'affichage)."""
+            if lanceur != "eaapp" or self._etat != "page" or self._en_cours or not self.chezEditeur(adresse):
+                return
+            if time.monotonic() - self._essai < 2 or not self._cookies:
+                return
+            self._essai, self._en_cours = time.monotonic(), True
+            sess = {"cookies": list(self._cookies.values())}
+
+            def demander():
+                try:
+                    comptes.ea_jeton(sess)
+                    comptes.garder(lanceur, sess)
+                    self._fini.emit(True)
+                except (comptes.Expiree, comptes.Injoignable, OSError):
+                    self._fini.emit(False)          # pas encore connecté : la personne continue sur la page
+            threading.Thread(target=demander, daemon=True).start()
+
+        def _terminer(self, reussi):
+            self._en_cours = False
+            if reussi and self._etat == "page":
+                self._etat = "fini"
+                self.etatChanged.emit()
+                QTimer.singleShot(900, lambda: QGuiApplication.exit(0))
+
+    QtWebEngineQuick.initialize()
+    app = QGuiApplication(argv[:1])
+    app.setApplicationName("Jeux")
+    app.setDesktopFileName("aetheros-jeux")         # même décor de fenêtre et même icône que la bibliothèque
+    app.setWindowIcon(QIcon.fromTheme("aetheros-jeux", QIcon.fromTheme("applications-games")))
+    profil = QQuickWebEngineProfile()
+    profil.setOffTheRecord(True)
+    # la page doit voir un navigateur ordinaire, pas un moteur embarqué qu'elle pourrait refuser
+    profil.setHttpUserAgent(re.sub(r"\s*QtWebEngine/\S+", "", profil.httpUserAgent()))
+    profil.setHttpAcceptLanguage("fr-FR,fr;q=0.9,en;q=0.6")
+    connexion = Connexion(profil)
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(COMMUN)
+    regler_moteur(engine)
+    engine.rootContext().setContextProperty("backend", connexion)
+    engine.rootContext().setContextProperty("profilWeb", profil)
+    engine.load(QUrl.fromLocalFile(os.path.join(HERE, "Compte.qml")))
+    if not engine.rootObjects():
+        return 3
+    code = app.exec()
+    del engine
+    return 0 if connexion.etat == "fini" else (code or 1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

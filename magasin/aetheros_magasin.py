@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
@@ -53,6 +54,7 @@ sys.path.insert(0, COMMUN)
 from aetheros_commun import fond_image, regler_moteur  # noqa: E402
 sys.path.insert(0, HERE)
 import bibliotheque as jeux  # noqa: E402
+import comptes  # noqa: E402
 import fiches  # noqa: E402
 import images  # noqa: E402
 import manette  # noqa: E402
@@ -561,8 +563,10 @@ class Backend(QObject):
     _catalogue_arrive = Signal()
     visuelsChanged = Signal()
     fichesChanged = Signal()
+    comptesChanged = Signal()
     _fiche = Signal(str, "QVariantMap")    # clé du jeu, ce qu'on en dit
     _image = Signal(str, str, str)         # clé du jeu, type d'image, adresse (vide : rien trouvé)
+    _compte = Signal(str, str, str)        # lanceur, niveau du message, message (vide : rien à dire)
 
     def __init__(self, rayon="", mode_jeux=False):
         super().__init__()
@@ -592,6 +596,10 @@ class Backend(QObject):
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
         self._catalogue_arrive.connect(lambda: self.refresh("applications"))
+        # comptes des lanceurs (voir comptes.py) : connexions et demandes en cours, heure du dernier essai
+        self._comptes = set()
+        self._essais_comptes = {}
+        self._compte.connect(self._on_compte)
 
     def _on_loaded(self, rayon, value, serie):
         if serie != self._serie.get(rayon):
@@ -602,6 +610,7 @@ class Backend(QObject):
         self.busyChanged.emit()
         if rayon == "bibliotheque":
             self._images_jeux(value.get("jeux") or [])
+            self._comptes_a_jour()
 
     # ---- images des jeux
     def _on_image(self, cle, genre, adresse):
@@ -934,6 +943,10 @@ class Backend(QObject):
     def _jeu(self, cle, action):
         jeu = next((j for j in (self._data.get("bibliotheque") or {}).get("jeux", []) if j["cle"] == cle), None)
         commande = jeux.commande(jeu, action) if jeu else []
+        if not commande and jeu and jeu["source"] in comptes.LANCEURS and action == "installer":
+            # jeu connu par le compte, mais le lanceur n'est pas (ou pas par AetherOS) sur ce PC
+            self._said.emit(f"Pour installer ce jeu, ajoutez {jeu['lanceur']} depuis le rayon Lanceurs.", "info")
+            return
         if not commande:
             self._said.emit("Cette action n'existe pas pour ce jeu.", "bad")
             return
@@ -948,13 +961,115 @@ class Backend(QObject):
             texte = f"{nom} démarre."
         elif action == "installer" and jeu["source"] == "steam":
             texte = f"{nom} : Steam demande où l'installer, puis le téléchargement s'affiche ici."
+        elif action == "installer" and jeu["source"] == "ubisoft" and not str(jeu["id"]).isdigit():
+            texte = f"Ubisoft Connect s'ouvre : lancez-y le téléchargement de {nom}."
         elif action == "installer" and jeu["source"] == "ubisoft":
             texte = f"{nom} : Ubisoft Connect s'ouvre sur le jeu, lancez-y le téléchargement."
+        elif action == "installer" and jeu["source"] == "eaapp":
+            texte = f"{nom} : l'EA App s'ouvre et propose de l'installer."
         elif action == "installer":
             texte = f"{nom} ({lanceur}) : Heroic s'ouvre pour l'installer et demande une confirmation."
         else:
             texte = f"{nom} : Steam demande confirmation avant de le retirer."
         self._said.emit(texte, "info")
+
+    @Slot(str, bool)
+    def cocherCompte(self, ident, actif):
+        """La case d'un lanceur dans la bibliothèque : reprendre ou non les jeux de son compte."""
+        try:
+            jeux.cocher_compte(ident, actif)
+        except OSError as err:
+            self._said.emit(f"Le choix n'a pas pu être gardé : {err}", "bad")
+            return
+        self.refresh("bibliotheque")
+
+    # ---- comptes des lanceurs : connexion dans notre fenêtre, puis les jeux du compte (comptes.py)
+    def _occuper(self, ident, oui):
+        (self._comptes.add if oui else self._comptes.discard)(ident)
+        self.comptesChanged.emit()
+
+    def _on_compte(self, ident, niveau, texte):
+        self._occuper(ident, False)
+        if texte:
+            self._said.emit(texte, niveau)
+        self.refresh("bibliotheque")
+
+    def _demander_jeux(self, ident, annoncer):
+        """Redemande à l'éditeur les jeux du compte (dans un fil à part) et dit ce qui en sort."""
+        nom = comptes.LANCEURS[ident]["nom"]
+        try:
+            liste = comptes.actualiser(ident)
+        except comptes.Expiree:
+            self._compte.emit(ident, "info", f"{nom} demande de se reconnecter : cliquez sur « Se reconnecter » dans la bibliothèque.")
+        except comptes.Injoignable as err:
+            self._compte.emit(ident, "bad" if annoncer else "info",
+                              f"{nom} n'a pas répondu ({str(err)[:120]}). La bibliothèque garde la dernière liste connue." if annoncer else "")
+        except (OSError, ValueError) as err:
+            self._compte.emit(ident, "bad", f"La liste des jeux de {nom} n'a pas pu être gardée : {err}")
+        else:
+            n = len(liste["jeux"])
+            self._compte.emit(ident, "ok", (f"{nom} : {n} jeu{'x' if n > 1 else ''} dans votre compte." if n
+                                            else f"{nom} : connecté, mais aucun jeu PC n'a été trouvé dans ce compte.") if annoncer else "")
+
+    def _comptes_a_jour(self):
+        """À chaque affichage de la bibliothèque : redemande les listes qui ont plus d'une heure, sans insister
+        (un essai par lanceur toutes les dix minutes au plus quand l'éditeur ne répond pas)."""
+        for ident in comptes.LANCEURS:
+            if ident in self._comptes or time.monotonic() - self._essais_comptes.get(ident, -1e9) < 600:
+                continue
+            try:
+                if not comptes.a_actualiser(ident):
+                    continue
+            except (OSError, ValueError):
+                continue
+            self._essais_comptes[ident] = time.monotonic()
+            self._occuper(ident, True)
+            self._thread(self._demander_jeux, ident, False)
+
+    @Slot(str)
+    def connecterCompte(self, ident):
+        """« Se connecter » d'un lanceur : ouvre la page de l'éditeur dans notre fenêtre (aetheros_compte.py),
+        puis demande les jeux du compte."""
+        if ident not in comptes.LANCEURS or ident in self._comptes:
+            return
+        self._occuper(ident, True)
+        nom = comptes.LANCEURS[ident]["nom"]
+
+        def job():
+            try:
+                code = subprocess.run([sys.executable, os.path.join(HERE, "aetheros_compte.py"), ident],
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+            except OSError:
+                code = 3
+            if code == 0:
+                self._essais_comptes[ident] = time.monotonic()
+                self._demander_jeux(ident, True)
+            elif code == 1:                 # fenêtre fermée avant la fin : rien à dire
+                self._compte.emit(ident, "info", "")
+            else:
+                self._compte.emit(ident, "bad", f"La fenêtre de connexion à {nom} n'a pas pu s'ouvrir sur ce système.")
+        self._thread(job)
+
+    @Slot(str)
+    def actualiserCompte(self, ident):
+        if ident in comptes.LANCEURS and ident not in self._comptes:
+            self._occuper(ident, True)
+            self._essais_comptes[ident] = time.monotonic()
+            self._thread(self._demander_jeux, ident, True)
+
+    @Slot(str)
+    def deconnecterCompte(self, ident):
+        """Oublie la session et la liste gardées : les jeux du compte quittent la bibliothèque, les installés restent."""
+        if ident not in comptes.LANCEURS:
+            return
+        comptes.oublier(ident)
+        self._said.emit(f"{comptes.LANCEURS[ident]['nom']} : compte déconnecté d'AetherOS. Le lanceur lui-même n'est pas touché.", "info")
+        self.refresh("bibliotheque")
+
+    @Property("QVariantList", notify=comptesChanged)
+    def comptesOccupes(self):
+        """Les lanceurs dont la connexion ou la demande de jeux est en cours."""
+        return sorted(self._comptes)
 
     @Slot(str)
     def jouer(self, cle):

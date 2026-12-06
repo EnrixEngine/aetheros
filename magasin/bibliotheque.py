@@ -6,8 +6,10 @@ lanceurs gardent sur le disque une fois qu'on s'y est connecté.
   - Steam : jeux possédés (appcache/appinfo.vdf, recoupé avec les licences de packageinfo.vdf) et
     jeux installés ou en téléchargement (steamapps/appmanifest_*.acf de chaque disque de jeux) ;
   - Heroic : jeux Epic, GOG et Amazon (store_cache/*_library.json) et leur installation ;
-  - Ubisoft Connect installé par l'outil de compatibilité : les jeux installés seulement (registre
-    du préfixe). Ce que le compte possède n'y est pas lisible : pour installer, il faut le lanceur.
+  - Ubisoft Connect et EA App installés par l'outil de compatibilité : les jeux installés (registre ou
+    dossiers du préfixe). Ce que le compte possède n'est plus lisible sur le disque (cache chiffré) :
+    seule exception à la règle ci-dessus, la personne se connecte une fois dans notre fenêtre et la
+    liste est demandée à l'éditeur, puis gardée (voir comptes.py). Ce module lit la liste gardée.
 
 Jouer ou installer passe toujours par le lanceur du jeu, démarré en arrière-plan : c'est lui qui
 télécharge. Ce module ne dépend pas de Qt.
@@ -21,6 +23,8 @@ import re
 import shutil
 import struct
 import time
+
+import comptes
 
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".cache/aetheros/jeux-steam.json")
@@ -682,46 +686,191 @@ def ubisoft_catalogue(chemin):
     return jeux
 
 
-def ubisoft_jeux():
-    """Les jeux d'Ubisoft Connect, quand il tourne par l'outil de compatibilité : ceux qui sont installés (registre du
-    préfixe) et ceux du compte que le lanceur garde dans son cache."""
-    jeux, compte = [], False
-    for prefixe in sorted(glob.glob(os.path.join(PREFIXES, "*"))):
-        lanceur = next((p for nom in ("UbisoftConnect.exe", "upc.exe")
-                        for p in [_dans_prefixe(prefixe, "C:/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/" + nom)]
+def prefixes_windows():
+    """Les préfixes Windows de ce compte, d'où qu'ils viennent : [(dossier, origine)]. L'origine vaut
+    « exedoctor » (programme installé par AetherOS), « steam:<numéro du jeu> », « heroic », « lutris »,
+    « bottles » ou « wine ». Un lanceur Windows peut se trouver dans n'importe lequel : Ubisoft Connect
+    arrive par exemple avec un jeu Ubisoft acheté sur Steam."""
+    trouves = [(p, "exedoctor") for p in sorted(glob.glob(os.path.join(PREFIXES, "*")))]
+    racine = steam_racine()
+    for disque in (steam_disques(racine) if racine else []):
+        for p in sorted(glob.glob(os.path.join(disque, "steamapps", "compatdata", "*", "pfx"))):
+            trouves.append((p, "steam:" + os.path.basename(os.path.dirname(p))))
+    for motif, origine in (("Games/Heroic/Prefixes/*", "heroic"), ("Games/Heroic/Prefixes/default/*", "heroic"),
+                           ("Games/*", "lutris"), (".var/app/com.usebottles.bottles/data/bottles/bottles/*", "bottles"),
+                           (".local/share/bottles/bottles/*", "bottles"), (".wine", "wine")):
+        trouves += [(p, origine) for p in sorted(glob.glob(os.path.join(HOME, motif)))]
+    vus, gardes = set(), []
+    for p, origine in trouves:
+        reel = os.path.realpath(p)
+        if reel not in vus and os.path.isdir(os.path.join(p, "drive_c")):
+            vus.add(reel)
+            gardes.append((p, origine))
+    return gardes
+
+
+def ubisoft_caches(prefixe, lanceur):
+    """Les fichiers où Ubisoft Connect garde les fiches des jeux du compte, du plus récent au plus ancien.
+    Il les rangeait à côté de son programme (cache/configuration/configurations) ; sur le PC d'Enrix, en
+    décembre 2026, ils sont dans le dossier du compte Windows du préfixe, sous un autre nom :
+    users/steamuser/AppData/Local/Ubisoft Game Launcher/cache/configuration/configurations.vdat."""
+    dossiers = [os.path.join(os.path.dirname(lanceur), "cache", "configuration")]
+    dossiers += glob.glob(os.path.join(prefixe, "drive_c", "users", "*", "AppData", "Local", "Ubisoft Game Launcher",
+                                       "cache", "configuration"))
+    fichiers = [os.path.join(d, nom) for d in dossiers for nom in ("configurations.vdat", "configurations")]
+    fichiers = [f for f in fichiers if os.path.isfile(f)]
+    return sorted(fichiers, key=os.path.getmtime, reverse=True)
+
+
+def ubisoft_lanceurs():
+    """Où Ubisoft Connect est installé : [(préfixe, origine, son programme)], celui d'AetherOS en premier."""
+    trouves = []
+    for prefixe, origine in prefixes_windows():
+        lanceur = next((p for dossier in ("Program Files (x86)", "Program Files")
+                        for nom in ("UbisoftConnect.exe", "upc.exe")
+                        for p in [_dans_prefixe(prefixe, f"C:/{dossier}/Ubisoft/Ubisoft Game Launcher/{nom}")]
                         if p and os.path.isfile(p)), "")
-        if not lanceur:
-            continue
-        try:
-            with open(os.path.join(prefixe, "system.reg"), encoding="utf-8", errors="replace") as f:
-                registre = f.read()
-        except OSError:
-            continue
-        for m in _UBISOFT.finditer(registre):
-            dossier = re.search(r'^"InstallDir"="(.*)"\s*$', m.group(2), re.M | re.I)
-            if not dossier:
-                continue
-            chemin = dossier.group(1).replace("\\\\", "\\").rstrip("\\/")
-            reel = _dans_prefixe(prefixe, chemin)
-            if not reel or not os.path.isdir(reel):
-                continue
-            jeux.append({"cle": f"ubisoft:{m.group(1)}", "source": "ubisoft", "lanceur": "Ubisoft Connect",
-                         "id": m.group(1), "nom": re.split(r"[\\/]", chemin)[-1], "image": "", "etat": "installe",
-                         "part": 1.0, "taille": "", "joue": 0, "dossier": reel, "exe": lanceur})
+        if lanceur:
+            trouves.append((prefixe, origine, lanceur))
+    return trouves
+
+
+def ubisoft_jeux():
+    """Les jeux d'Ubisoft Connect : ceux du compte, que le lanceur garde dans son cache une fois connecté, où
+    qu'il soit installé (par AetherOS, ou venu avec un jeu de Steam, Heroic, Lutris, Bottles) ; et ceux qui sont
+    installés, quand il tourne par l'outil de compatibilité (registre du préfixe). Seul le lanceur d'AetherOS
+    sait lancer et installer : « exe » reste vide tant qu'il n'est pas là."""
+    jeux, compte = [], False
+    lanceurs = ubisoft_lanceurs()
+    le_notre = next((l for _, origine, l in lanceurs if origine == "exedoctor"), "")
+    for prefixe, origine, lanceur in lanceurs:
+        if origine == "exedoctor":
+            try:
+                with open(os.path.join(prefixe, "system.reg"), encoding="utf-8", errors="replace") as f:
+                    registre = f.read()
+            except OSError:
+                registre = ""
+            for m in _UBISOFT.finditer(registre):
+                dossier = re.search(r'^"InstallDir"="(.*)"\s*$', m.group(2), re.M | re.I)
+                if not dossier or any(j["id"] == m.group(1) for j in jeux):
+                    continue
+                chemin = dossier.group(1).replace("\\\\", "\\").rstrip("\\/")
+                reel = _dans_prefixe(prefixe, chemin)
+                if not reel or not os.path.isdir(reel):
+                    continue
+                jeux.append({"cle": f"ubisoft:{m.group(1)}", "source": "ubisoft", "lanceur": "Ubisoft Connect",
+                             "id": m.group(1), "nom": re.split(r"[\\/]", chemin)[-1], "image": "", "etat": "installe",
+                             "part": 1.0, "taille": "", "joue": 0, "dossier": reel, "exe": lanceur})
         # les jeux du compte : leur vrai nom pour ceux qui sont installés, et les autres « à installer »
-        catalogue = ubisoft_catalogue(os.path.join(os.path.dirname(lanceur), "cache", "configuration", "configurations"))
+        catalogue = {}
+        for fichier in ubisoft_caches(prefixe, lanceur):
+            catalogue = ubisoft_catalogue(fichier)
+            if catalogue:
+                break
         compte = compte or bool(catalogue)
-        presents = {j["id"]: j for j in jeux if j["exe"] == lanceur}
+        presents = {j["id"]: j for j in jeux}
         for ident, fiche in catalogue.items():
             if ident in presents:
-                presents[ident]["nom"] = fiche["nom"]
-                presents[ident]["visuels"] = {"affiche": [fiche["image"]] if fiche["image"] else []}
+                if presents[ident]["etat"] == "installe" and not presents[ident].get("visuels"):
+                    presents[ident]["nom"] = fiche["nom"]
+                    presents[ident]["visuels"] = {"affiche": [fiche["image"]] if fiche["image"] else []}
             else:
                 jeux.append({"cle": f"ubisoft:{ident}", "source": "ubisoft", "lanceur": "Ubisoft Connect", "id": ident,
                              "nom": fiche["nom"], "image": "", "visuels": {"affiche": [fiche["image"]] if fiche["image"] else []},
-                             "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": lanceur})
-    etat = {"id": "ubisoft", "nom": "Ubisoft Connect", "etat": "pret" if compte else "installes" if jeux else "absent",
-            "nombre": len(jeux)}
+                             "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": le_notre})
+    # les jeux du compte connecté dans notre fenêtre : la liste gardée par comptes.py. L'éditeur les nomme par
+    # un identifiant d'espace, pas par le numéro du lanceur : on les rapproche des jeux déjà là par leur nom.
+    en_ligne = _du_compte("ubisoft")
+    par_nom = {nom_nu(j["nom"]): j for j in jeux}
+    for fiche in en_ligne["jeux"]:
+        deja = par_nom.get(nom_nu(fiche["nom"]))
+        if deja:
+            if not (deja.get("visuels") or {}).get("affiche"):
+                deja["nom"], deja["visuels"] = fiche["nom"], _visuels_compte(fiche)
+            continue
+        jeux.append({"cle": f"ubisoft:{fiche['id']}", "source": "ubisoft", "lanceur": "Ubisoft Connect", "id": fiche["id"],
+                     "nom": fiche["nom"], "image": "", "visuels": _visuels_compte(fiche), "etat": "a_installer",
+                     "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": le_notre})
+    # pret : les jeux du compte sont connus ; installes : seulement ceux qui sont installés ; deconnecte : le
+    # lanceur est là, sans rien de lisible (cache chiffré ou jamais connecté)
+    etat = {"id": "ubisoft", "nom": "Ubisoft Connect", "nombre": len(jeux), "lanceur": bool(le_notre),
+            "etat": "pret" if compte or en_ligne["connecte"] else "installes" if jeux else "deconnecte" if lanceurs else "absent",
+            "connectable": True, "connecte": en_ligne["connecte"], "compte": en_ligne["compte"], "expiree": en_ligne["expiree"]}
+    return jeux, etat
+
+
+_ROMAINS = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
+
+
+def nom_nu(nom):
+    """Le nom d'un jeu réduit à ce qui le distingue, pour rapprocher « Assassin's Creed® II » (le compte) de
+    « Assassins Creed 2 » (le dossier d'installation)."""
+    mots = re.findall(r"[a-z0-9]+", sans_accents(nom).replace("'", "").replace("’", ""))
+    return "".join(_ROMAINS.get(m, m) for m in mots)
+
+
+def _du_compte(lanceur):
+    """Les jeux du compte de ce lanceur, tels que comptes.py les a gardés à la dernière demande."""
+    try:
+        etat, liste = comptes.etat(lanceur), comptes.gardes(lanceur) or {}
+    except (OSError, ValueError):
+        return {"connecte": False, "compte": "", "expiree": False, "jeux": []}
+    jeux = [f for f in liste.get("jeux", []) if isinstance(f, dict) and f.get("id") and f.get("nom")] if etat["connecte"] else []
+    return {"connecte": etat["connecte"], "compte": etat["compte"], "expiree": etat["expiree"], "jeux": jeux}
+
+
+def _visuels_compte(fiche):
+    visuels = {"affiche": [fiche["image"]] if fiche.get("image") else []}
+    if fiche.get("fond"):
+        visuels["fond"] = [fiche["fond"]]
+    return visuels
+
+
+# --- EA App (par l'outil de compatibilité)
+
+_CONTENU_EA = re.compile(r"<contentID>\s*([\w.:\-]+)\s*</contentID>", re.I)
+
+
+def eaapp_lanceur():
+    """Où l'EA App est installée par AetherOS : (préfixe, son programme), ou ('', '')."""
+    for prefixe, origine in prefixes_windows():
+        if origine != "exedoctor":
+            continue
+        for nom in ("EALauncher.exe", "EADesktop.exe"):
+            exe = _dans_prefixe(prefixe, f"C:/Program Files/Electronic Arts/EA Desktop/EA Desktop/{nom}")
+            if exe and os.path.isfile(exe):
+                return prefixe, exe
+    return "", ""
+
+
+def eaapp_jeux():
+    """Les jeux de l'EA App : ceux qui sont installés dans son préfixe (chaque jeu garde ses identifiants de
+    contenu dans __Installer/installerdata.xml) et ceux du compte connecté dans notre fenêtre. L'EA App lance et
+    installe par la même adresse, avec l'identifiant de contenu."""
+    jeux = []
+    prefixe, exe = eaapp_lanceur()
+    for dossier in sorted(glob.glob(os.path.join(prefixe, "drive_c", "Program Files", "EA Games", "*"))) if prefixe else []:
+        try:
+            with open(os.path.join(dossier, "__Installer", "installerdata.xml"), encoding="utf-8", errors="replace") as f:
+                contenus = list(dict.fromkeys(_CONTENU_EA.findall(f.read(2 << 20))))
+        except OSError:
+            continue
+        if contenus:
+            jeux.append({"cle": f"eaapp:{contenus[0]}", "source": "eaapp", "lanceur": "EA App", "id": contenus[0],
+                         "contenus": contenus, "nom": os.path.basename(dossier), "image": "", "etat": "installe",
+                         "part": 1.0, "taille": "", "joue": 0, "dossier": dossier, "exe": exe})
+    en_ligne = _du_compte("eaapp")
+    for fiche in en_ligne["jeux"]:
+        deja = next((j for j in jeux if fiche["id"] in j["contenus"] or nom_nu(j["nom"]) == nom_nu(fiche["nom"])), None)
+        if deja:
+            deja["nom"], deja["visuels"] = fiche["nom"], _visuels_compte(fiche)
+            continue
+        jeux.append({"cle": f"eaapp:{fiche['id']}", "source": "eaapp", "lanceur": "EA App", "id": fiche["id"],
+                     "contenus": [fiche["id"]], "nom": fiche["nom"], "image": "", "visuels": _visuels_compte(fiche),
+                     "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": exe})
+    etat = {"id": "eaapp", "nom": "EA App", "nombre": len(jeux), "lanceur": bool(exe),
+            "etat": "pret" if en_ligne["connecte"] else "installes" if jeux else "deconnecte" if exe else "absent",
+            "connectable": True, "connecte": en_ligne["connecte"], "compte": en_ligne["compte"], "expiree": en_ligne["expiree"]}
     return jeux, etat
 
 
@@ -731,10 +880,34 @@ def sans_accents(texte):
     return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
 
 
+REGLAGE = os.path.join(HOME, ".config/aetheros/jeux.json")
+
+
+def comptes_coches():
+    """Les lanceurs dont on ne veut pas reprendre les jeux du compte : {identifiant: False}. Sans réglage, tous
+    sont repris."""
+    lus = _json(REGLAGE, {})
+    comptes = lus.get("comptes") if isinstance(lus, dict) else None
+    return {str(k): bool(v) for k, v in comptes.items()} if isinstance(comptes, dict) else {}
+
+
+def cocher_compte(ident, actif):
+    """Reprendre ou non, dans la bibliothèque, les jeux du compte de ce lanceur (ceux qui ne sont pas installés)."""
+    lus = _json(REGLAGE, {})
+    lus = lus if isinstance(lus, dict) else {}
+    comptes = dict(comptes_coches(), **{str(ident): bool(actif)})
+    lus["comptes"] = {k: v for k, v in comptes.items() if not v}        # on ne garde que les refus
+    os.makedirs(os.path.dirname(REGLAGE), exist_ok=True)
+    with open(REGLAGE + ".part", "w", encoding="utf-8") as f:
+        json.dump(lus, f, ensure_ascii=False, indent=1)
+    os.replace(REGLAGE + ".part", REGLAGE)
+
+
 def bibliotheque():
-    """Tous les jeux, rangés par nom, et l'état de chaque lanceur."""
+    """Tous les jeux, rangés par nom, et l'état de chaque lanceur. Pour chaque lanceur : « coche » (on reprend
+    les jeux de son compte), « duCompte » (combien il en propose à installer), « nombre » (ceux qui sont montrés)."""
     jeux, sources = [], []
-    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux):
+    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux):
         try:
             trouves, etat = lire()
         except Exception as err:            # un lanceur illisible ne doit pas vider toute la bibliothèque
@@ -742,6 +915,14 @@ def bibliotheque():
                                  "etat": "erreur", "nombre": 0, "erreur": str(err)}
         jeux += trouves
         sources += etat if isinstance(etat, list) else [etat]
+    coches = comptes_coches()
+    for source in sources:
+        les_siens = [j for j in jeux if j["source"] == source["id"]]
+        source["coche"] = coches.get(source["id"], True)
+        source["duCompte"] = sum(1 for j in les_siens if j["etat"] == "a_installer")
+        if not source["coche"]:             # case décochée : seuls ses jeux installés (ou en cours) restent
+            jeux = [j for j in jeux if j["source"] != source["id"] or j["etat"] != "a_installer"]
+        source["nombre"] = sum(1 for j in jeux if j["source"] == source["id"])
     jeux.sort(key=lambda j: sans_accents(j["nom"]))
     return {"jeux": jeux, "sources": sources,
             "installes": sum(1 for j in jeux if j["etat"] == "installe"),
@@ -773,4 +954,12 @@ def commande(jeu, action):
     # Ubisoft Connect : la même adresse lance un jeu installé, ou ouvre la page du jeu avec son téléchargement
     if source == "ubisoft" and ident.isdigit() and action in ("jouer", "installer") and jeu.get("exe"):
         return ["exedoctor", "run", "-y", jeu["exe"], f"uplay://launch/{ident}/0"]
+    # jeu connu par le compte seulement : l'éditeur n'en donne pas le numéro, on ouvre le lanceur lui-même
+    if source == "ubisoft" and action == "installer" and jeu.get("exe"):
+        return ["exedoctor", "run", "-y", jeu["exe"]]
+    # EA App : une seule adresse, qui lance le jeu ou propose de l'installer
+    if source == "eaapp" and action in ("jouer", "installer") and jeu.get("exe"):
+        contenus = [c for c in jeu.get("contenus") or [ident] if re.fullmatch(r"[\w.:\-]+", str(c))]
+        if contenus:
+            return ["exedoctor", "run", "-y", jeu["exe"], f"origin2://game/launch?offerIds={','.join(contenus)}&autoDownload=1"]
     return []

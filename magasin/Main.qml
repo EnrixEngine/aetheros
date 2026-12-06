@@ -96,12 +96,19 @@ ApplicationWindow {
     }
     onFiltreJeuxChanged: majJeux(true)
     onActiveChanged: if (active && biblio) backend.refresh("bibliotheque")
-    // Ce que chaque lanceur apporte, et ce qu'il manque pour voir les autres jeux
-    readonly property string sourcesJeux: {
+    // Ce que chaque lanceur apporte (une case par lanceur dont on sait lire le compte), et ce qu'il manque
+    // pour voir les autres jeux
+    readonly property var sourcesJeux: {
         var s = (backend.data.bibliotheque || {}).sources || [], r = []
         for (var i = 0; i < s.length; i++)
-            if (s[i].nombre > 0) r.push(s[i].nom + " · " + s[i].nombre + (s[i].nombre > 1 ? " jeux" : " jeu"))
-        return r.join("      ")
+            if (s[i].nombre > 0 || s[i].duCompte > 0 || (s[i].connectable && (s[i].connecte || s[i].etat !== "absent"))) r.push(s[i])
+        return r
+    }
+    function texteSource(s) {
+        if (s.coche === false && s.duCompte > 0)
+            return s.nom + " · " + (s.nombre > 0 ? s.nombre + (s.nombre > 1 ? " installés" : " installé") : "compte non repris")
+        if (s.nombre === 0) return s.nom
+        return s.nom + " · " + s.nombre + (s.nombre > 1 ? " jeux" : " jeu")
     }
     readonly property string manqueJeux: {
         var b = backend.data.bibliotheque || {}, s = b.sources || [], r = []
@@ -668,6 +675,53 @@ ApplicationWindow {
         }
     }
 
+    // menu du compte d'un lanceur (les trois points de sa ligne, dans la bibliothèque)
+    Popup {
+        id: menuCompte
+        property var source: ({})
+        function ouvrir(src, p) {
+            source = src
+            x = Math.max(8, Math.min(p.x, win.width - width - 8))
+            y = Math.max(8, Math.min(p.y, win.height - height - 8))
+            open()
+        }
+        function faire(a) {
+            close()
+            if (a === "actualiser") backend.actualiserCompte(source.id)
+            else if (a === "deconnecter") backend.deconnecterCompte(source.id)
+        }
+        width: 250
+        padding: 6
+        readonly property real rayon: 12
+        background: Rectangle { radius: menuCompte.rayon; color: Theme.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: Column {
+            Item {
+                width: menuCompte.width - 12
+                height: 34
+                Label {
+                    x: 10; width: parent.width - 20
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (menuCompte.source.nom || "") + (menuCompte.source.compte ? " · " + menuCompte.source.compte : "")
+                    color: win.inkSoft
+                    font.pixelSize: 12
+                }
+            }
+            Repeater {
+                model: [{ t: "Actualiser les jeux du compte", a: "actualiser" }, { t: "Se déconnecter", a: "deconnecter" }]
+                delegate: Rectangle {
+                    id: ligneCompte
+                    required property var modelData
+                    width: menuCompte.width - 12
+                    height: 32
+                    radius: Theme.rayonDedans(menuCompte.rayon, menuCompte.padding)
+                    color: zoneCompte.containsMouse ? win.veil(0.08) : "transparent"
+                    Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneCompte.modelData.t }
+                    MouseArea { id: zoneCompte; anchors.fill: parent; hoverEnabled: true; onClicked: menuCompte.faire(ligneCompte.modelData.a) }
+                }
+            }
+        }
+    }
+
     // Forcer la manette d'un jeu Steam : Steam réécrit ses réglages en se fermant, il doit donc être
     // fermé pendant qu'on écrit le nôtre. On le dit avant de le faire.
     Connections {
@@ -931,14 +985,132 @@ ApplicationWindow {
             }
 
             // Bibliothèque : ce que chaque lanceur apporte, puis les jaquettes
-            Label {
-                visible: win.biblio && win.sourcesJeux !== ""
+            // Une ligne par lanceur. Une case : cochée, la bibliothèque reprend les jeux de son compte ; décochée,
+            // seuls ses jeux installés restent. Les lanceurs dont le compte ne se lit plus sur le disque (Ubisoft
+            // Connect, EA App) proposent « Se connecter » : la page de l'éditeur s'ouvre dans une fenêtre à nous.
+            Flow {
+                visible: win.biblio && win.sourcesJeux.length > 0
                 Layout.fillWidth: true
                 Layout.rightMargin: 14
                 Layout.topMargin: -6
-                text: win.sourcesJeux
-                color: win.inkSoft
-                font.pixelSize: 12
+                spacing: 22
+                Repeater {
+                    model: win.sourcesJeux
+                    delegate: Row {
+                        id: src
+                        required property var modelData
+                        readonly property bool cochable: modelData.duCompte > 0
+                        readonly property bool coche: modelData.coche !== false
+                        readonly property bool occupe: backend.comptesOccupes.indexOf(modelData.id) >= 0
+                        readonly property bool aConnecter: modelData.connectable === true && (!modelData.connecte || modelData.expiree === true)
+                        height: 22
+                        spacing: 8
+                        Item {
+                            id: caseSrc
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitWidth: ligneSrc.implicitWidth
+                            implicitHeight: 22
+                            width: implicitWidth; height: implicitHeight
+                            activeFocusOnTab: src.cochable
+                            Accessible.role: src.cochable ? Accessible.CheckBox : Accessible.StaticText
+                            Accessible.name: src.cochable ? "Reprendre les jeux du compte " + src.modelData.nom : win.texteSource(src.modelData)
+                            Accessible.checked: src.coche
+                            Keys.onSpacePressed: if (src.cochable) backend.cocherCompte(src.modelData.id, !src.coche)
+                            Row {
+                                id: ligneSrc
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+                                Rectangle {
+                                    visible: src.cochable
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 16; height: 16; radius: 5
+                                    color: src.coche ? Theme.teinte(win.accent, 0.22) : "transparent"
+                                    border.width: 1
+                                    border.color: src.coche ? Theme.teinte(win.accent, 0.7) : win.veil(zoneSrc.containsMouse || caseSrc.activeFocus ? 0.4 : 0.22)
+                                    Canvas {
+                                        anchors.fill: parent
+                                        visible: src.coche
+                                        onVisibleChanged: requestPaint()
+                                        onPaint: {
+                                            var c = getContext("2d"); c.reset()
+                                            c.strokeStyle = win.accentInk; c.lineWidth = 1.8; c.lineCap = "round"; c.lineJoin = "round"
+                                            c.beginPath(); c.moveTo(4, 8.4); c.lineTo(7, 11.2); c.lineTo(12, 5.2); c.stroke()
+                                        }
+                                    }
+                                }
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: win.texteSource(src.modelData)
+                                    color: zoneSrc.containsMouse && src.cochable ? win.ink : win.inkSoft
+                                    font.pixelSize: 12
+                                }
+                            }
+                            MouseArea {
+                                id: zoneSrc
+                                anchors.fill: parent
+                                enabled: src.cochable
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.cocherCompte(src.modelData.id, !src.coche)
+                            }
+                            ToolTip.visible: zoneSrc.containsMouse && src.cochable
+                            ToolTip.delay: 600
+                            ToolTip.text: (src.modelData.compte ? "Compte " + src.modelData.compte + ". " : "")
+                                          + (src.coche ? "Décocher : ne garder que les jeux installés de ce lanceur" : "Cocher : reprendre aussi les jeux de votre compte, à installer")
+                        }
+                        // compte à connecter (ou à reconnecter quand l'éditeur ne veut plus de la session)
+                        Label {
+                            id: lienSrc
+                            visible: src.aConnecter
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: src.occupe ? "connexion en cours…" : src.modelData.expiree ? "Se reconnecter" : "Se connecter"
+                            color: src.occupe ? win.inkFaint : win.accentInk
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            font.underline: zoneLien.containsMouse && !src.occupe
+                            activeFocusOnTab: visible && !src.occupe
+                            Accessible.role: Accessible.Button
+                            Accessible.name: text + " à " + src.modelData.nom
+                            Keys.onReturnPressed: if (!src.occupe) backend.connecterCompte(src.modelData.id)
+                            Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienSrc.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                            MouseArea {
+                                id: zoneLien
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                enabled: !src.occupe
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.connecterCompte(src.modelData.id)
+                            }
+                            ToolTip.visible: zoneLien.containsMouse && !src.occupe
+                            ToolTip.delay: 600
+                            ToolTip.text: "Ouvre la page de connexion de l'éditeur. AetherOS ne voit pas votre mot de passe."
+                        }
+                        // compte connecté : actualiser la liste, se déconnecter
+                        Item {
+                            id: plusSrc
+                            visible: src.modelData.connecte === true
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22; height: 22
+                            activeFocusOnTab: visible
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Compte " + src.modelData.nom
+                            function ouvrir() { menuCompte.ouvrir(src.modelData, plusSrc.mapToItem(null, 0, plusSrc.height + 4)) }
+                            Keys.onReturnPressed: ouvrir()
+                            Rectangle { anchors.fill: parent; radius: 6; color: win.veil(zonePlus.containsMouse || menuCompte.source.id === src.modelData.id && menuCompte.visible ? 0.09 : 0); border.width: plusSrc.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 2.5
+                                opacity: src.occupe ? 0.35 : 1
+                                Repeater { model: 3; delegate: Rectangle { width: 3; height: 3; radius: 1.5; color: win.inkSoft } }
+                            }
+                            MouseArea { id: zonePlus; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: plusSrc.ouvrir() }
+                            ToolTip.visible: zonePlus.containsMouse && !menuCompte.visible
+                            ToolTip.delay: 600
+                            ToolTip.text: src.occupe ? "La liste des jeux est redemandée…" : "Compte " + (src.modelData.compte || src.modelData.nom)
+                        }
+                    }
+                }
             }
             Label {
                 visible: win.biblio && win.manqueJeux !== "" && (win.d.jeux || []).length > 0
