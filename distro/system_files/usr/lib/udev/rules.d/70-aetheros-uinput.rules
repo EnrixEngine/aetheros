@@ -1,0 +1,4 @@
+# Le compte assis devant le PC peut créer un périphérique d'entrée virtuel : c'est par là que
+# /usr/libexec/aetheros-passage fait passer la souris entre deux écrans de tailles différentes.
+# (Steam pose la même règle pour ses manettes ; celle-ci ne dépend pas de lui.)
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

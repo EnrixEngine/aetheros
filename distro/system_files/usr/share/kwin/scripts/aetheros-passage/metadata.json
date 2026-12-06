@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "aetheros-passage",
+        "Name": "Passage de la souris entre écrans",
+        "Description": "Quand deux écrans voisins n'ont pas la même taille, la souris passe quand même de l'un à l'autre au lieu de buter là où les bords ne se touchent pas.",
+        "Icon": "preferences-desktop-display",
+        "Version": "1.0",
+        "License": "GPL-3.0-or-later",
+        "Authors": [{ "Name": "AetherOS" }]
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -127,6 +127,18 @@ if grep -rqs '^EdgeBarrier=\|^CornerBarrier=' /usr/share/kde-settings/kde-profil
     echo "kwinrc : le profil de Fedora règle déjà la retenue du pointeur, le nôtre ne s'appliquerait pas" >&2; exit 1
 fi
 
+# Écrans de tailles différentes : la souris passe quand même de l'un à l'autre (script de KWin
+# « aetheros-passage » et son service, qui pose le pointeur par un périphérique virtuel). Réglable
+# dans Paramètres > Affichage.
+chmod 755 /usr/libexec/aetheros-passage
+python3 -m py_compile /usr/libexec/aetheros-passage
+python3 -c 'import json; m = json.load(open("/usr/share/kwin/scripts/aetheros-passage/metadata.json")); assert m["KPlugin"]["Id"] == "aetheros-passage"'
+test -s /usr/share/kwin/scripts/aetheros-passage/contents/code/main.js
+kwriteconfig6 --file /etc/xdg/kwinrc --group Plugins --key aetheros-passageEnabled true
+grep -A4 '^\[Plugins\]' /etc/xdg/kwinrc | grep -q '^aetheros-passageEnabled=true'
+ls /usr/share/kwin/scripts | head -20
+grep -rs 'uinput' /usr/lib/udev/rules.d/ | head -5 || true
+
 # Verr. maj comme sous Windows sur les claviers AZERTY : l'option « aetheros:verrmaj » de /etc/xkb
 # (posée par /usr/libexec/aetheros-clavier à l'ouverture de session) doit se compiler avec le
 # clavier français de cette version, et laisser les autres dispositions comme elles étaient.

@@ -1433,6 +1433,17 @@ ApplicationWindow {
                     Pill { visible: win.d.affichage.attente === true; text: "Annuler"; onClicked: backend.annulerDisposition() }
                     Pill { visible: win.d.affichage.attente === true; text: "Appliquer"; primary: true; onClicked: backend.appliquerDisposition() }
                 }
+                Rectangle { visible: passageLigne.visible; Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20; implicitHeight: 1; color: win.veil(0.06) }
+                SettingRow {
+                    id: passageLigne
+                    readonly property var r: win.d.affichage.passage || ({})
+                    visible: r.possible === true
+                    last: true
+                    title: "Passage de la souris entre les écrans"
+                    sub: "Elle passe à l'écran voisin même là où leurs bords ne se touchent pas"
+                    glyph: "M3 10h9M9.200 6.800l3.200 3.200-3.200 3.200M15.500 4.500v11"
+                    Toggle { on: passageLigne.r.actif === true; onToggled: value => backend.setPassage(value) }
+                }
             }
             Repeater {
                 model: montres

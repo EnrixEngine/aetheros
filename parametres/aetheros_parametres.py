@@ -508,7 +508,20 @@ def load_affichage():
             "hdr": bool(o.get("hdr")),
         })
     return {"outputs": outputs, "ecrans": [e for e in branches if e["enabled"]],
-            "eteints": [e for e in branches if not e["enabled"]], "attente": False}
+            "eteints": [e for e in branches if not e["enabled"]], "attente": False, "passage": passage()}
+
+
+PASSAGE = "/usr/share/kwin/scripts/aetheros-passage/metadata.json"
+
+
+def passage():
+    """Le passage de la souris entre écrans de tailles différentes (script de KWin « aetheros-passage ») :
+    {"possible", "actif"}."""
+    if not os.path.exists(PASSAGE):
+        return {"possible": False, "actif": False}
+    valeur = sh(["kreadconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "aetheros-passageEnabled",
+                 "--default", "true"], 5)[1]
+    return {"possible": True, "actif": valeur.strip().lower() != "false"}
 
 
 # ---- disposition des écrans : où tombe un écran qu'on lâche, sans trou ni chevauchement
@@ -1771,6 +1784,21 @@ class Backend(QObject):
     @Slot()
     def annulerDisposition(self):
         self._thread(self._load, "affichage")
+
+    @Slot(bool)
+    def setPassage(self, actif):
+        def job():
+            ok = sh(["kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "aetheros-passageEnabled",
+                     "--type", "bool", "true" if actif else "false"], 8)[0] == 0
+            # KWin relit ses réglages : il charge ou décharge le script aussitôt
+            sh(KWIN_ENTREE + ["call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure"], 8)
+            if not actif:       # le pointeur virtuel n'a plus de raison d'être
+                sh(KWIN_ENTREE + ["call", "--auto-start=no", "org.aetheros.Passage", "/org/aetheros/Passage",
+                                  "org.aetheros.Passage", "Quitter"], 5)
+            if not ok:
+                self._said.emit("Le réglage n'a pas pu être changé.", "bad")
+            self._load("affichage")
+        self._thread(job)
 
     @Slot(str)
     def setPrincipal(self, nom):

@@ -1,0 +1,142 @@
+#!/usr/bin/python3
+"""Passage de la souris entre écrans de tailles différentes (service de session d'AetherOS).
+
+Le script de KWin « aetheros-passage » voit le pointeur buter sur un bord d'écran sans voisin et
+demande ici de le poser sur l'écran d'à côté. Sous Wayland, seul un périphérique d'entrée peut
+déplacer le pointeur : ce service en crée un, virtuel (uinput), à position absolue, que KWin
+étend sur tout le bureau comme la souris d'une machine virtuelle.
+
+    org.aetheros.Passage  /org/aetheros/Passage
+        Pret()            crée le pointeur virtuel (appelé par le script à son chargement)
+        Aller("x y L H")  pose le pointeur au point (x, y) d'un bureau de L × H points
+        Quitter()         retire le pointeur virtuel et arrête le service
+
+Lancé à la demande par le bus de session. Sans accès à /dev/uinput, il ne fait rien.
+"""
+import fcntl
+import os
+import struct
+import sys
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+NOM = "org.aetheros.Passage"
+CHEMIN = "/org/aetheros/Passage"
+INTERFACE = """<node><interface name="org.aetheros.Passage">
+  <method name="Pret"><arg type="b" name="ok" direction="out"/></method>
+  <method name="Aller"><arg type="s" name="ou" direction="in"/><arg type="b" name="ok" direction="out"/></method>
+  <method name="Quitter"/>
+</interface></node>"""
+
+UINPUT = os.environ.get("AETHEROS_UINPUT", "/dev/uinput")
+APPAREIL = b"AetherOS passage entre ecrans"
+ETENDUE = 65535
+# <linux/uinput.h>, <linux/input-event-codes.h>
+UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045567
+UI_DEV_SETUP, UI_ABS_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY = 0x405C5503, 0x401C5504, 0x5501, 0x5502
+EV_SYN, EV_KEY, EV_ABS, ABS_X, ABS_Y, BTN_LEFT, BUS_VIRTUAL = 0, 1, 3, 0, 1, 0x110, 6
+
+
+def valeur(point, taille, alterne):
+    """La valeur à envoyer pour tomber dans le point demandé d'un axe de « taille » points.
+    KWin calcule position = valeur × taille / (ETENDUE + 1). Le noyau jette une valeur identique à
+    la précédente : « alterne » en choisit une autre, dans le même point, d'un saut à l'autre."""
+    point = max(0, min(taille - 1, point))
+    basse = -(-point * (ETENDUE + 1) // taille)                 # arrondi vers le haut
+    haute = -(-(point + 1) * (ETENDUE + 1) // taille) - 1
+    return min(basse + (1 if alterne and haute > basse else 0), ETENDUE)
+
+
+def evenements(x, y, largeur, hauteur, alterne):
+    """Les octets à écrire dans uinput pour poser le pointeur en (x, y)."""
+    un = lambda genre, code, v: struct.pack("llHHi", 0, 0, genre, code, v)  # noqa: E731
+    return (un(EV_ABS, ABS_X, valeur(x, largeur, alterne)) + un(EV_ABS, ABS_Y, valeur(y, hauteur, alterne))
+            + un(EV_SYN, 0, 0))
+
+
+def lire(texte):
+    """« x y L H » → quatre entiers plausibles, ou None."""
+    try:
+        x, y, largeur, hauteur = (int(m) for m in texte.split())
+    except ValueError:
+        return None
+    if not (0 < largeur <= 32768 and 0 < hauteur <= 32768 and 0 <= x < largeur and 0 <= y < hauteur):
+        return None
+    return x, y, largeur, hauteur
+
+
+class Pointeur:
+    def __init__(self):
+        self.fd, self.alterne = -1, False
+
+    def creer(self):
+        if self.fd >= 0:
+            return True
+        try:
+            fd = os.open(UINPUT, os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError as e:
+            print(f"pointeur virtuel impossible ({UINPUT}) : {e}", file=sys.stderr)
+            return False
+        try:
+            fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+            fcntl.ioctl(fd, UI_SET_KEYBIT, BTN_LEFT)       # un bouton : le système y voit une souris, pas une tablette
+            fcntl.ioctl(fd, UI_SET_EVBIT, EV_ABS)
+            for axe in (ABS_X, ABS_Y):
+                fcntl.ioctl(fd, UI_SET_ABSBIT, axe)
+                fcntl.ioctl(fd, UI_ABS_SETUP, struct.pack("HHiiiiii", axe, 0, 0, 0, ETENDUE, 0, 0, 0))
+            fcntl.ioctl(fd, UI_DEV_SETUP, struct.pack("HHHH80sI", BUS_VIRTUAL, 0xAE05, 0x0001, 1, APPAREIL, 0))
+            fcntl.ioctl(fd, UI_DEV_CREATE)
+        except OSError as e:
+            print(f"pointeur virtuel refusé : {e}", file=sys.stderr)
+            os.close(fd)
+            return False
+        self.fd = fd
+        return True
+
+    def aller(self, x, y, largeur, hauteur):
+        if not self.creer():
+            return False
+        self.alterne = not self.alterne
+        try:
+            os.write(self.fd, evenements(x, y, largeur, hauteur, self.alterne))
+        except OSError as e:
+            print(f"saut non envoyé : {e}", file=sys.stderr)
+            return False
+        return True
+
+    def retirer(self):
+        if self.fd >= 0:
+            try:
+                fcntl.ioctl(self.fd, UI_DEV_DESTROY)
+            except OSError:
+                pass
+            os.close(self.fd)
+            self.fd = -1
+
+
+def main():
+    pointeur, boucle = Pointeur(), GLib.MainLoop()
+
+    def appel(_bus, _qui, _chemin, _interface, methode, parametres, reponse):
+        if methode == "Pret":
+            reponse.return_value(GLib.Variant("(b)", (pointeur.creer(),)))
+        elif methode == "Aller":
+            ou = lire(parametres.unpack()[0])
+            reponse.return_value(GLib.Variant("(b)", (bool(ou) and pointeur.aller(*ou),)))
+        else:
+            reponse.return_value(None)
+            GLib.idle_add(boucle.quit)
+
+    def pris(bus, _nom):
+        bus.register_object(CHEMIN, Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0], appel, None, None)
+
+    Gio.bus_own_name(Gio.BusType.SESSION, NOM, Gio.BusNameOwnerFlags.NONE, pris, None, lambda *_: boucle.quit())
+    boucle.run()
+    pointeur.retirer()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
