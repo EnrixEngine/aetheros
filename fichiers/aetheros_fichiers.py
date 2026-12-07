@@ -679,6 +679,11 @@ class Backend(QObject):
     def premierChoisi(self):
         return next((i for i, f in enumerate(self._entrees.fiches) if f["choisi"]), -1)
 
+    @Slot(result=str)
+    def nomChoisi(self):
+        """Le nom du premier élément choisi (pour le dire dans une demande de confirmation)."""
+        return next((f["nom"] for f in self._entrees.fiches if f["choisi"]), "")
+
     def _choisis(self):
         return [f["chemin"] for f in self._entrees.fiches if f["choisi"]]
 
@@ -983,6 +988,41 @@ class Backend(QObject):
             n = len(chemins)
             self._fini.emit(f"{n} élément{'s' if n > 1 else ''} dans la corbeille." if code == 0
                             else "Tout n'a pas pu aller à la corbeille." + (f" ({erreur.splitlines()[-1]})" if erreur else ""))
+        threading.Thread(target=travail, daemon=True).start()
+
+    @Slot()
+    def supprimerDefinitivement(self):
+        """Supprime la sélection pour de bon, sans passer par la corbeille (Maj+Suppr ; la fenêtre le demande
+        d'abord). Dans la corbeille : supprime les éléments choisis."""
+        if self._lieu == CEPC or self._travail["texte"]:
+            return
+        dans_corbeille = self._lieu == CORBEILLE
+        fiches = [f for f in self._entrees.fiches if f["choisi"]]
+        if not fiches:
+            return
+        self._on_avance("Suppression…", -1)
+
+        def travail():
+            rates = 0
+            for f in fiches:
+                chemin = f["chemin"]
+                try:
+                    if os.path.isdir(chemin) and not os.path.islink(chemin):
+                        shutil.rmtree(chemin)
+                    else:
+                        os.unlink(chemin)
+                    if dans_corbeille:
+                        try:
+                            os.unlink(os.path.join(CORBEILLE_INFOS, f["nom"] + ".trashinfo"))
+                        except OSError:
+                            pass
+                except OSError:
+                    rates += 1
+            n = len(fiches) - rates
+            if rates:
+                self._fini.emit("Tout n'a pas pu être supprimé." if n else "La suppression a échoué : vérifiez que vous avez le droit de modifier ce dossier.")
+            else:
+                self._fini.emit(f"{n} élément{'s' if n > 1 else ''} supprimé{'s' if n > 1 else ''} définitivement.")
         threading.Thread(target=travail, daemon=True).start()
 
     @Slot()

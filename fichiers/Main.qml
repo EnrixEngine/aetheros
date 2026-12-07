@@ -111,6 +111,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+X"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus; onActivated: backend.couper() }
     Shortcut { sequence: "Ctrl+V"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus; onActivated: backend.coller() }
     Shortcut { sequence: "Delete"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus; onActivated: backend.supprimer() }
+    Shortcut { sequence: "Shift+Delete"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus && !confirmation.opened; onActivated: confirmation.demander("definitif") }
     Shortcut { sequence: "F2"; enabled: win.e.seul && !win.corbeille; onActivated: win.renommerChoisi() }
     Shortcut { sequence: "Escape"; onActivated: { if (win.renomme >= 0) win.renomme = -1; else if (saisie.visible) saisie.visible = false; else if (recherche.text !== "") recherche.text = ""; else backend.rienChoisir() } }
     function renommerChoisi() {
@@ -295,13 +296,13 @@ ApplicationWindow {
         }
         readonly property var actions: {
             if (win.corbeille)
-                return surEntree ? [{ t: "Remettre en place", a: "restaurer" }] : [{ t: "Vider la corbeille", a: "vider" }]
+                return surEntree ? [{ t: "Restaurer", a: "restaurer" }, { t: "Supprimer définitivement", a: "definitif", r: "Maj+Suppr" }] : [{ t: "Vider la corbeille", a: "vider" }]
             var liste = []
             if (surEntree) {
                 if (win.e.seul) liste.push({ t: "Ouvrir", a: "ouvrir" })
                 liste.push({ t: "Couper", a: "couper", r: "Ctrl+X" }, { t: "Copier", a: "copier", r: "Ctrl+C" })
                 if (win.e.seul) liste.push({ t: "Renommer", a: "renommer", r: "F2" })
-                liste.push({ t: "Mettre à la corbeille", a: "supprimer", r: "Suppr" })
+                liste.push({ t: "Supprimer", a: "supprimer", r: "Suppr" }, { t: "Supprimer définitivement", a: "definitif", r: "Maj+Suppr" })
             } else {
                 liste.push({ t: "Nouveau dossier", a: "nouveau", ok: backend.ecriture }, { t: "Coller", a: "coller", r: "Ctrl+V", ok: backend.ecriture && backend.aColler },
                            { t: "Tout sélectionner", a: "tout", r: "Ctrl+A" },
@@ -323,7 +324,8 @@ ApplicationWindow {
             else if (a === "caches") backend.setCaches(!win.e.caches)
             else if (a === "fenetre") backend.nouvelleFenetre()
             else if (a === "restaurer") backend.restaurer()
-            else if (a === "vider") confirmation.open()
+            else if (a === "vider") confirmation.demander("vider")
+            else if (a === "definitif") confirmation.demander("definitif")
         }
         width: 250
         padding: 6
@@ -341,37 +343,60 @@ ApplicationWindow {
                     radius: Theme.rayonDedans(menu.rayon, menu.padding)
                     color: zoneMenu.containsMouse && possible ? win.veil(0.08) : "transparent"
                     opacity: possible ? 1 : 0.4
-                    Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.t; color: ligneMenu.modelData.a === "vider" ? Theme.red : win.ink }
+                    Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.t; color: ligneMenu.modelData.a === "vider" || ligneMenu.modelData.a === "definitif" ? Theme.red : win.ink }
                     Label { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.r || ""; color: win.inkFaint; font.pixelSize: 11 }
                     MouseArea { id: zoneMenu; anchors.fill: parent; hoverEnabled: true; onClicked: if (ligneMenu.possible) menu.faire(ligneMenu.modelData.a) }
                 }
             }
         }
     }
-    // vider la corbeille ne se défait pas : on le demande
+    // vider la corbeille ou supprimer sans la corbeille (Maj+Suppr) ne se défait pas : on le demande
     Popup {
         id: confirmation
+        objectName: "confirmation"
+        property string quoi: "vider"           // vider | definitif
+        property string nom: ""
+        property int nombre: 0
+        function demander(q) {
+            if (q === "definitif") {
+                if (win.e.choisis < 1 || win.cepc || win.occupe) return
+                nombre = win.e.choisis
+                nom = nombre === 1 ? backend.nomChoisi() : ""
+            }
+            quoi = q
+            open()
+            oui.forceActiveFocus()
+        }
+        function faire() {
+            close()
+            if (quoi === "vider") backend.viderCorbeille()
+            else backend.supprimerDefinitivement()
+        }
         anchors.centerIn: Overlay.overlay
         modal: true
-        width: 380
+        width: 420
         padding: 22
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
         background: Rectangle { radius: Theme.rayonPanneau; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
         contentItem: ColumnLayout {
             spacing: 8
-            Label { text: "Vider la corbeille ?"; font.pixelSize: 16; font.weight: Font.DemiBold }
-            Label { text: "Ce qu'elle contient sera supprimé pour de bon."; color: win.inkSoft; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Label { text: confirmation.quoi === "vider" ? "Vider la corbeille ?" : "Supprimer définitivement ?"; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Label {
+                objectName: "confirmationTexte"
+                text: confirmation.quoi === "vider" ? "Ce qu'elle contient sera supprimé définitivement."
+                    : (confirmation.nombre === 1 ? "« " + confirmation.nom + " » sera supprimé" : "Ces " + confirmation.nombre + " éléments seront supprimés")
+                      + " définitivement, sans passer par la corbeille."
+                color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+            }
             RowLayout {
                 Layout.topMargin: 12
                 Layout.alignment: Qt.AlignRight
                 spacing: 10
                 Bouton { texte: "Annuler"; onActive: confirmation.close() }
-                Bouton { texte: "Vider"; alerte: true; onActive: { confirmation.close(); backend.viderCorbeille() } }
+                Bouton { id: oui; objectName: "confirmationOui"; texte: confirmation.quoi === "vider" ? "Vider" : "Supprimer"; alerte: true; onActive: confirmation.faire(); Keys.onReturnPressed: confirmation.faire(); Keys.onEnterPressed: confirmation.faire() }
             }
         }
     }
-
-    // « Enregistrer » sur un nom déjà pris : c'est l'application qui écrira le fichier, on demande avant
     Popup {
         id: remplacement
         property string nom: ""
@@ -622,7 +647,7 @@ ApplicationWindow {
                 spacing: 2
                 Label { text: backend.titre; font.pixelSize: 21; font.weight: Font.DemiBold; Layout.fillWidth: true }
                 Bouton { visible: win.corbeille; texte: "Remettre en place"; enabled: win.e.choisis > 0; onActive: backend.restaurer() }
-                Bouton { visible: win.corbeille; texte: "Vider la corbeille"; alerte: true; enabled: win.e.compte > 0 && !win.occupe; Layout.leftMargin: 8; onActive: confirmation.open() }
+                Bouton { visible: win.corbeille; texte: "Vider la corbeille"; alerte: true; enabled: win.e.compte > 0 && !win.occupe; Layout.leftMargin: 8; onActive: confirmation.demander("vider") }
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.nouveau; nom: "Nouveau dossier (Ctrl+Maj+N)"; enabled: backend.ecriture; onActive: backend.nouveauDossier() }
                 Rectangle { visible: !win.cepc && !win.corbeille; Layout.leftMargin: 6; Layout.rightMargin: 6; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.couper; nom: "Couper (Ctrl+X)"; enabled: win.e.choisis > 0; onActive: backend.couper() }

@@ -10,6 +10,10 @@ n'est fait qu'une fois, pour ne pas revenir sur un réglage que l'utilisateur a 
    ressort en glissant quand la souris touche le bas de l'écran (« esquiver les fenêtres »).
 2. Dans la barre, le raccourci de Steam laisse sa place à « Jeux », la bibliothèque qui rassemble les
    jeux de tous les lanceurs. Rien n'est ajouté si le raccourci de Steam avait été retiré.
+3. La zone de notification ne garde que le réseau, le son, l'énergie, les notifications, le presse-papiers,
+   les clés et disques branchés et le témoin de la caméra : les autres entrées de KDE (météo, coffres-forts,
+   KDE Connect, écrans, luminosité, Bluetooth, imprimantes…) en sortent, tout cela se règle dans nos
+   Paramètres. Les icônes des applications ne sont pas touchées.
 """
 import os
 import subprocess
@@ -29,9 +33,20 @@ JEUX = """panels().forEach(function (p) { p.widgetIds.forEach(function (i) {
     w.writeConfig("launchers", l)
     w.reloadConfig()
 }) })"""
+ZONE = """panels().forEach(function (p) { p.widgetIds.forEach(function (i) {
+    var w = p.widgetById(i)
+    if (w.type !== "org.kde.plasma.systemtray") return
+    var id = w.readConfig("SystrayContainmentId")
+    var t = id && desktopById(id) ? desktopById(id) : w
+    t.currentConfigGroup = ["General"]
+    t.writeConfig("extraItems", ["org.kde.plasma.networkmanagement", "org.kde.plasma.volume", "org.kde.plasma.battery",
+        "org.kde.plasma.notifications", "org.kde.plasma.clipboard", "org.kde.plasma.devicenotifier", "org.kde.plasma.cameraindicator"])
+    t.reloadConfig()
+}) })"""
 CHANGEMENTS = {
     1: 'panels().forEach(function (p) { if (p.hiding === "none" && %s) p.hiding = "dodgewindows" })' % BARRE,
     2: JEUX,
+    3: ZONE,
 }
 
 

@@ -49,21 +49,46 @@ tray.writeConfig("shownItems", [
     "org.kde.plasma.battery",
     "org.kde.plasma.notifications"
 ])
-tray.writeConfig("hiddenItems", [
-    "org.kde.plasma.bluetooth",
-    "org.kde.plasma.brightness",
+// Seuls ces éléments existent dans la zone : pas d'entrées de KDE derrière la flèche (météo, coffres-forts,
+// KDE Connect, écrans, luminosité…), tout cela se règle dans nos Paramètres. Le presse-papiers reste, caché :
+// c'est lui qui garde ce qu'on a copié (Windows+V). Les icônes des applications (Steam, Discord…) restent.
+// Pour un compte déjà créé : /usr/libexec/aetheros-bureau-maj (changement n° 3).
+tray.writeConfig("extraItems", [
+    "org.kde.plasma.networkmanagement",
+    "org.kde.plasma.volume",
+    "org.kde.plasma.battery",
+    "org.kde.plasma.notifications",
     "org.kde.plasma.clipboard",
     "org.kde.plasma.devicenotifier",
-    "org.kde.plasma.mediacontroller",   // remplacé par le lecteur AetherOS
+    "org.kde.plasma.cameraindicator"
+])
+// connus : Plasma n'ajoute de lui-même que les éléments qu'il ne connaît pas encore
+tray.writeConfig("knownItems", [
+    "org.kde.plasma.networkmanagement",
+    "org.kde.plasma.volume",
+    "org.kde.plasma.battery",
+    "org.kde.plasma.notifications",
+    "org.kde.plasma.clipboard",
+    "org.kde.plasma.devicenotifier",
+    "org.kde.plasma.cameraindicator",
+    "org.kde.plasma.bluetooth",
+    "org.kde.plasma.brightness",
+    "org.kde.plasma.mediacontroller",
     "org.kde.plasma.keyboardlayout",
     "org.kde.plasma.keyboardindicator",
     "org.kde.plasma.manage-inputmethod",
     "org.kde.plasma.printmanager",
     "org.kde.plasma.vault",
-    "org.kde.plasma.cameraindicator",
     "org.kde.plasma.weather",
+    "org.kde.plasma.nightcolorcontrol",
+    "org.kde.plasma.powerprofiles",
     "org.kde.kscreen",
-    "org.kde.kdeconnect",
+    "org.kde.kdeconnect"
+])
+tray.writeConfig("hiddenItems", [
+    "org.kde.plasma.clipboard",
+    "org.kde.plasma.devicenotifier",
+    "org.kde.plasma.cameraindicator",
     "steam"
 ])
 tray.reloadConfig()
