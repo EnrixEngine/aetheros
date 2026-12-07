@@ -45,7 +45,9 @@ python3 -m py_compile /usr/share/aetheros/notes/aetheros_notes.py
 # Mots de passe : notre coffre local, sur un fichier KeePass tenu par KeePassXC
 install -d /usr/share/aetheros/coffre
 install -m644 /ctx/coffre/*.py /ctx/coffre/*.qml /usr/share/aetheros/coffre/
-python3 -m py_compile /usr/share/aetheros/coffre/aetheros_coffre.py /usr/share/aetheros/coffre/moteur.py
+python3 -m py_compile /usr/share/aetheros/coffre/aetheros_coffre.py /usr/share/aetheros/coffre/moteur.py /usr/share/aetheros/coffre/saisie.py
+# la saisie automatique parle au portail du bureau par la bibliothèque GLib du système
+python3 -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio, GLib'
 # un vrai coffre créé, rempli, changé et relu avec le KeePassXC de cette image : s'il répond autrement que prévu, on s'arrête ici
 essai_coffre="$(mktemp -d)"
 HOME="$essai_coffre" python3 /usr/share/aetheros/coffre/moteur.py --essai

@@ -163,8 +163,9 @@ def _instant(texte):
 
 def analyser(xml):
     """Le contenu d'un export de KeePassXC : {"nom", "corbeille", "dossiers", "fiches"}. Une fiche :
-    {"cle": chemin, "dossier", "titre", "identifiant", "mdp", "url", "notes", "modifie", "corbeille", "riche",
-    "fige"}. `riche` : pièces jointes, code à usage unique ou champs en plus, que nous ne montrons pas mais que
+    {"cle": chemin, "dossier", "titre", "identifiant", "mdp", "url", "notes", "modifie", "mdp_depuis", "corbeille",
+    "riche", "fige"}. `mdp_depuis` : depuis quand le mot de passe a sa valeur actuelle (lu dans l'historique que
+    KeePassXC garde à chaque changement). `riche` : pièces jointes, code à usage unique ou champs en plus, que nous ne montrons pas mais que
     KeePassXC garde ; `fige` : la commande de KeePassXC ne peut pas la désigner (dit pourquoi)."""
     try:
         racine = ET.fromstring(xml)
@@ -185,8 +186,15 @@ def analyser(xml):
                 valeurs[s.findtext("Key") or ""] = s.findtext("Value") or ""
             titre = valeurs.get("Title", "")
             f = {CHAMPS[k]: valeurs.get(k, "") for k in CHAMPS}
+            modifie = _instant(e.findtext("Times/LastModificationTime"))
+            depuis = modifie                # on remonte l'historique tant que le mot de passe était déjà celui-là
+            for ancienne in reversed(e.findall("History/Entry")):
+                passe = next((x.findtext("Value") or "" for x in ancienne.findall("String") if x.findtext("Key") == "Password"), "")
+                if passe != valeurs.get("Password", ""):
+                    break
+                depuis = _instant(ancienne.findtext("Times/LastModificationTime")) or depuis
             f.update(cle=f"{chemin}/{titre}" if chemin else titre, dossier=chemin,
-                     modifie=_instant(e.findtext("Times/LastModificationTime")), corbeille=dedans,
+                     modifie=modifie, mdp_depuis=depuis, corbeille=dedans,
                      riche=bool(e.findall("Binary")) or any(k not in CHAMPS for k in valeurs), fige="")
             if "/" in titre:
                 f["fige"] = "Son nom contient « / » : KeePassXC ne peut pas la modifier d'ici."
@@ -531,7 +539,7 @@ class Coffre:
         self._seance.ajouter(cle, v["identifiant"], v["mdp"] or "", v["url"], v["notes"])
         self.fiches.append({"cle": cle, "dossier": v["dossier"], "titre": v["titre"], "identifiant": v["identifiant"],
                             "mdp": v["mdp"] or "", "url": v["url"], "notes": v["notes"], "modifie": int(time.time()),
-                            "corbeille": False, "riche": False, "fige": ""})
+                            "mdp_depuis": int(time.time()), "corbeille": False, "riche": False, "fige": ""})
         self._apres()
         return cle
 
@@ -564,7 +572,7 @@ class Coffre:
             self._seance.ajouter(nouvelle, neuve["identifiant"], neuve["mdp"], neuve["url"], neuve["notes"])
             self.fiches.append({"cle": nouvelle, "dossier": v["dossier"], "titre": v["titre"], "identifiant": v["identifiant"],
                                 "mdp": neuve["mdp"], "url": v["url"], "notes": v["notes"], "modifie": int(time.time()),
-                                "corbeille": False, "riche": False, "fige": ""})
+                                "mdp_depuis": int(time.time()), "corbeille": False, "riche": False, "fige": ""})
             self._apres()
             return nouvelle
         change = {c: v[c] for c in ("identifiant", "url", "notes") if v[c] != f[c]}
@@ -574,7 +582,7 @@ class Coffre:
             self._seance.modifier(cle, mdp=v["mdp"], **change)
             f.update({c: v[c] for c in ("titre", "identifiant", "url", "notes")})
             if v["mdp"] is not None:
-                f["mdp"] = v["mdp"]
+                f["mdp"], f["mdp_depuis"] = v["mdp"], int(time.time())
             f["cle"] = f"{f['dossier']}/{f['titre']}" if f["dossier"] else f["titre"]
             f["modifie"] = int(time.time())
         if v["dossier"] != f["dossier"]:

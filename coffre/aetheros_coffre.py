@@ -12,7 +12,10 @@ Ce que la fenêtre tient :
     est effacé du presse-papiers après un délai réglable ;
   - le coffre se verrouille seul après un temps sans activité (réglable), quand l'écran se verrouille et
     quand le PC se met en veille ;
-  - une seule fenêtre : la relancer ramène celle qui est ouverte.
+  - une seule fenêtre : la relancer ramène celle qui est ouverte ;
+  - saisie automatique : l'identifiant et le mot de passe sont écrits dans la fenêtre où l'on était, par le
+    portail du bureau (voir saisie.py), après l'accord que le bureau demande lui-même ;
+  - un mot de passe resté le même trop longtemps (délai réglable) est proposé au changement.
 """
 import datetime
 import itertools
@@ -47,10 +50,16 @@ COFFRE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".lo
                       "Mots de passe.kdbx")
 FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
 # verrou : minutes sans activité avant de verrouiller ; efface : secondes avant d'effacer un mot de passe copié (0 : jamais)
-DEFAUT = {"chemin": "", "verrou": 5, "efface": 20, "largeur": 1000, "hauteur": 660}
+# rappel : mois après lesquels on propose de changer un mot de passe (0 : jamais) ; entree : la saisie automatique
+# finit par la touche Entrée ; jeton : l'accord du bureau pour la saisie automatique, retenu d'une fois sur l'autre
+DEFAUT = {"chemin": "", "verrou": 5, "efface": 20, "rappel": 6, "entree": False, "jeton": "", "largeur": 1000, "hauteur": 660}
 VERROUS = (1, 5, 15, 30, 0)
 EFFACES = (10, 20, 45, 0)
+RAPPELS = (3, 6, 12, 0)
+MOIS_EN_SECONDES = 30.44 * 86400
 CORBEILLE = "\x00corbeille"         # le « dossier » choisi quand on regarde la corbeille
+A_CHANGER = "\x00changer"           # … ou les mots de passe à changer
+SAISIE = os.path.join(ICI, "saisie.py")
 NIVEAUX = ("Trop faible", "Faible", "Bon", "Excellent")
 MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
 FILTRES = [{"nom": "Coffres KeePass", "motifs": ["*.kdbx"]}, {"nom": "Tous les fichiers", "motifs": ["*"]}]
@@ -87,6 +96,8 @@ def reglages():
         r["verrou"] = DEFAUT["verrou"]
     if r["efface"] not in EFFACES:
         r["efface"] = DEFAUT["efface"]
+    if r["rappel"] not in RAPPELS:
+        r["rappel"] = DEFAUT["rappel"]
     r["largeur"], r["hauteur"] = max(760, min(6000, r["largeur"])), max(480, min(4000, r["hauteur"]))
     return r
 
@@ -162,6 +173,29 @@ def quand(secondes, maintenant=None):
     return f"le {jour.day}{'er' if jour.day == 1 else ''} {MOIS[jour.month - 1]} {jour.year}"
 
 
+def anciennete(secondes, maintenant=None):
+    """Depuis quand, en mots : « aujourd'hui », « il y a 12 jours », « il y a 7 mois », « il y a 1 an et 2 mois »."""
+    if not secondes:
+        return ""
+    jours = int(((maintenant if maintenant is not None else time.time()) - secondes) // 86400)
+    if jours <= 0:
+        return "aujourd'hui"
+    if jours == 1:
+        return "hier"
+    mois = int(jours * 86400 // MOIS_EN_SECONDES)
+    if mois < 1:
+        return f"il y a {jours} jours"
+    if mois < 12:
+        return f"il y a {mois} mois"
+    ans, reste = divmod(mois, 12)
+    return f"il y a {ans} an{'s' if ans > 1 else ''}" + (f" et {reste} mois" if reste else "")
+
+
+def python_du_systeme():
+    """Le Python qui porte la bibliothèque GLib du système (la saisie automatique s'en sert)."""
+    return os.environ.get("AETHEROS_COFFRE_PYTHON") or ("/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable)
+
+
 def duree_dite(minutes):
     return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
@@ -215,6 +249,8 @@ def main():
         enregistre = Signal(int)            # la fiche est écrite (son numéro) : la fenêtre quitte le formulaire
         fait = Signal(str)                  # une opération demandée par une boîte a réussi (« mdp », « creer »…)
         montrer = Signal()                  # une seconde ouverture du coffre : on ramène cette fenêtre
+        cacher = Signal()                   # saisie automatique : la fenêtre se range, la précédente reprend le clavier
+        _jeton = Signal(str)                # l'accord du bureau pour la saisie automatique, à retenir
         _fini = Signal(str, object, str)    # (quoi, résultat, erreur) : le travail lancé à part a fini
         _choisi = Signal(str, str)          # (quoi, chemin)
 
@@ -241,6 +277,7 @@ def main():
             self._repos.timeout.connect(lambda: self._verrouiller_seul(
                 f"Coffre verrouillé après {duree_dite(self._reglages['verrou'])} sans activité."))
             self._fini.connect(self._on_fini)
+            self._jeton.connect(self._retenir_jeton)
             self._choisi.connect(self._on_choisi)
             self._ecouter_session()
 
@@ -298,7 +335,12 @@ def main():
 
         @Property("QVariantMap", notify=reglagesChanged)
         def reglages(self):
-            return {"verrou": self._reglages["verrou"], "efface": self._reglages["efface"]}
+            return {"verrou": self._reglages["verrou"], "efface": self._reglages["efface"], "rappel": self._reglages["rappel"],
+                    "entree": self._reglages["entree"]}
+
+        @Property("QVariantList", constant=True)
+        def rappels(self):
+            return [{"v": v, "t": "Jamais" if v == 0 else "1 an" if v == 12 else f"{v} mois"} for v in RAPPELS]
 
         @Property("QVariantList", constant=True)
         def verrous(self):
@@ -344,12 +386,29 @@ def main():
 
         @Property(str, notify=vueChanged)
         def groupe(self):
-            """Le dossier regardé ('' : tout le coffre, ou la corbeille si `dansCorbeille`)."""
-            return "" if self._groupe == CORBEILLE else self._groupe
+            """Le dossier regardé ('' : tout le coffre, ou la corbeille si `dansCorbeille`, ou les mots de passe
+            à changer si `vueAChanger`)."""
+            return "" if self._groupe in (CORBEILLE, A_CHANGER) else self._groupe
 
         @Property(bool, notify=vueChanged)
         def dansCorbeille(self):
             return self._groupe == CORBEILLE
+
+        @Property(bool, notify=vueChanged)
+        def vueAChanger(self):
+            return self._groupe == A_CHANGER
+
+        @Slot()
+        def choisirAChanger(self):
+            if self._groupe != A_CHANGER:
+                self._groupe = A_CHANGER
+                self.vueChanged.emit()
+
+        def _a_changer(self, f):
+            """Ce mot de passe est le même depuis plus longtemps que le délai choisi."""
+            mois = self._reglages["rappel"]
+            return bool(mois and f["mdp"] and not f["corbeille"] and f.get("mdp_depuis")
+                        and time.time() - f["mdp_depuis"] >= mois * MOIS_EN_SECONDES)
 
         @Slot(str)
         def choisirDossier(self, chemin):
@@ -364,9 +423,8 @@ def main():
                 self._groupe = CORBEILLE
                 self.vueChanged.emit()
 
-        @staticmethod
-        def _montree(f):
-            return {"no": f["no"], "titre": f["titre"] or "(sans nom)", "identifiant": f["identifiant"], "url": f["url"],
+        def _montree(self, f):
+            return {"no": f["no"], "age": anciennete(f.get("mdp_depuis")) if f["mdp"] else "", "aChanger": self._a_changer(f), "titre": f["titre"] or "(sans nom)", "identifiant": f["identifiant"], "url": f["url"],
                     "dossier": f["dossier"], "notes": f["notes"], "corbeille": f["corbeille"], "fige": f["fige"],
                     "riche": f["riche"], "aMdp": bool(f["mdp"]), "modifie": quand(f["modifie"]),
                     "initiale": (sans_accents(f["titre"]).strip()[:1] or "?").upper()}
@@ -381,6 +439,9 @@ def main():
                         continue
                 elif f["corbeille"]:
                     continue
+                elif self._groupe == A_CHANGER:
+                    if not self._a_changer(f):
+                        continue
                 elif not mots and self._groupe and f["dossier"] != self._groupe and not f["dossier"].startswith(self._groupe + "/"):
                     continue
                 if mots:
@@ -411,10 +472,12 @@ def main():
         def compte(self):
             fiches = self._fiches()
             jetees = sum(1 for f in fiches if f["corbeille"])
-            return {"tout": len(fiches) - jetees, "corbeille": jetees}
+            return {"tout": len(fiches) - jetees, "corbeille": jetees, "changer": sum(1 for f in fiches if self._a_changer(f))}
 
         def _rafraichir(self):
-            if self._groupe and self._groupe != CORBEILLE and (self._coffre is None or self._groupe not in self._coffre.dossiers):
+            if self._groupe and self._groupe not in (CORBEILLE, A_CHANGER) and (self._coffre is None or self._groupe not in self._coffre.dossiers):
+                self._groupe = ""
+            if self._groupe == A_CHANGER and not any(self._a_changer(f) for f in self._fiches()):
                 self._groupe = ""
             if self._groupe == CORBEILLE and not any(f["corbeille"] for f in self._fiches()):
                 self._groupe = ""
@@ -448,7 +511,9 @@ def main():
                 else:
                     self._coffre = resultat
                     self._filtre, self._groupe = "", ""
-                    self._dire("Coffre créé. Gardez bien son mot de passe : personne ne peut le retrouver." if quoi == "creer" else "")
+                    vieux = sum(1 for f in self._fiches() if self._a_changer(f))
+                    self._dire("Coffre créé. Gardez bien son mot de passe : personne ne peut le retrouver." if quoi == "creer"
+                               else "1 mot de passe est à changer." if vieux == 1 else f"{vieux} mots de passe sont à changer." if vieux else "")
                     self._geste(True)
                     self.fait.emit(quoi)
                 self.etatChanged.emit()
@@ -637,6 +702,74 @@ def main():
             except OSError:
                 self._dire("Le navigateur ne s'ouvre pas.", True)
 
+        def _retenir_jeton(self, jeton):
+            if jeton != self._reglages["jeton"]:
+                self._reglages = dict(self._reglages, jeton=jeton)
+                garder_reglages(dict(reglages(), jeton=jeton))
+
+        @Slot(int, str)
+        def saisir(self, no, quoi):
+            """Saisie automatique : écrit l'identifiant et le mot de passe (« tout »), ou l'un des deux, dans la
+            fenêtre où l'on était avant de venir ici."""
+            f = self._par_no(no)
+            if f is None or quoi not in ("tout", "mdp", "identifiant"):
+                return
+            touches = []
+            if quoi in ("tout", "identifiant") and f["identifiant"]:
+                touches.append(["t", f["identifiant"]])
+            if quoi in ("tout", "mdp") and f["mdp"]:
+                touches += ([["k", "Tab"]] if touches else []) + [["t", f["mdp"]]]
+            if not touches:
+                self._dire("Rien à écrire : cette fiche n'a pas ce champ.")
+                return
+            if self._reglages["entree"]:
+                touches.append(["k", "Return"])
+            jeton = self._reglages["jeton"]
+
+            def travail():
+                try:
+                    p = subprocess.Popen([python_du_systeme(), SAISIE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+                except OSError:
+                    raise moteur.Erreur("La saisie automatique n'est pas disponible sur ce système.") from None
+                rendu = False
+                try:
+                    p.stdin.write(json.dumps({"jeton": jeton}) + "\n")
+                    p.stdin.flush()
+                    for ligne in p.stdout:              # le bureau peut poser sa question : on attend sa réponse
+                        ligne = ligne.strip()
+                        if ligne.startswith("jeton "):
+                            self._jeton.emit(ligne[6:])
+                        elif ligne == "pret":
+                            self.cacher.emit()          # notre fenêtre se range : la précédente reprend le clavier
+                            rendu = True
+                            time.sleep(0.8)
+                            p.stdin.write(json.dumps({"touches": touches}) + "\n")
+                            p.stdin.flush()
+                        elif ligne == "fait":
+                            return "Saisie automatique faite."
+                        elif ligne.startswith("erreur "):
+                            raise moteur.Erreur(ligne[7:])
+                    raise moteur.Erreur("La saisie automatique n'est pas disponible sur ce système.")
+                except moteur.Erreur:
+                    if rendu:
+                        self.montrer.emit()             # la fenêtre revient dire ce qui a manqué
+                    raise
+                except (OSError, ValueError):
+                    raise moteur.Erreur("La saisie automatique s'est interrompue.") from None
+                finally:
+                    for tube in (p.stdin, p.stdout):
+                        try:
+                            tube.close()
+                        except (OSError, ValueError):
+                            pass
+                    try:
+                        p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+            if self._lancer("saisie", travail):
+                self._dire("Saisie automatique : le bureau peut demander votre accord la première fois.")
+
         @Slot(int, bool, bool, bool, bool, result=str)
         def generer(self, longueur, majuscules, chiffres, symboles, lisible):
             return moteur.generer(longueur, majuscules, chiffres, symboles, lisible)
@@ -786,13 +919,17 @@ def main():
         # ---- réglages
         @Slot(str, int)
         def regler(self, cle, valeur):
-            if (cle, valeur) not in [("verrou", v) for v in VERROUS] + [("efface", v) for v in EFFACES]:
+            if (cle, valeur) not in ([("verrou", v) for v in VERROUS] + [("efface", v) for v in EFFACES]
+                                     + [("rappel", v) for v in RAPPELS] + [("entree", 0), ("entree", 1)]):
                 return
+            valeur = bool(valeur) if cle == "entree" else valeur
             if self._reglages[cle] != valeur:
                 self._reglages = dict(self._reglages, **{cle: valeur})
                 garder_reglages(dict(reglages(), **{cle: valeur}))
                 self.reglagesChanged.emit()
                 self._geste(True)
+                if cle == "rappel":
+                    self._rafraichir()
 
         @Slot(int, int)
         def fermeture(self, largeur, hauteur):

@@ -54,7 +54,9 @@ ApplicationWindow {
         corbeille: "M4.500 6h11M8 6V4.500h4V6M6 6l.700 9.600a1 1 0 0 0 1 .900h4.600a1 1 0 0 0 1-.900L14 6M8.500 9v4.500M11.500 9v4.500",
         dossier: "M3 6.200A1.700 1.700 0 0 1 4.700 4.500h3.100l1.700 1.900h5.800A1.700 1.700 0 0 1 17 8.100v5.900a1.700 1.700 0 0 1-1.700 1.700H4.700A1.700 1.700 0 0 1 3 14z",
         cle: "M12.500 3.500a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM9.700 10.300L3.500 16.500M5.500 14.500l2 2M7.700 12.300l1.500 1.500",
-        tirer: "M15.500 10a5.500 5.500 0 1 1-1.600-3.900M15.500 3.800v2.700h-2.700"
+        tirer: "M15.500 10a5.500 5.500 0 1 1-1.600-3.900M15.500 3.800v2.700h-2.700",
+        crayon: "M4 16l.800-3.300L13.500 4a1.400 1.400 0 0 1 2 0l.500.500a1.400 1.400 0 0 1 0 2L7.300 15.200zM12.300 5.200l2.500 2.500",
+        clavier: "M3.500 6h13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM5.500 8.500h.1M8.500 8.500h.1M11.500 8.500h.1M14.500 8.500h.1M6.500 11.500h7"
     })
 
     // ---- la fiche montrée
@@ -98,6 +100,9 @@ ApplicationWindow {
         fTitre.forceActiveFocus()
     }
     function nouvelle() { garder(function() { win.ouvrirForm(-1) }) }
+    // « Changer maintenant » : le formulaire, avec un nouveau mot de passe déjà tiré
+    function changerMdp(no) { ouvrirForm(no); generateur = true; tirer() }
+    function saisir(quoi) { if (ouvert && !occupe && choisie >= 0 && !edition) backend.saisir(choisie, quoi) }
     function enregistrer() {
         if (win.occupe) return
         backend.enregistrer(editee, { titre: fTitre.text, identifiant: fIdentifiant.text, mdp: fMdp.text, url: fUrl.text,
@@ -144,7 +149,9 @@ ApplicationWindow {
             if (quoi === "mdp") boiteMdp.close()
             else { champOuvrir.text = ""; neuf1.text = ""; neuf2.text = ""; recherche.forceActiveFocus() }
         }
-        function onMontrer() { win.show(); win.raise(); win.requestActivate() }
+        function onMontrer() { win.showNormal(); win.raise(); win.requestActivate() }
+        // saisie automatique : la fenêtre se range, celle d'avant reprend le clavier et reçoit le texte
+        function onCacher() { win.showMinimized() }
     }
     Component.onCompleted: {
         if (etat === "verrouille") champOuvrir.forceActiveFocus()
@@ -165,6 +172,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+N"; enabled: win.libre; onActivated: win.nouvelle() }
     Shortcut { sequence: "Ctrl+L"; enabled: win.libre; onActivated: win.garder(function() { backend.verrouiller() }) }
     Shortcut { sequence: "Ctrl+S"; enabled: win.libre && win.edition; onActivated: win.enregistrer() }
+    Shortcut { sequence: "Ctrl+Shift+V"; enabled: win.libre; onActivated: win.saisir("tout") }
     Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
     Shortcut {
         sequence: "Escape"; enabled: win.libre && (win.edition || recherche.text !== "")
@@ -560,7 +568,7 @@ ApplicationWindow {
         id: boiteReglages
         anchors.centerIn: Overlay.overlay
         modal: true
-        width: 480
+        width: 540
         padding: 22
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
@@ -578,6 +586,13 @@ ApplicationWindow {
                 Label { text: "Effacer un mot de passe copié après"; Layout.fillWidth: true }
                 Choix { objectName: "choixEfface"; options: backend.effaces; valeur: backend.reglages.efface; onChange: (v) => backend.regler("efface", v) }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: "Proposer de changer un mot de passe après"; Layout.fillWidth: true }
+                Choix { objectName: "choixRappel"; options: backend.rappels; valeur: backend.reglages.rappel; onChange: (v) => backend.regler("rappel", v) }
+            }
+            Coche { objectName: "cocheEntree"; texte: "Appuyer sur Entrée à la fin de la saisie automatique"; cochee: backend.reglages.entree
+                    onBascule: backend.regler("entree", backend.reglages.entree ? 0 : 1) }
             Label { text: "Le coffre se verrouille aussi quand l'écran se verrouille, à la mise en veille et quand cette fenêtre se ferme."
                     color: win.inkSoft; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             Bouton { texte: "Fermer"; Layout.alignment: Qt.AlignRight; onActive: boiteReglages.close() }
@@ -757,7 +772,9 @@ ApplicationWindow {
                     x: 10; y: 10
                     spacing: 2
                     Rang { objectName: "rangTout"; texte: "Toutes les fiches"; trace: win.traces.cle; nombre: backend.compte.tout
-                           choisi: backend.groupe === "" && !backend.dansCorbeille; onActive: backend.choisirDossier("") }
+                           choisi: backend.groupe === "" && !backend.dansCorbeille && !backend.vueAChanger; onActive: backend.choisirDossier("") }
+                    Rang { objectName: "rangChanger"; visible: backend.compte.changer > 0; texte: "À changer"; trace: win.traces.tirer; nombre: backend.compte.changer
+                           choisi: backend.vueAChanger; onActive: backend.choisirAChanger() }
                     Repeater {
                         model: backend.dossiers
                         delegate: Rang {
@@ -790,7 +807,7 @@ ApplicationWindow {
                     height: 32
                     Label { objectName: "titreListe"; Layout.fillWidth: true; font.weight: Font.DemiBold
                             text: backend.filtre !== "" ? (backend.dansCorbeille ? "Dans la corbeille" : "Résultats") : backend.dansCorbeille ? "Corbeille"
-                                  : backend.groupe === "" ? "Toutes les fiches" : backend.groupe.replace(/\//g, " › ") }
+                                  : backend.vueAChanger ? "Mots de passe à changer" : backend.groupe === "" ? "Toutes les fiches" : backend.groupe.replace(/\//g, " › ") }
                     Label { objectName: "nombreListe"; text: win.nombre(liste.count, "fiche", "fiches"); color: win.inkFaint; font.pixelSize: 12 }
                     Bouton { objectName: "boutonVider"; visible: backend.dansCorbeille && backend.filtre === ""; texte: "Vider"; alerte: true; enabled: !win.occupe
                              onActive: confirme.demander("Vider la corbeille du coffre ?", "Les fiches de la corbeille seront supprimées pour de bon. Elles ne pourront plus être retrouvées.",
@@ -863,7 +880,7 @@ ApplicationWindow {
                             text: backend.filtre !== "" ? "Aucune fiche ne correspond à « " + backend.filtre + " »."
                                   : backend.compte.tout === 0 && !backend.dansCorbeille ? "Votre coffre est vide. Ajoutez votre premier mot de passe."
                                   : "Aucune fiche dans ce dossier." }
-                    Bouton { visible: backend.filtre === "" && !backend.dansCorbeille && !win.edition; texte: "Nouvelle fiche"; principal: true; Layout.alignment: Qt.AlignHCenter; onActive: win.nouvelle() }
+                    Bouton { visible: backend.filtre === "" && !backend.dansCorbeille && !backend.vueAChanger && !win.edition; texte: "Nouvelle fiche"; principal: true; Layout.alignment: Qt.AlignHCenter; onActive: win.nouvelle() }
                 }
             }
             Rectangle { anchors.right: droite.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: win.veil(0.06) }
@@ -899,10 +916,11 @@ ApplicationWindow {
                             spacing: 8
                             Bouton { objectName: "copierMdp"; visible: !win.detail.corbeille; texte: "Copier le mot de passe"; principal: true; enabled: win.detail.aMdp === true
                                      onActive: backend.copier(win.choisie, "mdp") }
-                            Bouton { objectName: "boutonModifier"; visible: !win.detail.corbeille; texte: "Modifier"; enabled: !win.occupe && !win.detail.fige; onActive: win.ouvrirForm(win.choisie) }
                             Bouton { objectName: "boutonRestaurer"; visible: win.detail.corbeille === true; texte: "Remettre dans le coffre"; principal: true; enabled: !win.occupe && !win.detail.fige
                                      onActive: backend.restaurer(win.choisie) }
                             Item { Layout.fillWidth: true }
+                            Outil { objectName: "boutonModifier"; visible: !win.detail.corbeille; trace: win.traces.crayon; nom: "Modifier la fiche"
+                                    enabled: !win.occupe && !win.detail.fige; onActive: win.ouvrirForm(win.choisie) }
                             Outil { objectName: "outilSupprimer"; trace: win.traces.corbeille; enabled: !win.occupe && !win.detail.fige
                                     nom: win.detail.corbeille ? "Supprimer pour de bon" : "Mettre à la corbeille du coffre"
                                     onActive: {
@@ -911,6 +929,30 @@ ApplicationWindow {
                                                               function() { backend.supprimer(win.choisie) })
                                         else backend.supprimer(win.choisie)
                                     } }
+                        }
+                        // saisie automatique : écrit à votre place dans la fenêtre où vous étiez
+                        RowLayout {
+                            visible: !win.detail.corbeille
+                            Layout.bottomMargin: 8
+                            spacing: 2
+                            Bouton { objectName: "boutonSaisir"; texte: backend.occupe === "saisie" ? "Saisie en cours…" : "Saisie automatique"
+                                     enabled: !win.occupe && (win.detail.aMdp === true || !!win.detail.identifiant); onActive: win.saisir("tout") }
+                            Outil {
+                                id: outilSaisie
+                                trace: win.traces.bas; nom: menuSaisie.visible ? "" : "Choisir ce qui est écrit"; actif: menuSaisie.visible; enabled: !win.occupe
+                                onActive: menuSaisie.visible ? menuSaisie.close() : menuSaisie.open()
+                                Menu_ {
+                                    id: menuSaisie
+                                    y: outilSaisie.height + 6
+                                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                                    actions: [{ t: "Identifiant, puis mot de passe", a: "tout", ok: win.detail.aMdp === true || !!win.detail.identifiant },
+                                              { t: "Mot de passe seulement", a: "mdp", ok: win.detail.aMdp === true },
+                                              { t: "Identifiant seulement", a: "identifiant", ok: !!win.detail.identifiant }]
+                                    onChoisi: (a) => win.saisir(a)
+                                }
+                            }
+                            Label { Layout.fillWidth: true; Layout.leftMargin: 8; text: "Écrit à votre place dans la fenêtre où vous étiez"; color: win.inkFaint; font.pixelSize: 11
+                                    wrapMode: Text.WordWrap; maximumLineCount: 2 }
                         }
                         Label { objectName: "detailFige"; visible: !!win.detail.fige; text: win.detail.fige || ""; color: win.inkSoft; font.pixelSize: 12; wrapMode: Text.WordWrap
                                 Layout.fillWidth: true; Layout.bottomMargin: 6 }
@@ -925,6 +967,17 @@ ApplicationWindow {
                             Outil { objectName: "outilMontrer"; visible: win.detail.aMdp === true; trace: win.montre ? win.traces.oeilBarre : win.traces.oeil; nom: win.montre ? "Masquer" : "Afficher"
                                     onActive: win.montre = !win.montre }
                             Outil { visible: win.detail.aMdp === true; trace: win.traces.copier; nom: "Copier le mot de passe"; onActive: backend.copier(win.choisie, "mdp") }
+                        }
+                        RowLayout {
+                            visible: !!win.detail.age && !win.detail.corbeille
+                            Layout.fillWidth: true
+                            Layout.topMargin: 6
+                            spacing: 10
+                            Label { objectName: "detailAge"; Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12
+                                    color: win.detail.aChanger ? win.ink : win.inkFaint
+                                    text: "Mot de passe changé " + (win.detail.age || "") + (win.detail.aChanger ? ". Il est temps de le changer." : ".") }
+                            Bouton { objectName: "boutonChanger"; visible: win.detail.aChanger === true; texte: "Changer maintenant"; enabled: !win.occupe && !win.detail.fige
+                                     onActive: win.changerMdp(win.choisie) }
                         }
                         Info {
                             nom: "Adresse"; valeur: win.detail.url || "—"
@@ -1024,6 +1077,9 @@ ApplicationWindow {
                                 Coche { texte: "Sans lettres qui se confondent (l, 1, O, 0)"; cochee: win.gLisible; onBascule: { win.gLisible = !win.gLisible; win.tirer() } }
                             }
                         }
+                        Label { objectName: "rappelSite"; visible: win.editee >= 0 && win.depart.mdp !== "" && fMdp.text !== win.depart.mdp
+                                text: "Changez-le aussi sur le site ou dans l'application : le coffre ne peut pas le faire à votre place."
+                                color: win.inkSoft; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.topMargin: 2 }
                         Nom { text: "Adresse du site" }
                         Champ { id: fUrl; objectName: "fUrl"; invite: "https://…"; Layout.fillWidth: true; saisie.inputMethodHints: Qt.ImhUrlCharactersOnly; onValide: fDossier.forceActiveFocus() }
                         Nom { text: "Dossier" }
@@ -1109,7 +1165,7 @@ ApplicationWindow {
                 spacing: 20
                 Label { objectName: "avis"; Layout.fillWidth: true; text: boiteMdp.visible ? "" : backend.avis; color: backend.alerte ? Theme.red : win.inkSoft; font.pixelSize: 12 }
                 Label { visible: backend.ailleurs; text: backend.chemin; color: win.inkFaint; font.pixelSize: 12; elide: Text.ElideMiddle; Layout.maximumWidth: 320 }
-                Label { objectName: "travail"; visible: win.occupe; text: "Écriture dans le coffre…"; color: win.inkFaint; font.pixelSize: 12 }
+                Label { objectName: "travail"; visible: win.occupe; text: backend.occupe === "saisie" ? "Saisie automatique…" : "Écriture dans le coffre…"; color: win.inkFaint; font.pixelSize: 12 }
             }
         }
     }
