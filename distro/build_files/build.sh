@@ -47,7 +47,9 @@ install -d /usr/share/aetheros/coffre
 install -m644 /ctx/coffre/*.py /ctx/coffre/*.qml /usr/share/aetheros/coffre/
 python3 -m py_compile /usr/share/aetheros/coffre/aetheros_coffre.py /usr/share/aetheros/coffre/moteur.py
 # un vrai coffre créé, rempli, changé et relu avec le KeePassXC de cette image : s'il répond autrement que prévu, on s'arrête ici
-HOME="$(mktemp -d)" python3 /usr/share/aetheros/coffre/moteur.py --essai
+essai_coffre="$(mktemp -d)"
+HOME="$essai_coffre" python3 /usr/share/aetheros/coffre/moteur.py --essai
+rm -rf "$essai_coffre"       # KeePassXC y a écrit ses réglages : rien de cela ne reste dans l'image
 # une seule entrée « Mots de passe » dans le menu : la fenêtre de KeePassXC reste installée, sans y figurer
 if [ -f /usr/share/applications/org.keepassxc.KeePassXC.desktop ]; then
     sed -i '/^NoDisplay=/d; 0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/org.keepassxc.KeePassXC.desktop
