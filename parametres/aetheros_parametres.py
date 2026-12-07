@@ -156,7 +156,7 @@ def load_systeme():
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
     # le nom complet porte la date de fabrication entre parenthèses (pour le menu de démarrage) : pas ici
     return {"name": re.sub(r"\s*\([^)]*\)\s*$", "", osr.get("PRETTY_NAME", "")) or "AetherOS", "version": osr.get("VERSION", ""),
-            "rows": rows, "disk": disk, "disques": disques(), "heure": load_heure(), "region": load_region(), "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
+            "rows": rows, "disk": disk, "disques": disques(), "heure": load_heure(), "region": load_region(), "defauts": load_defauts(), "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
 
 
 # --------------------------------------------------------------------------- Date, heure, région
@@ -197,6 +197,15 @@ def load_heure():
             "continent": continents.index(continent) if continent in continents else -1,
             "villes": [[{"label": v.replace("_", " ").replace("/", " · "), "code": c + "/" + v} for v in rang[c]] for c in continents],
             "ville": rang[continent].index(ville) if continent in rang and ville in rang[continent] else -1}
+
+
+def load_defauts():
+    """Applications par défaut (navigateur, courrier, musique…) : voir defauts.py."""
+    import defauts
+    try:
+        return defauts.lire()
+    except Exception:              # un lanceur illisible ne doit pas emporter la page Système
+        return []
 
 
 def load_region():
@@ -2424,6 +2433,35 @@ class Backend(QObject):
     def setHeureAuto(self, on):
         self._act("systeme", ["timedatectl", "set-ntp", "true" if on else "false"],
                   fail="Le réglage de l'heure n'a pas pu être changé.", timeout=120)
+
+    @Slot(str, str)
+    def setHeure(self, jour, heure):
+        """Heure réglée à la main (heure automatique éteinte) : « 07/12/2026 » et « 15:02 »."""
+        try:
+            instant = datetime.datetime.strptime(jour.strip() + " " + heure.strip().replace("h", ":"), "%d/%m/%Y %H:%M")
+        except ValueError:
+            self._on_said("Écrivez la date comme 07/12/2026 et l'heure comme 15:02.", "bad")
+            return
+        if not 2000 <= instant.year <= 2099:
+            self._on_said("Cette année n'est pas possible.", "bad")
+            return
+        self._act("systeme", ["timedatectl", "set-time", instant.strftime("%Y-%m-%d %H:%M:00")],
+                  ok="L'horloge est réglée.", fail="L'horloge n'a pas pu être réglée.", timeout=120)
+
+    @Slot(str, int)
+    def setDefaut(self, cle, index):
+        """Application par défaut d'un rôle (navigateur, musique…), choisie dans la liste montrée."""
+        import defauts
+        role = next((r for r in self._data["systeme"].get("defauts") or [] if r["cle"] == cle), None)
+        if not role or not 0 <= index < len(role["ids"]):
+            return
+        if defauts.regler(cle, role["ids"][index]):
+            if cle == "navigateur" and shutil.which("kwriteconfig6"):    # Plasma garde aussi le navigateur ici
+                sh(["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "BrowserApplication", role["ids"][index]])
+            self._on_said(f"{role['nom']} : {role['options'][index]['label']}.", "ok")
+        else:
+            self._on_said("Ce choix n'a pas pu être enregistré.", "bad")
+        self.refresh("systeme")
 
     @Slot(str)
     def setFuseau(self, code):

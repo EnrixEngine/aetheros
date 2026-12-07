@@ -18,6 +18,7 @@ case "${1:-}" in
     kcm_users) page=comptes ;;
     kcm_about-distro) page=systeme ;;
     kcm_clock|kcm_regionandlang) page=systeme; rubrique=date ;;
+    kcm_componentchooser|kcm_filetypes) page=systeme; rubrique=applications ;;
     kcm_mouse|kcm_touchpad) page=peripheriques ;;
     kcm_keyboard) page=peripheriques; rubrique=clavier ;;
     kcm_printer_manager) page=peripheriques; rubrique=imprimantes ;;

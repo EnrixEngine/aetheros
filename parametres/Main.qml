@@ -106,7 +106,7 @@ ApplicationWindow {
     NumberAnimation { id: glisse; target: scroll; property: "contentY"; duration: Theme.dureeLongue; easing.type: Theme.courbeDeplacement }
 
     readonly property var pages: [
-        { key: "systeme", groupe: "appareil", mots: "à propos stockage disque mémoire ram processeur carte graphique noyau version", title: "Système", sub: "Votre appareil et la version d'AetherOS",
+        { key: "systeme", groupe: "appareil", mots: "à propos stockage disque mémoire ram processeur carte graphique noyau version date heure fuseau horloge région applications par défaut navigateur courrier désinstaller windows double démarrage", title: "Système", sub: "Votre appareil et la version d'AetherOS",
           glyph: "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 9.2v4.4M10 6.3v.4" },
         { key: "affichage", groupe: "appareil", mots: "écran moniteur résolution hz hertz échelle zoom luminosité", title: "Affichage", sub: "Définition, fréquence et taille des éléments",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3" },
@@ -118,7 +118,7 @@ ApplicationWindow {
           glyph: "M10 3v6.200M6.300 5.400a6.200 6.200 0 1 0 7.400 0" },
         { key: "ventilateurs", groupe: "appareil", mots: "ventilateur ventilo refroidissement température chaleur bruit silence pompe watercooling", title: "Ventilateurs", sub: "Températures, vitesses et profil de refroidissement",
           glyph: "M10.0 8.5C8.0 7.2 7.8 4.3 10.2 2.9C12.4 4.6 12.2 7.3 10.0 8.5zM11.3 10.8C13.4 9.7 16.0 10.9 16.0 13.7C13.5 14.8 11.2 13.3 11.3 10.8zM8.7 10.8C8.6 13.1 6.2 14.8 3.8 13.4C4.1 10.6 6.6 9.4 8.7 10.8zM10 8.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z" },
-        { key: "reseau", groupe: "appareil", mots: "wifi wi-fi internet ethernet câble connexion", title: "Réseau", sub: "Wi-Fi et connexion par câble",
+        { key: "reseau", groupe: "appareil", mots: "wifi wi-fi internet ethernet câble connexion adresse ip fixe dns vpn wireguard openvpn réseau masqué", title: "Réseau", sub: "Wi-Fi et connexion par câble",
           glyph: "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3" },
         { key: "bluetooth", groupe: "appareil", mots: "casque manette écouteurs téléphone appairer", title: "Bluetooth", sub: "Casques, manettes, et le son de votre téléphone",
           glyph: "M6 6.5l8 7-4 3.3V3.2l4 3.3-8 7" },
@@ -128,7 +128,7 @@ ApplicationWindow {
           glyph: "M10 3.400a3.100 3.100 0 1 0 0 6.200a3.100 3.100 0 1 0 0-6.200zM4 16.600a6 6 0 0 1 12 0" },
         { key: "jeux", groupe: "usages", mots: "fps mangohud enregistrement capture gpu carte graphique dédiée performances", title: "Jeux", sub: "Performances, enregistrement et carte graphique",
           glyph: "M6.500 6h7a3.500 3.500 0 0 1 3.400 4.300l-.8 3.500a1.800 1.800 0 0 1-3.100.8L11.600 13H8.400l-1.400 1.600a1.800 1.800 0 0 1-3.100-.8l-.8-3.500A3.500 3.500 0 0 1 6.500 6zM6.500 8.500v2M5.500 9.500h2M13.500 9.300v.2" },
-        { key: "peripheriques", groupe: "usages", mots: "souris clavier rgb éclairage logitech razer tablette manette", title: "Périphériques", sub: "Souris, claviers, casques, éclairage et manettes",
+        { key: "peripheriques", groupe: "usages", mots: "souris clavier rgb éclairage logitech razer tablette manette raccourcis imprimante disposition", title: "Périphériques", sub: "Souris, claviers, casques, éclairage et manettes",
           glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800" },
         { key: "windows", groupe: "usages", mots: "exe wine proton compatibilité mode windows machine virtuelle", title: "Programmes Windows", sub: "Les programmes installés par double-clic",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" },
@@ -364,6 +364,7 @@ ApplicationWindow {
         id: ch
         property var model: []
         property int current: 0
+        property string invite: ""          // ce qui est écrit tant que rien n'est choisi
         signal picked(int index)
         implicitWidth: 180; implicitHeight: 36
         activeFocusOnTab: true
@@ -382,7 +383,9 @@ ApplicationWindow {
             anchors.right: chevron.left
             anchors.leftMargin: 13
             font.pixelSize: 13
-            text: ch.model && ch.model[ch.current] ? ch.model[ch.current].label : ""
+            elide: Text.ElideRight
+            text: ch.model && ch.model[ch.current] ? ch.model[ch.current].label : ch.invite
+            color: ch.model && ch.model[ch.current] ? win.ink : win.inkSoft
         }
         Glyph { id: chevron; d: "M6 8l4 4 4-4"; tint: win.inkSoft; anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter }
         MouseArea { id: chArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pop.opened ? pop.close() : pop.open() }
@@ -1270,6 +1273,19 @@ ApplicationWindow {
                     Toggle { on: heureCarte.h.auto === true; onToggled: value => backend.setHeureAuto(value) }
                 }
                 SettingRow {
+                    id: heureMain
+                    // l'horloge se règle à la main seulement quand elle ne se règle plus toute seule
+                    visible: heureCarte.h.possible === true && heureCarte.h.auto !== true
+                    title: "Date et heure"
+                    sub: "Écrites comme 07/12/2026 et 15:02"
+                    function remplir() { var n = new Date(); jourMain.text = Qt.formatDate(n, "dd/MM/yyyy"); heureMainChamp.text = Qt.formatTime(n, "HH:mm") }
+                    onVisibleChanged: if (visible) remplir()
+                    Component.onCompleted: remplir()
+                    Field { id: jourMain; implicitWidth: 118; placeholderText: "jj/mm/aaaa"; onAccepted: heureMainChamp.forceActiveFocus() }
+                    Field { id: heureMainChamp; implicitWidth: 76; placeholderText: "hh:mm"; onAccepted: backend.setHeure(jourMain.text, text) }
+                    Pill { text: "Régler"; onClicked: backend.setHeure(jourMain.text, heureMainChamp.text) }
+                }
+                SettingRow {
                     visible: heureCarte.h.possible === true
                     last: heureCarte.reg.possible !== true
                     title: "Fuseau horaire"
@@ -1299,6 +1315,33 @@ ApplicationWindow {
                         model: heureCarte.reg.options || []
                         current: heureCarte.reg.courante || 0
                         onPicked: index => backend.setRegion(index)
+                    }
+                }
+            }
+
+            Caption { visible: defautsCarte.visible; text: "Applications par défaut"; Layout.leftMargin: 4 }
+            Card {
+                id: defautsCarte
+                readonly property var roles: (s.defauts || []).filter(r => r.options.length > 0)
+                visible: roles.length > 0
+                Repeater {
+                    model: defautsCarte.roles
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        last: index === defautsCarte.roles.length - 1
+                        title: modelData.nom
+                        sub: modelData.detail
+                        // une seule application capable : on la nomme, il n'y a rien à choisir
+                        Label { visible: modelData.options.length === 1; text: modelData.options[0].label; color: win.inkSoft; font.pixelSize: 13 }
+                        Choice {
+                            visible: modelData.options.length > 1
+                            implicitWidth: 250
+                            model: modelData.options
+                            current: modelData.courante
+                            invite: "Choisir"
+                            onPicked: i => backend.setDefaut(modelData.cle, i)
+                        }
                     }
                 }
             }
