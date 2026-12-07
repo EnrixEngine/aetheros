@@ -212,6 +212,108 @@ PlasmoidItem {
                 }
             }
 
+            // Onglets des lecteurs : seulement quand plusieurs s'annoncent en même temps (de la musique et une
+            // vidéo dans le navigateur, par exemple). Le premier, « Auto », suit celui qui joue ; les autres
+            // gardent la carte sur un lecteur précis. Une capsule de verre, une pilule cyan qui glisse.
+            Item {
+                id: sources
+                readonly property real marge: 3
+                // chaque onglet a la largeur de son nom ; s'ils ne tiennent pas tous, seuls les plus longs sont
+                // coupés, à une même largeur « plafond » (un nom court comme « Auto » reste entier)
+                property real plafond: 100000
+                onWidthChanged: mesurer()
+                function mesurer() {
+                    var l = []
+                    for (var i = 0; i < lecteurs.count; i++) { var o = lecteurs.itemAt(i); if (o) l.push(o.voulu) }
+                    l.sort(function (a, b) { return a - b })
+                    var reste = width - 2 * marge
+                    for (var k = 0; k < l.length; k++) {
+                        var part = reste / (l.length - k)
+                        if (l[k] > part) { plafond = part; return }
+                        reste -= l[k]
+                    }
+                    plafond = 100000
+                }
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                visible: lecteurs.count > 2
+                Rectangle {
+                    id: capsule
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.04)
+                    border.width: 1
+                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
+                }
+                Rectangle {
+                    id: pilule
+                    readonly property Item cible: mpris2Model.currentIndex < lecteurs.count ? lecteurs.itemAt(mpris2Model.currentIndex) : null
+                    property bool pret: false          // posée à sa place à l'ouverture, elle ne glisse qu'ensuite
+                    Timer { running: sources.visible; interval: 50; onTriggered: pilule.pret = true }
+                    visible: cible !== null
+                    x: cible ? rang.x + cible.x : 0
+                    width: cible ? cible.width : 0
+                    y: sources.marge
+                    height: sources.height - 2 * sources.marge
+                    radius: height / 2
+                    color: Qt.alpha(root.cyan, 0.17)
+                    border.width: 1
+                    border.color: Qt.alpha(root.cyan, 0.45)
+                    Behavior on x { enabled: pilule.pret; NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+                    Behavior on width { enabled: pilule.pret; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                }
+                Row {
+                    id: rang
+                    x: sources.marge
+                    y: sources.marge
+                    height: sources.height - 2 * sources.marge
+                    Repeater {
+                        id: lecteurs
+                        model: mpris2Model
+                        onItemAdded: sources.mesurer()
+                        onItemRemoved: Qt.callLater(sources.mesurer)
+                        delegate: MouseArea {
+                            id: onglet
+                            required property int index
+                            required property string identity
+                            required property bool isMultiplexer
+                            readonly property bool ouvert: index === mpris2Model.currentIndex
+                            readonly property real voulu: nom.implicitWidth + 24
+                            onVouluChanged: sources.mesurer()
+                            width: Math.min(voulu, sources.plafond)
+                            height: rang.height
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: nom.text
+                            onClicked: mpris2Model.currentIndex = index
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: height / 2
+                                color: Kirigami.Theme.textColor
+                                opacity: !onglet.ouvert && onglet.containsMouse ? 0.06 : 0
+                            }
+                            Text {
+                                id: nom
+                                anchors.centerIn: parent
+                                width: Math.min(implicitWidth, parent.width - 16)
+                                text: onglet.isMultiplexer ? "Auto" : onglet.identity
+                                color: onglet.ouvert ? root.cyan : Kirigami.Theme.disabledTextColor
+                                font.family: "Inter"
+                                font.pixelSize: 13
+                                font.weight: onglet.ouvert ? Font.DemiBold : Font.Normal
+                                elide: Text.ElideRight
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
+                            PlasmaCore.ToolTipArea {
+                                anchors.fill: parent
+                                mainText: onglet.isMultiplexer ? "Suivre le lecteur qui joue" : onglet.identity
+                            }
+                        }
+                    }
+                }
+            }
+
             // Morceau en cours
             RowLayout {
                 Layout.fillWidth: true

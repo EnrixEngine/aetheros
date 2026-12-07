@@ -2011,19 +2011,30 @@ class Backend(QObject):
 
     @Slot(str, str)
     def connectWifiSecret(self, ssid, secret):
-        """Réseau protégé rejoint pour la première fois : le mot de passe est saisi dans notre page."""
-        if not secret:
+        """Réseau protégé rejoint pour la première fois : le mot de passe est saisi dans notre formulaire."""
+        self._rejoindre_wifi(ssid, secret, False)
+
+    @Slot(str, str)
+    def connectWifiHidden(self, ssid, secret):
+        """Réseau masqué : on donne son nom soi-même."""
+        self._rejoindre_wifi(ssid.strip(), secret, True)
+
+    def _rejoindre_wifi(self, ssid, secret, masque):
+        if not ssid or not secret:
             return
         self._on_said(f"Connexion à {ssid}…", "info")
 
         def job():
-            code, _, err = sh(["nmcli", "device", "wifi", "connect", ssid, "password", secret], 75)
+            commande = ["nmcli", "device", "wifi", "connect", ssid, "password", secret]
+            if masque:
+                commande += ["hidden", "yes"]
+            code, _, err = sh(commande, 75)
             if code == 0:
                 self._said.emit(f"Connecté à {ssid}.", "ok")
             else:
                 # un essai raté laisse un profil inutilisable : on l'enlève pour pouvoir ressaisir le mot de passe
                 sh(["nmcli", "connection", "delete", "id", ssid])
-                self._said.emit(f"La connexion à {ssid} a échoué. Vérifiez le mot de passe.", "bad")
+                self._said.emit(f"La connexion à {ssid} a échoué. Vérifiez le " + ("nom du réseau et le " if masque else "") + "mot de passe.", "bad")
             self._load("reseau")
         self._thread(job)
 
