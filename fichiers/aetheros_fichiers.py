@@ -633,6 +633,31 @@ class Backend(QObject):
             self._ancre = rang
         self.etatChanged.emit()
 
+    @Property(bool, constant=True)
+    def plusieurs(self):
+        """Vrai si l'on peut choisir plusieurs entrées (toujours, sauf quand une application n'en veut qu'une)."""
+        return not self._choix or (self._choix["mode"] == "ouvrir" and bool(self._choix.get("plusieurs")))
+
+    @Slot(bool)
+    def cadreDebut(self, garder):
+        """Début d'un cadre de sélection tracé à la souris. « garder » (Ctrl tenu) : ce qui est déjà choisi le reste."""
+        self._avant_cadre = {i for i, f in enumerate(self._entrees.fiches) if f["choisi"]} if garder else set()
+
+    @Slot("QVariantList")
+    def cadre(self, rangs):
+        """Les entrées que le cadre touche en ce moment : elles sont choisies, avec celles gardées au début."""
+        if not self.plusieurs:
+            return
+        n = len(self._entrees.fiches)
+        voulus = {int(r) for r in rangs if isinstance(r, (int, float)) and 0 <= int(r) < n} | getattr(self, "_avant_cadre", set())
+        actuels = {i for i, f in enumerate(self._entrees.fiches) if f["choisi"]}
+        if voulus == actuels:
+            return
+        self._entrees.choisir(sorted(actuels - voulus), False)
+        self._entrees.choisir(sorted(voulus - actuels), True)
+        self._ancre = min(voulus) if voulus else -1
+        self.etatChanged.emit()
+
     @Slot(int)
     def choisirPourMenu(self, rang):
         """Clic droit : garde la sélection si l'entrée en fait partie, sinon ne choisit qu'elle."""

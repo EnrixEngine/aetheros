@@ -850,6 +850,12 @@ ApplicationWindow {
                         required property bool choisi
                         width: liste.width - 12
                         height: 36
+                        // ce par quoi on attrape la ligne pour l'emporter : son pictogramme et son nom (toute la colonne
+                        // pendant qu'on la renomme). Ailleurs sur la ligne, la souris trace un cadre de sélection.
+                        function prise(x, y) {
+                            if (win.renomme === index) return x < 12 + colonneNom.width
+                            return x >= 6 && x <= 12 + picto.width + 12 + Math.min(nomLigne.implicitWidth, nomLigne.width) + 10
+                        }
                         Rectangle {
                             anchors.fill: parent
                             anchors.rightMargin: 6
@@ -903,10 +909,12 @@ ApplicationWindow {
                             height: parent.height
                             opacity: ligne.cache ? 0.55 : 1
                             Item {
+                                id: colonneNom
                                 width: parent.width - (dossierVue.avecDate ? dossierVue.largeurDate : 0) - (dossierVue.avecGenre ? dossierVue.largeurGenre : 0) - dossierVue.largeurTaille
                                 height: parent.height
                                 Glyph { id: picto; anchors.verticalCenter: parent.verticalCenter; d: win.traces[ligne.famille] || win.traces.fichier; tint: ligne.dossier ? Theme.accentInk : win.inkSoft }
                                 Label {
+                                    id: nomLigne
                                     visible: win.renomme !== ligne.index
                                     anchors.left: picto.right; anchors.leftMargin: 12
                                     anchors.right: parent.right; anchors.rightMargin: 14
@@ -960,6 +968,12 @@ ApplicationWindow {
                         required property bool choisi
                         width: grille.cellWidth
                         height: grille.cellHeight
+                        // ce par quoi on attrape la tuile : son image et son nom ; autour, la souris trace un cadre
+                        function prise(x, y) {
+                            if (win.renomme === index) return y >= visuel.y - 4
+                            var demi = Math.max(visuel.width, Math.min(nomTuile.contentWidth, nomTuile.width)) / 2 + 8
+                            return Math.abs(x - width / 2) <= demi && y >= visuel.y - 4 && y <= nomTuile.y + nomTuile.contentHeight + 6
+                        }
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 4
@@ -1036,6 +1050,7 @@ ApplicationWindow {
                             }
                         }
                         Label {
+                            id: nomTuile
                             visible: win.renomme !== tuileFichier.index
                             anchors.top: visuel.bottom; anchors.topMargin: 8
                             x: 10; width: parent.width - 20
@@ -1051,6 +1066,107 @@ ApplicationWindow {
                             x: 8; width: parent.width - 16
                             sourceComponent: ChampNom { rang: tuileFichier.index; depart: tuileFichier.nom; horizontalAlignment: Text.AlignHCenter }
                         }
+                    }
+                }
+
+                // ---- le cadre de sélection : on appuie hors d'un nom ou d'une image, on tire, tout ce que le cadre
+                // touche est choisi (avec Ctrl, en plus de ce qui l'était). Sans tirer, c'est un clic ordinaire.
+                // Posé au-dessus des vues : il laisse passer aux lignes ce qui les concerne (prise, clic droit, molette).
+                MouseArea {
+                    id: cadre
+                    readonly property Item v: win.e.vue === "icones" ? grille : liste
+                    visible: backend.plusieurs && !win.e.chargement
+                    x: v.x
+                    y: v.y
+                    width: v.width - 14                       // la barre de défilement reste libre
+                    height: parent.height - v.y
+                    acceptedButtons: Qt.LeftButton
+                    preventStealing: true
+                    property bool trace: false                // le cadre est en cours
+                    property point depart: Qt.point(0, 0)     // où l'on a appuyé, dans le contenu (il défile avec lui)
+                    property point ici: Qt.point(0, 0)        // où est la souris, dans la vue
+                    property point appui: Qt.point(0, 0)
+                    property int sur: -1                      // l'entrée sous l'appui, ou -1
+                    property bool garder: false               // Ctrl était tenu à l'appui : le cadre ajoute
+                    readonly property point debut: { v.contentY; v.contentX; return v.contentItem.mapToItem(cadre, depart.x, depart.y) }
+
+                    function rangEn(x, y) {
+                        var c = cadre.mapToItem(v.contentItem, x, y)
+                        return v.indexAt(c.x, c.y)
+                    }
+                    function touches() {
+                        var a = depart, b = cadre.mapToItem(v.contentItem, ici.x, ici.y)
+                        var x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y)
+                        var n = win.e.compte, pris = []
+                        if (win.e.vue === "icones") {
+                            var cw = grille.cellWidth, ch = grille.cellHeight, cols = grille.colonnes
+                            var r1 = Math.max(0, Math.floor((y1 - ch + 4) / ch) + 1), r2 = Math.floor((y2 - 4) / ch)
+                            var c1 = Math.max(0, Math.floor((x1 - cw + 4) / cw) + 1), c2 = Math.min(cols - 1, Math.floor((x2 - 4) / cw))
+                            for (var r = r1; r <= r2; r++)
+                                for (var c = c1; c <= c2; c++)
+                                    if (r * cols + c < n) pris.push(r * cols + c)
+                        } else if (x1 <= liste.width - 18) {
+                            var h = 36
+                            for (var i = Math.max(0, Math.floor(y1 / h)); i <= Math.min(n - 1, Math.floor(y2 / h)); i++) pris.push(i)
+                        }
+                        return pris
+                    }
+                    onPressed: (mouse) => {
+                        var i = rangEn(mouse.x, mouse.y)
+                        var item = i >= 0 ? v.itemAtIndex(i) : null
+                        if (item) {
+                            var p = cadre.mapToItem(item, mouse.x, mouse.y)
+                            if (item.prise(p.x, p.y)) { mouse.accepted = false; return }      // à la ligne de jouer
+                        }
+                        if (win.renomme >= 0) dossierVue.forceActiveFocus()      // le nom en saisie est validé
+                        sur = i
+                        garder = (mouse.modifiers & Qt.ControlModifier) !== 0
+                        trace = false
+                        appui = Qt.point(mouse.x, mouse.y)
+                        ici = appui
+                        depart = cadre.mapToItem(v.contentItem, mouse.x, mouse.y)
+                    }
+                    onPositionChanged: (mouse) => {
+                        if (!pressed) return
+                        ici = Qt.point(Math.max(0, Math.min(width, mouse.x)), mouse.y)
+                        if (!trace) {
+                            if (Math.abs(mouse.x - appui.x) + Math.abs(mouse.y - appui.y) < 6) return
+                            trace = true
+                            backend.cadreDebut(garder || (mouse.modifiers & Qt.ControlModifier) !== 0)
+                        }
+                        backend.cadre(touches())
+                    }
+                    onReleased: (mouse) => {
+                        if (trace) { trace = false; return }
+                        // pas de cadre : un clic. Sur une ligne, il la choisit ; dans le vide, plus rien n'est choisi.
+                        win.renomme = -1
+                        if (sur >= 0) { win.courant = sur; backend.choisir(sur, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier) }
+                        else backend.rienChoisir()
+                    }
+                    onCanceled: trace = false
+                    onDoubleClicked: (mouse) => { if (sur >= 0 && rangEn(mouse.x, mouse.y) === sur) backend.ouvrir(sur) }
+                    // la souris au bord pendant le tracé : la vue défile, le cadre suit
+                    Timer {
+                        interval: 30; repeat: true
+                        running: cadre.trace && (cadre.ici.y < 12 || cadre.ici.y > cadre.v.height - 12)
+                        onTriggered: {
+                            var v = cadre.v, haut = v.originY, bas = Math.max(haut, v.originY + v.contentHeight - v.height)
+                            var pas = cadre.ici.y < 12 ? -Math.min(28, 6 + (12 - cadre.ici.y) / 3) : Math.min(28, 6 + (cadre.ici.y - v.height + 12) / 3)
+                            var y = Math.max(haut, Math.min(bas, v.contentY + pas))
+                            if (y !== v.contentY) { v.contentY = y; backend.cadre(cadre.touches()) }
+                        }
+                    }
+                    Rectangle {
+                        objectName: "cadreSelection"
+                        visible: cadre.trace
+                        x: Math.min(cadre.debut.x, cadre.ici.x)
+                        y: Math.max(-1, Math.min(cadre.debut.y, cadre.ici.y))
+                        width: Math.abs(cadre.ici.x - cadre.debut.x)
+                        height: Math.min(cadre.height + 1, Math.max(cadre.debut.y, cadre.ici.y)) - y
+                        radius: 4
+                        color: Theme.teinte(Theme.accent, 0.14)
+                        border.width: 1
+                        border.color: Theme.teinte(Theme.accentInk, 0.75)
                     }
                 }
 
