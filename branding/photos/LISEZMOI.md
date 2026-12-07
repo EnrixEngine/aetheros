@@ -23,4 +23,12 @@ l'écran principal en montre le cœur, les autres la suite, à la même échelle
 
 ## Origine des photos
 
-(à remplir quand les photos sont choisies : titre, auteur, adresse de la page, licence)
+Choisies par Enrix le 7 décembre 2026.
+
+- `sombre.jpg` : « Europe at Night », photographie d'astronaute ISS070-E-75895 prise le 19 janvier 2024
+  depuis la Station spatiale internationale (Nikon D5, 24 mm). Fournie par l'ISS Crew Earth Observations
+  Facility et l'Earth Science and Remote Sensing Unit, Johnson Space Center (NASA). Domaine public.
+  <https://science.nasa.gov/earth/earth-observatory/europe-at-night-152693/>
+- `clair.jpg` : chaîne de sommets enneigés au crépuscule, par Milan Hamal, publiée le 12 avril 2025 dans
+  le répertoire de photos de WordPress (6000 × 4000). Licence CC0.
+  <https://wordpress.org/photos/photo/26567fa872/>
