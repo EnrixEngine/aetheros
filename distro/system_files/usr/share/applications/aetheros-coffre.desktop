@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Mots de passe
+Name[en]=Passwords
+GenericName=Coffre de mots de passe
+Comment=Garder ses mots de passe dans un coffre chiffré, sur ce PC
+Exec=aetheros-coffre %f
+Icon=dialog-password
+Terminal=false
+StartupWMClass=aetheros-coffre
+MimeType=application/x-keepass2;
+Categories=Utility;Security;
+Keywords=mot de passe;mots de passe;coffre;coffre-fort;password;passwords;keepass;keepassxc;kdbx;identifiants;gestionnaire;

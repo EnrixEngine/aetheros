@@ -11,7 +11,8 @@ VERSION="0.1"
 # freerdp : fenêtres des programmes du mode Windows intégré (aetheros-mode-windows).
 # xcb-util-cursor : sans elle, les outils AetherOS ne peuvent pas s'ouvrir en session X11.
 # python3-gobject-base : l'agent du mot de passe administrateur parle à polkit par sa bibliothèque.
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 python3-gobject-base rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor
+# keepassxc : chiffre et tient le coffre de « Mots de passe » (nous pilotons sa commande keepassxc-cli, sans sa fenêtre).
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 python3-gobject-base rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor keepassxc
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
 dnf5 clean all
@@ -41,6 +42,16 @@ python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py
 install -d /usr/share/aetheros/notes
 install -m644 /ctx/notes/*.py /ctx/notes/*.qml /usr/share/aetheros/notes/
 python3 -m py_compile /usr/share/aetheros/notes/aetheros_notes.py
+# Mots de passe : notre coffre local, sur un fichier KeePass tenu par KeePassXC
+install -d /usr/share/aetheros/coffre
+install -m644 /ctx/coffre/*.py /ctx/coffre/*.qml /usr/share/aetheros/coffre/
+python3 -m py_compile /usr/share/aetheros/coffre/aetheros_coffre.py /usr/share/aetheros/coffre/moteur.py
+# un vrai coffre créé, rempli, changé et relu avec le KeePassXC de cette image : s'il répond autrement que prévu, on s'arrête ici
+HOME="$(mktemp -d)" python3 /usr/share/aetheros/coffre/moteur.py --essai
+# une seule entrée « Mots de passe » dans le menu : la fenêtre de KeePassXC reste installée, sans y figurer
+if [ -f /usr/share/applications/org.keepassxc.KeePassXC.desktop ]; then
+    sed -i '/^NoDisplay=/d; 0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/org.keepassxc.KeePassXC.desktop
+fi
 
 # Magasin (lanceurs, applications Flathub, programmes Windows)
 install -d /usr/share/aetheros/magasin/logos
@@ -83,6 +94,10 @@ for genre in text/plain text/x-log application/x-zerosize; do
     sed -i "0,/^\\[Default Applications\\]\$/s##[Default Applications]\\n$genre=aetheros-notes.desktop;org.kde.kwrite.desktop;org.kde.kate.desktop;#" /etc/xdg/mimeapps.list
 done
 grep -q '^text/plain=aetheros-notes.desktop' /etc/xdg/mimeapps.list
+# --- Un coffre KeePass (.kdbx) s'ouvre dans « Mots de passe ».
+sed -i '\#^application/x-keepass2=#d' /etc/xdg/mimeapps.list
+sed -i '0,/^\[Default Applications\]$/s##[Default Applications]\napplication/x-keepass2=aetheros-coffre.desktop;org.keepassxc.KeePassXC.desktop;#' /etc/xdg/mimeapps.list
+grep -q '^application/x-keepass2=aetheros-coffre.desktop' /etc/xdg/mimeapps.list
 chmod 755 /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur

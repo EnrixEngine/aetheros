@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ouvre « Mots de passe », le coffre local d'AetherOS (un fichier .kdbx peut être donné).
+exec /usr/libexec/aetheros-a-part /usr/bin/python3 /usr/share/aetheros/coffre/aetheros_coffre.py "$@"

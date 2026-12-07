@@ -13,6 +13,7 @@ COPY parametres /parametres
 COPY magasin /magasin
 COPY fichiers /fichiers
 COPY notes /notes
+COPY coffre /coffre
 COPY commun /commun
 COPY branding /branding
 
