@@ -40,9 +40,9 @@ python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py
 
 # Magasin (lanceurs, applications Flathub, programmes Windows)
 install -d /usr/share/aetheros/magasin/logos
-install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /ctx/magasin/web.json /ctx/magasin/battlenet.json /ctx/magasin/ubisoft.json /usr/share/aetheros/magasin/
+install -m644 /ctx/magasin/*.py /ctx/magasin/*.qml /ctx/magasin/web.json /ctx/magasin/battlenet.json /ctx/magasin/ubisoft.json /ctx/magasin/recherche.json /usr/share/aetheros/magasin/
 install -m644 /ctx/magasin/logos/*.svg /usr/share/aetheros/magasin/logos/
-python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py /usr/share/aetheros/magasin/bibliotheque.py /usr/share/aetheros/magasin/manette.py /usr/share/aetheros/magasin/images.py /usr/share/aetheros/magasin/fiches.py /usr/share/aetheros/magasin/comptes.py /usr/share/aetheros/magasin/aetheros_compte.py /usr/share/aetheros/magasin/perso.py
+python3 -m py_compile /usr/share/aetheros/magasin/aetheros_magasin.py /usr/share/aetheros/magasin/bibliotheque.py /usr/share/aetheros/magasin/manette.py /usr/share/aetheros/magasin/images.py /usr/share/aetheros/magasin/fiches.py /usr/share/aetheros/magasin/comptes.py /usr/share/aetheros/magasin/aetheros_compte.py /usr/share/aetheros/magasin/perso.py /usr/share/aetheros/magasin/recherche.py
 python3 -c "import PySide6.QtQml, PySide6.QtGui"
 # Connexion aux comptes des lanceurs (bibliothèque des jeux, aetheros_compte.py) : la fenêtre a besoin de
 # QtWebEngine, déjà dans l'image de base (vérifié à la construction du 7 décembre 2026 : qt6-qtwebengine et

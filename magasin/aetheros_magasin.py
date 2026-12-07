@@ -59,6 +59,7 @@ import fiches  # noqa: E402
 import images  # noqa: E402
 import manette  # noqa: E402
 import perso  # noqa: E402
+import recherche as recherche_mod  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
@@ -322,9 +323,19 @@ def lire_appstream(chemin, base):
                 distantes = sorted(((int(e.get("width") or 0), e.text.strip()) for e in el.findall("icon")
                                     if e.get("type") == "remote" and e.text), reverse=True)
                 distante = next((u for t, u in distantes if t <= 128), distantes[0][1] if distantes else "")
+                def origine(tag):
+                    return next((e.text.strip() for e in el.findall(tag) if not e.get(langue) and e.text), "")
+                # pour la recherche : les deux langues, les mots-clés, les catégories (voir recherche.py)
+                cles = [e.text for e in el.findall("keywords/keyword") if e.text and e.get(langue) in (None, "fr", "fr_FR")]
+                categories = [e.text for e in el.findall("categories/category") if e.text]
+                verifie = any((v.get("key") or "") == "flathub::verification::verified" and (v.text or "").strip() == "true"
+                              for v in el.findall("custom/value") + el.findall("metadata/value"))
+                editeur = texte("developer_name") or texte("developer/name")
                 apps[app_id] = {"id": app_id, "nom": texte("name"), "resume": texte("summary"), "icone": "",
-                                "_icones": (base, tuple(dict.fromkeys(fichiers)), distante),
-                                "editeur": texte("developer_name") or texte("developer/name")}
+                                "_icones": (base, tuple(dict.fromkeys(fichiers)), distante), "editeur": editeur,
+                                "_cherche": recherche_mod.preparer(texte("name"), (origine("name"), app_id.split(".")[-1]), cles,
+                                                               texte("summary") + " " + origine("summary"), categories, editeur),
+                                "_poids": 120 if verifie else 0}
             racine.clear()      # sans cela tout le catalogue reste en mémoire
     return apps
 
@@ -361,7 +372,8 @@ def fiche_app(app_id, deja, nom=""):
     a.update({"badge": badge, "badgeTexte": libelle, "installe": app_id in deja or a["id"] in deja,
               "raison": "Logiciel Linux, installé depuis Flathub.", "type": "flatpak"})
     a["icone"] = icone_app(a)
-    a.pop("_icones", None)
+    for interne in ("_icones", "_cherche", "_poids"):
+        a.pop(interne, None)
     return a
 
 
@@ -436,33 +448,61 @@ def sans_accents(texte):
 def rayon_applications(recherche=""):
     deja = installes()
     if recherche:
-        mots = sans_accents(recherche).split()
-
-        def correspond(*champs):
-            texte = sans_accents(" ".join(champs))
-            return all(m in texte for m in mots)
-        trouves = [a for a in catalogue().values() if correspond(a["nom"], a["resume"], a["id"])]
-        trouves.sort(key=lambda a: (not sans_accents(a["nom"]).startswith(mots[0]), a["nom"].lower()))
-        sections = [{"titre": "Lanceurs de jeux",
-                     "fiches": [f for f in rayon_lanceurs()["fiches"] if correspond(f["nom"])]},
-                    {"titre": "Applications", "fiches": [fiche_app(a["id"], deja) for a in trouves[:60]]},
-                    {"titre": "Sur le web",
-                     "fiches": [fiche_web(s) for s in services_web() if correspond(s["nom"], s.get("resume", ""), s.get("mots", ""))]}]
-        sections = [s for s in sections if s["fiches"]]
-        if not sections:
-            sections = [{"titre": f"Résultats pour « {recherche} »", "fiches": [],
-                         "vide": "Rien à ce nom dans le catalogue. Pour un programme Windows, téléchargez son "
-                                 "installateur (.exe) et ouvrez-le : AetherOS s'occupe du reste."
-                                 if catalogue() else "Le catalogue n'est pas encore arrivé : réessayez dans un instant."}]
-        elif len(sections) == 1:
-            sections[0]["titre"] = f"Résultats pour « {recherche} »"
-        return {"sections": sections, "catalogue": bool(catalogue())}
+        return chercher_applications(recherche, deja)
     # catalogue arrivé : seulement ce qui s'y trouve encore (une application retirée de Flathub ne
     # doit pas rester en vitrine avec un bouton qui échoue)
     connu = bool(catalogue())
     sections = [{"titre": titre, "fiches": [fiche_app(i, deja, n) for i, n in ids if not connu or fiche_catalogue(i)]}
                 for titre, ids in SELECTION]
     return {"sections": [s for s in sections if s["fiches"]], "catalogue": connu}
+
+
+_choisies = set()
+
+
+def chercher_applications(texte, deja):
+    """Les résultats d'une recherche (voir recherche.py) : ce qui remplace un logiciel Windows sans version
+    Linux, les lanceurs, les applications classées par pertinence, les services du web."""
+    cat = catalogue()
+    if not _choisies:
+        _choisies.update(i.lower() for _, ids in SELECTION for i, _ in ids)
+    sections, tape = [], texte
+    # un logiciel Windows qui n'existe pas pour Linux : ce qui le remplace, d'abord
+    remplace, pris = recherche_mod.equivalent(texte), set()
+    if remplace:
+        nom, quoi = remplace
+        fiches = [fiche_app(a["id"], deja) for a in (fiche_catalogue(i) for i in quoi.get("linux") or []) if a]
+        fiches += [fiche_web(s) for s in services_web() if s["id"] in (quoi.get("web") or [])]
+        if fiches:
+            pris = {f["id"] for f in fiches}
+            sections.append({"titre": f"À la place de {nom}", "fiches": fiches,
+                             "sous": f"{nom[0].upper() + nom[1:]} n'a pas de version Linux. Voici ce qui fait le même travail."})
+            texte = recherche_mod.designe(texte) or texte      # « Microsoft Word » : le reste se cherche à « word »
+        else:
+            remplace = None
+    apps, proches = recherche_mod.chercher(texte, [(a["_cherche"], a["_poids"] + (900 if a["id"].lower() in _choisies else 0), a)
+                                                   for a in cat.values() if a["id"] not in pris])
+    # lanceurs et services : la tolérance aux fautes seulement si aucune application ne porte ce nom
+    tolerer = proches or not apps
+    lanceurs, _ = recherche_mod.chercher(texte, [(recherche_mod.preparer(f["nom"], (f["id"],), (), f.get("resume", "")), 0, f)
+                                                 for f in rayon_lanceurs()["fiches"]], flou=tolerer)
+    web, _ = recherche_mod.chercher(texte, [(recherche_mod.preparer(s["nom"], (s["id"],), s.get("mots", "").split(), s.get("resume", "")), 0, s)
+                                            for s in services_web() if s["id"] not in pris], flou=tolerer)
+    if lanceurs:
+        sections.append({"titre": "Lanceurs de jeux", "fiches": lanceurs})
+    if apps:
+        sections.append({"titre": "Applications proches de ce nom" if proches else "Applications",
+                         "fiches": [fiche_app(a["id"], deja) for a in apps]})
+    if web:
+        sections.append({"titre": "Sur le web", "fiches": [fiche_web(s) for s in web]})
+    if not sections:
+        sections = [{"titre": f"Résultats pour « {tape} »", "fiches": [],
+                     "vide": "Rien à ce nom dans le catalogue. Pour un programme Windows, téléchargez son "
+                             "installateur (.exe) et ouvrez-le : AetherOS s'occupe du reste."
+                             if cat else "Le catalogue n'est pas encore arrivé : réessayez dans un instant."}]
+    elif len(sections) == 1 and not remplace and not proches:
+        sections[0]["titre"] = f"Résultats pour « {tape} »"
+    return {"sections": sections, "catalogue": bool(cat)}
 
 
 def programme_windows(fichier):

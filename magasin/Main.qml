@@ -1666,6 +1666,7 @@ ApplicationWindow {
                             spacing: 10
                             function signaler() { titreSection.signaler() }
                             Caption { id: titreSection; text: section.modelData.titre; Layout.topMargin: 8 }
+                            Label { visible: !!section.modelData.sous; text: section.modelData.sous || ""; color: win.inkSoft; font.pixelSize: 13; wrapMode: Text.WordWrap; elide: Text.ElideNone; Layout.fillWidth: true; Layout.rightMargin: 14; Layout.topMargin: -4 }
                             Label { visible: section.modelData.fiches.length === 0; text: section.modelData.vide || "Aucun résultat."; color: win.inkSoft; wrapMode: Text.WordWrap; elide: Text.ElideNone; Layout.fillWidth: true; Layout.rightMargin: 14 }
                             GridView {
                                 id: sgrid
