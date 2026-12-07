@@ -259,7 +259,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 3
                 Label { text: row.title; Layout.fillWidth: true }
-                Label { visible: text !== ""; text: row.sub; color: win.inkSoft; font.pixelSize: 12; Layout.fillWidth: true }
+                // une explication longue passe sur deux lignes au lieu d'être coupée
+                Label { visible: text !== ""; text: row.sub; color: win.inkSoft; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap; maximumLineCount: 2 }
             }
             RowLayout { id: rowSide; spacing: 10; Layout.alignment: Qt.AlignVCenter }
         }
@@ -1766,25 +1767,73 @@ ApplicationWindow {
     Component {
         id: pageReseau
         ColumnLayout {
+            id: reseauPage
             spacing: 18
             readonly property var r: win.d.reseau
             readonly property var devices: r.devices || []
             readonly property var networks: r.networks || []
+            readonly property var vpns: r.vpns || []
+            property string adresseDe: ""           // appareil dont la ligne « adresse » est ouverte
+            property string asking: ""
             Timer { running: true; interval: 12000; repeat: true; onTriggered: backend.refresh("reseau") }
             Caption { text: "Connexions"; Layout.leftMargin: 4 }
             Card {
                 Repeater {
                     model: devices
-                    delegate: SettingRow {
+                    delegate: ColumnLayout {
+                        id: appareil
                         required property var modelData
                         required property int index
-                        title: modelData.title
-                        sub: modelData.sub
-                        glyph: modelData.wifi ? "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3"
-                                              : "M5.500 3.600h9a1.500 1.500 0 0 1 1.500 1.500v4.200a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 4 9.300V5.100a1.500 1.500 0 0 1 1.500-1.500zM7.200 10.800v1.400a1.200 1.200 0 0 0 1.200 1.200h3.200a1.200 1.200 0 0 0 1.200-1.200v-1.400M10 13.400v3.200"
-                        glyphTint: modelData.connected ? win.accentInk : win.inkSoft
-                        last: index === devices.length - 1 && !r.hasWifi
-                        Label { visible: modelData.connected; text: modelData.connection; color: win.inkSoft; font.pixelSize: 12 }
+                        // la ligne « adresse » de cet appareil est ouverte
+                        readonly property bool ouvert: reseauPage.adresseDe === modelData.device
+                        readonly property var adr: modelData.adresse || ({})
+                        Layout.fillWidth: true
+                        spacing: 0
+                        SettingRow {
+                            title: appareil.modelData.title
+                            sub: appareil.modelData.sub
+                            glyph: appareil.modelData.wifi ? "M2.8 8.2a10.5 10.5 0 0 1 14.4 0M5.3 10.9a6.8 6.8 0 0 1 9.4 0M7.8 13.5a3.2 3.2 0 0 1 4.4 0M10 16v.3"
+                                                  : "M5.500 3.600h9a1.500 1.500 0 0 1 1.500 1.500v4.200a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 4 9.300V5.100a1.500 1.500 0 0 1 1.500-1.500zM7.200 10.800v1.400a1.200 1.200 0 0 0 1.200 1.200h3.200a1.200 1.200 0 0 0 1.200-1.200v-1.400M10 13.400v3.200"
+                            glyphTint: appareil.modelData.connected ? win.accentInk : win.inkSoft
+                            last: appareil.index === devices.length - 1 && !r.hasWifi && !appareil.ouvert
+                            Label { visible: appareil.modelData.connected; text: appareil.modelData.connection; color: win.inkSoft; font.pixelSize: 12 }
+                            Pill {
+                                visible: appareil.modelData.connected && appareil.modelData.connection !== ""
+                                text: appareil.ouvert ? "Fermer" : "Adresse"
+                                onClicked: reseauPage.adresseDe = appareil.ouvert ? "" : appareil.modelData.device
+                            }
+                        }
+                        // Adresse fixe : préremplie avec ce que la box a donné, pour n'avoir qu'à valider
+                        SettingRow {
+                            visible: appareil.ouvert
+                            implicitHeight: 128
+                            last: appareil.index === devices.length - 1 && !r.hasWifi
+                            title: appareil.adr.fixe === true ? "Adresse fixe" : "Adresse donnée par la box"
+                            sub: appareil.adr.fixe === true ? "Cet appareil garde cette adresse sur ce réseau"
+                                                             : "« Fixer » : elle ne changera plus"
+                            onVisibleChanged: if (visible) { adrChamp.text = (appareil.adr.adresse || "").replace("/24", ""); boxChamp.text = appareil.adr.passerelle || ""; dnsChamp.text = appareil.adr.dns || "" }
+                            GridLayout {
+                                columns: 3
+                                rowSpacing: 5
+                                columnSpacing: 8
+                                // le nom de chaque case reste écrit au-dessus : une case préremplie n'a plus son invite
+                                Label { text: "Adresse de l'appareil"; color: win.inkSoft; font.pixelSize: 11 }
+                                Label { text: "Box (passerelle)"; color: win.inkSoft; font.pixelSize: 11 }
+                                Label { text: "DNS (facultatif)"; color: win.inkSoft; font.pixelSize: 11 }
+                                Field { id: adrChamp; implicitWidth: 150; placeholderText: "192.168.1.50"; onAccepted: boxChamp.forceActiveFocus() }
+                                Field { id: boxChamp; implicitWidth: 150; placeholderText: "192.168.1.1"; onAccepted: dnsChamp.forceActiveFocus() }
+                                Field { id: dnsChamp; implicitWidth: 170; placeholderText: "celui de la box"; onAccepted: fixer.clicked() }
+                                Item { Layout.columnSpan: 3; Layout.fillWidth: true; implicitHeight: 36
+                                    RowLayout {
+                                        anchors.right: parent.right
+                                        spacing: 8
+                                        Pill { visible: appareil.adr.fixe === true; text: "Automatique"; onClicked: { reseauPage.adresseDe = ""; backend.setAdresseAuto(appareil.modelData.connection) } }
+                                        Pill { id: fixer; primary: true; text: appareil.adr.fixe === true ? "Appliquer" : "Fixer"
+                                               onClicked: backend.setAdresseFixe(appareil.modelData.connection, adrChamp.text, boxChamp.text, dnsChamp.text) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 SettingRow {
@@ -1826,6 +1875,37 @@ ApplicationWindow {
                     title: "Réseau masqué"
                     sub: "Un réseau qui ne donne pas son nom : il faut le connaître"
                     Pill { text: "Rejoindre"; onClicked: cleWifi.demander("", 0) }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Caption { text: "VPN"; Layout.fillWidth: true }
+                Pill { text: "Ajouter un VPN"; onClicked: backend.importVpn() }
+            }
+            Card {
+                Repeater {
+                    model: vpns
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        last: index === vpns.length - 1
+                        title: modelData.nom
+                        sub: asking === modelData.nom ? "Ce VPN sera retiré de cet appareil. Le fichier du fournisseur n'est pas touché."
+                                                      : modelData.genre + (modelData.actif ? " · connecté" : "")
+                        glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
+                        glyphTint: modelData.actif ? win.accentInk : win.inkSoft
+                        Pill { visible: asking !== modelData.nom && !modelData.actif; text: "Retirer"; onClicked: asking = modelData.nom }
+                        Pill { visible: asking === modelData.nom; text: "Annuler"; onClicked: asking = "" }
+                        Pill { visible: asking === modelData.nom; text: "Retirer"; danger: true; onClicked: { asking = ""; backend.removeVpn(modelData.nom) } }
+                        Toggle { visible: asking !== modelData.nom; on: modelData.actif === true; onToggled: value => backend.setVpn(modelData.nom, value) }
+                    }
+                }
+                SettingRow {
+                    visible: vpns.length === 0
+                    last: true
+                    title: "Aucun VPN pour le moment"
+                    sub: "« Ajouter un VPN » prend le fichier donné par le fournisseur (WireGuard .conf ou OpenVPN .ovpn). Proton VPN a aussi son application, dans le Magasin."
                 }
             }
             Connexion {

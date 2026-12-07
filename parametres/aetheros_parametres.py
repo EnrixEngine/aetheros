@@ -51,6 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hdr  # noqa: E402
 import maj  # noqa: E402
+import reseau  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
@@ -779,11 +780,20 @@ def load_reseau():
         ip = ""
         if connected:
             ip = sh(["nmcli", "-g", "IP4.ADDRESS", "device", "show", f[0]])[1].split("|")[0].strip().split("/")[0]
+        # adresse : celle réglée à la main dans la connexion, sinon ce que la box a donné (pour préremplir)
+        adresse = {}
+        if connected and f[3]:
+            profil = reseau.lire_profil(sh(["nmcli", "-t", "-f", "ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns",
+                                            "connection", "show", "id", f[3]])[1])
+            recu = reseau.lire_appareil(sh(["nmcli", "-t", "-f", "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS", "device", "show", f[0]])[1])
+            adresse = {"fixe": profil["fixe"]}
+            for cle in ("adresse", "passerelle", "dns"):
+                adresse[cle] = (profil[cle] if profil["fixe"] else "") or recu[cle]
         devices.append({"device": f[0], "wifi": f[1] == "wifi", "connected": connected,
                         "title": "Wi-Fi" if f[1] == "wifi" else "Câble (Ethernet)",
-                        "sub": (f"Connecté · {ip}" if ip else "Connecté") if connected
+                        "sub": (f"Connecté · {ip}" + (" · adresse fixe" if adresse.get("fixe") else "") if ip else "Connecté") if connected
                         else ("Câble débranché" if f[1] == "ethernet" else "Non connecté"),
-                        "connection": f[3]})
+                        "connection": f[3], "adresse": adresse})
     wifi_on = sh(["nmcli", "radio", "wifi"])[1] == "enabled"
     networks = {}
     connus = set(sh(["nmcli", "-t", "-f", "NAME", "connection", "show"])[1].splitlines()) if has_wifi else set()
@@ -803,7 +813,8 @@ def load_reseau():
             if not old or item["active"] or (signal > old["signal"] and not old["active"]):
                 networks[ssid] = item
     nets = sorted(networks.values(), key=lambda n: (not n["active"], -n["signal"]))
-    return {"devices": devices, "hasWifi": has_wifi, "wifiOn": wifi_on, "networks": nets[:24]}
+    vpns = reseau.lire_vpn(sh(["nmcli", "-t", "-f", "TYPE,ACTIVE,NAME", "connection", "show"])[1])
+    return {"devices": devices, "hasWifi": has_wifi, "wifiOn": wifi_on, "networks": nets[:24], "vpns": vpns}
 
 
 # --------------------------------------------------------------------------- Bluetooth
@@ -2044,6 +2055,105 @@ class Backend(QObject):
                 # un essai raté laisse un profil inutilisable : on l'enlève pour pouvoir ressaisir le mot de passe
                 sh(["nmcli", "connection", "delete", "id", ssid])
                 self._said.emit(f"La connexion à {ssid} a échoué. Vérifiez le " + ("nom du réseau et le " if masque else "") + "mot de passe.", "bad")
+            self._load("reseau")
+        self._thread(job)
+
+    # ---- adresse fixe
+    def _connexion(self, nom):
+        """Vrai si ce nom est bien la connexion d'un de nos appareils (rien d'autre n'est donné à nmcli)."""
+        return bool(nom) and any(d.get("connection") == nom for d in self._data["reseau"].get("devices") or [])
+
+    @Slot(str, str, str, str)
+    def setAdresseFixe(self, connexion, adresse, passerelle, dns):
+        if not self._connexion(connexion):
+            return
+        try:
+            adresse, passerelle, serveurs = reseau.adresse_fixe(adresse, passerelle, dns)
+        except reseau.Refus as refus:
+            self._on_said(str(refus), "bad")
+            return
+        self._on_said("Application de l'adresse…", "info")
+
+        def job():
+            commande = ["nmcli", "connection", "modify", "id", connexion, "ipv4.method", "manual", "ipv4.addresses", adresse,
+                        "ipv4.gateway", passerelle, "ipv4.dns", " ".join(s for s in serveurs if ":" not in s)]
+            if any(":" in s for s in serveurs):
+                commande += ["ipv6.dns", " ".join(s for s in serveurs if ":" in s)]
+            code = sh(commande, 60)[0]
+            if code == 0:
+                code = sh(["nmcli", "connection", "up", "id", connexion], 75)[0]
+            self._said.emit(f"Adresse fixe : {adresse.split('/')[0]}." if code == 0
+                            else "L'adresse fixe n'a pas pu être appliquée. « Automatique » remet la connexion comme avant.",
+                            "ok" if code == 0 else "bad")
+            self._load("reseau")
+        self._thread(job)
+
+    @Slot(str)
+    def setAdresseAuto(self, connexion):
+        if not self._connexion(connexion):
+            return
+        self._on_said("Retour à l'adresse automatique…", "info")
+
+        def job():
+            code = sh(["nmcli", "connection", "modify", "id", connexion, "ipv4.method", "auto", "ipv4.addresses", "",
+                       "ipv4.gateway", "", "ipv4.dns", "", "ipv6.dns", ""], 60)[0]
+            if code == 0:
+                code = sh(["nmcli", "connection", "up", "id", connexion], 75)[0]
+            self._said.emit("L'adresse est de nouveau donnée par la box." if code == 0
+                            else "Le retour à l'adresse automatique a échoué.", "ok" if code == 0 else "bad")
+            self._load("reseau")
+        self._thread(job)
+
+    # ---- VPN
+    def _vpn(self, nom):
+        return bool(nom) and any(v["nom"] == nom for v in self._data["reseau"].get("vpns") or [])
+
+    @Slot(str, bool)
+    def setVpn(self, nom, on):
+        if not self._vpn(nom):
+            return
+        self._on_said(f"Connexion à {nom}…" if on else f"Déconnexion de {nom}…", "info")
+        self._act("reseau", ["nmcli", "connection", "up" if on else "down", "id", nom],
+                  ok=f"{nom} est connecté." if on else f"{nom} est déconnecté.",
+                  fail=f"{nom} n'a pas pu se connecter." if on else f"{nom} n'a pas pu se déconnecter.", timeout=75)
+
+    @Slot(str)
+    def removeVpn(self, nom):
+        if self._vpn(nom):
+            self._act("reseau", ["nmcli", "connection", "delete", "id", nom], ok=f"{nom} est retiré.",
+                      fail=f"{nom} n'a pas pu être retiré.", timeout=40)
+
+    @Slot()
+    def importVpn(self):
+        """Ajoute un VPN depuis le fichier que donne le fournisseur (WireGuard .conf, OpenVPN .ovpn)."""
+        def job():
+            chemin = choisir_fichier("ouvrir", "Choisir le fichier du VPN", sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "",
+                                     [("Fichiers de VPN", ["*.conf", "*.ovpn"])])
+            if not chemin:
+                return
+            try:
+                with open(chemin, encoding="utf-8", errors="replace") as f:
+                    debut = f.read(20000)
+            except OSError:
+                self._said.emit("Ce fichier n'a pas pu être lu.", "bad")
+                return
+            genre = reseau.genre_de_fichier(chemin, debut)
+            if not genre:
+                self._said.emit("Ce fichier n'est pas reconnu : il faut le fichier WireGuard (.conf) ou OpenVPN (.ovpn) du fournisseur.", "bad")
+                return
+            avant = {v["nom"] for v in reseau.lire_vpn(sh(["nmcli", "-t", "-f", "TYPE,ACTIVE,NAME", "connection", "show"])[1])}
+            code, _, err = sh(["nmcli", "connection", "import", "type", genre, "file", chemin], 60)
+            if code != 0:
+                manque = "plugin" in err.lower()
+                self._said.emit("Ce type de VPN n'est pas pris en charge par ce système." if manque
+                                else "Ce fichier a été refusé : vérifiez qu'il est complet.", "bad")
+                return
+            apres = reseau.lire_vpn(sh(["nmcli", "-t", "-f", "TYPE,ACTIVE,NAME", "connection", "show"])[1])
+            for v in apres:
+                if v["nom"] not in avant:
+                    # un fichier WireGuard se connecte tout seul à chaque démarrage : ici, c'est vous qui l'allumez
+                    sh(["nmcli", "connection", "modify", "id", v["nom"], "connection.autoconnect", "no"])
+            self._said.emit("VPN ajouté. Il s'allume avec son interrupteur.", "ok")
             self._load("reseau")
         self._thread(job)
 
