@@ -58,6 +58,7 @@ import comptes  # noqa: E402
 import fiches  # noqa: E402
 import images  # noqa: E402
 import manette  # noqa: E402
+import perso  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
@@ -154,6 +155,27 @@ SELECTION = [
                 ("org.remmina.Remmina", "Remmina"), ("org.kde.filelight", "Filelight"),
                 ("it.mijorus.gearlever", "Gear Lever"), ("org.fedoraproject.MediaWriter", "Fedora Media Writer")]),
 ]
+
+
+FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
+
+
+def choisir_fichier(titre, dossier, filtres):
+    """Demande un fichier par notre fenêtre de choix (celle de l'application Fichiers), comme les Paramètres :
+    son chemin, ou '' si la personne renonce. `filtres` : [(nom, [motifs])]."""
+    demande = {"mode": "ouvrir", "titre": titre, "dossier": dossier or HOME, "nom": "",
+               "filtres": [{"nom": n, "motifs": list(m)} for n, m in filtres]}
+    try:
+        if os.path.exists(FICHIERS):
+            sortie = subprocess.run([FICHIERS, "--choisir", json.dumps(demande)], capture_output=True, text=True, timeout=900).stdout
+            uris = json.loads(sortie.splitlines()[-1]).get("uris") or [] if sortie.strip() else []
+            return QUrl(uris[0]).toLocalFile() if uris else ""
+        motifs = " ".join(m for _, liste in filtres for m in liste)
+        fait = subprocess.run(["kdialog", "--title", titre, "--getopenfilename", dossier or HOME, motifs],
+                              capture_output=True, text=True, timeout=900)
+        return fait.stdout.strip() if fait.returncode == 0 else ""
+    except (OSError, ValueError, AttributeError, IndexError, subprocess.SubprocessError):
+        return ""
 
 
 def sh(cmd, timeout=60):
@@ -527,7 +549,7 @@ def rayon_bibliotheque():
             j["image"] = sure
         elif images.deja_cherchee(j["cle"], "affiche"):
             j["image"] = ""
-        j["forcable"] = j["etat"] == "installe"
+        j["forcable"] = j["etat"] == "installe" and j["source"] != "perso"
         j["temps"] = duree_jouee(j.get("minutes"))
         j["compte"] = j["source"] == "steam" or j["source"] in jeux.BOUTIQUES       # ces lanceurs comptent le temps de jeu
         j["derniere"] = derniere_partie(j.get("joue"))
@@ -567,6 +589,12 @@ class Backend(QObject):
     _fiche = Signal(str, "QVariantMap")    # clé du jeu, ce qu'on en dit
     _image = Signal(str, str, str)         # clé du jeu, type d'image, adresse (vide : rien trouvé)
     _compte = Signal(str, str, str)        # lanceur, niveau du message, message (vide : rien à dire)
+    candidatsChanged = Signal()
+    _candidats_arrives = Signal(int, str, "QVariantList", bool)    # recherche n°, texte, jeux trouvés, panne ?
+    _apercu = Signal(int, "QVariantMap", bool)                     # jeu de la boutique, sa fiche, panne ?
+    apercuArrive = Signal(int, "QVariantMap")   # la fiche d'un jeu de la boutique, pour remplir le formulaire
+    fichierChoisi = Signal(str, str)            # ce qu'on choisissait (exe, affiche…), chemin ('' : renoncé)
+    jeuEnregistre = Signal(str)                 # clé du jeu ajouté ou modifié, une fois la bibliothèque relue
 
     def __init__(self, rayon="", mode_jeux=False):
         super().__init__()
@@ -593,6 +621,14 @@ class Backend(QObject):
         self._image.connect(self._on_image)
         self._fiches = {}                   # clé du jeu -> {"description", "studio", "editeur", "sortie", "genres"}
         self._fiche.connect(self._on_fiche)
+        # fiches modifiées et jeux ajoutés à la main (voir perso.py)
+        self._trouvees = {}                 # clé du jeu -> la fiche trouvée toute seule, avant les changements
+        self._apercus = {}                  # jeu de la boutique -> sa fiche, quand la personne l'a désigné
+        self._candidats = {"texte": "", "etat": "", "jeux": []}
+        self._recherche_jeu = 0
+        self._a_ouvrir = ""
+        self._candidats_arrives.connect(self._on_candidats)
+        self._apercu.connect(self._on_apercu)
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
         self._catalogue_arrive.connect(lambda: self.refresh("applications"))
@@ -611,6 +647,9 @@ class Backend(QObject):
         if rayon == "bibliotheque":
             self._images_jeux(value.get("jeux") or [])
             self._comptes_a_jour()
+            if self._a_ouvrir:
+                cle, self._a_ouvrir = self._a_ouvrir, ""
+                self.jeuEnregistre.emit(cle)
 
     # ---- images des jeux
     def _on_image(self, cle, genre, adresse):
@@ -665,6 +704,11 @@ class Backend(QObject):
 
     # ---- fiche d'un jeu
     def _on_fiche(self, cle, fiche):
+        self._trouvees[cle] = fiche
+        try:
+            fiche = perso.fiche(cle, fiche)        # avec ce que la personne a changé elle-même
+        except Exception:
+            pass
         self._fiches[cle] = fiche
         self.fichesChanged.emit()
 
@@ -942,6 +986,20 @@ class Backend(QObject):
     # ---- bibliothèque de jeux : tout passe par le lanceur du jeu, démarré en arrière-plan
     def _jeu(self, cle, action):
         jeu = next((j for j in (self._data.get("bibliotheque") or {}).get("jeux", []) if j["cle"] == cle), None)
+        if jeu and jeu["source"] == "perso":
+            commande, dossier = perso.commande(jeu) if action == "jouer" else ([], "")
+            if not commande:
+                self._said.emit(f"Le programme de {jeu['nom']} est introuvable ou ne se lance pas : {jeu.get('exe') or 'aucun'}. "
+                                "Modifiez sa fiche pour le désigner à nouveau.", "bad")
+                return
+            try:
+                subprocess.Popen(commande, cwd=dossier or None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError as erreur:
+                self._said.emit(f"{jeu['nom']} n'a pas pu démarrer : {erreur.strerror or erreur}.", "bad")
+                return
+            self._said.emit(f"{jeu['nom']} démarre.", "info")
+            return
         commande = jeux.commande(jeu, action) if jeu else []
         if not commande and jeu and jeu["source"] in comptes.LANCEURS and action == "installer":
             # jeu connu par le compte, mais le lanceur n'est pas (ou pas par AetherOS) sur ce PC
@@ -962,9 +1020,9 @@ class Backend(QObject):
         elif action == "installer" and jeu["source"] == "steam":
             texte = f"{nom} : Steam demande où l'installer, puis le téléchargement s'affiche ici."
         elif action == "installer" and jeu["source"] == "ubisoft" and not str(jeu["id"]).isdigit():
-            texte = f"Ubisoft Connect s'ouvre : lancez-y le téléchargement de {nom}."
+            texte = f"Ubisoft Connect s'ouvre : cherchez-y {nom} pour lancer son téléchargement (son numéro n'est pas connu d'AetherOS)."
         elif action == "installer" and jeu["source"] == "ubisoft":
-            texte = f"{nom} : Ubisoft Connect s'ouvre sur le jeu, lancez-y le téléchargement."
+            texte = f"{nom} : Ubisoft Connect s'ouvre sur son installation."
         elif action == "installer" and jeu["source"] == "eaapp":
             texte = f"{nom} : l'EA App s'ouvre et propose de l'installer."
         elif action == "installer" and jeu["source"] == "battlenet":
@@ -1092,6 +1150,175 @@ class Backend(QObject):
     @Slot(str)
     def desinstallerJeu(self, cle):
         self._jeu(cle, "desinstaller")
+
+    # ---- jeux ajoutés à la main, fiches modifiées (voir perso.py)
+    @Property("QVariantMap", notify=candidatsChanged)
+    def candidats(self):
+        """Les jeux de la boutique qui répondent au nom cherché : {"texte", "etat": cherche|pret|panne, "jeux"}."""
+        return self._candidats
+
+    def _on_candidats(self, numero, texte, trouves, panne):
+        if numero != self._recherche_jeu:
+            return                              # une recherche plus récente est en route
+        self._candidats = {"texte": texte, "etat": "panne" if panne else "pret", "jeux": trouves}
+        self.candidatsChanged.emit()
+
+    @Slot(str)
+    def chercherJeu(self, texte):
+        """Cherche ce nom dans la boutique Steam (la même qui donne déjà les fiches et les images) : la liste
+        arrive dans `candidats`. Un texte vide efface la liste."""
+        texte = texte.strip()[:120]
+        self._recherche_jeu += 1
+        numero = self._recherche_jeu
+        self._candidats = {"texte": texte, "etat": "cherche" if len(texte) >= 2 else "", "jeux": []}
+        self.candidatsChanged.emit()
+        if len(texte) < 2:
+            return
+
+        def job():
+            try:
+                trouves = images.steam_candidats(texte)
+            except Exception:
+                trouves = None
+            self._candidats_arrives.emit(numero, texte, trouves or [], trouves is None)
+        self._thread(job)
+
+    def _on_apercu(self, ident, fiche, panne):
+        if panne:
+            self._on_said("La boutique n'a pas répondu : la fiche de ce jeu n'a pas pu être lue. Réessayez dans un instant.", "bad")
+            self.apercuArrive.emit(ident, {})
+            return
+        self._apercus[ident] = {c: fiche.get(c, v) for c, v in fiches.VIDE.items()}
+        vue = {genre: (images.steam_adresses(ident, genre) or [""])[0] for genre in ("affiche", "banniere", "fond")}
+        self.apercuArrive.emit(ident, dict(self._apercus[ident], nom=fiche.get("nom", ""), images=vue, trouve=True))
+
+    @Slot(int)
+    def apercuJeu(self, ident):
+        """La fiche de ce jeu de la boutique, pour la proposer dans le formulaire : arrive par `apercuArrive`."""
+        if ident <= 0:
+            return
+
+        def job():
+            try:
+                fiche = fiches.de_boutique(ident)
+            except Exception:
+                fiche = False
+            self._apercu.emit(ident, fiche or {}, fiche is False)
+        self._thread(job)
+
+    @Slot(str)
+    def choisirFichier(self, quoi):
+        """Ouvre notre fenêtre de choix pour le programme d'un jeu (« exe ») ou une de ses images : la réponse
+        arrive par `fichierChoisi`."""
+        if quoi == "exe":
+            titre, depart = "Le programme du jeu", HOME
+            filtres = [("Programmes (Windows et Linux)", ["*.exe", "*.bat", "*.sh", "*.AppImage", "*.x86_64"]), ("Tous les fichiers", ["*"])]
+        elif quoi in images.GENRES:
+            titre, depart = "Une image pour ce jeu", next((d for d in (os.path.join(HOME, "Images"), os.path.join(HOME, "Pictures")) if os.path.isdir(d)), HOME)
+            filtres = [("Images", ["*.png", "*.jpg", "*.jpeg", "*.webp"])]
+        else:
+            return
+
+        def job():
+            self.fichierChoisi.emit(quoi, choisir_fichier(titre, depart, filtres))
+        self._thread(job)
+
+    def _oublier_vue(self, cle):
+        """Ce jeu vient de changer : ses images et sa fiche déjà montrées sont à redemander."""
+        for marque in [m for m in self._visuels if m.startswith(cle + "|")]:
+            del self._visuels[marque]
+        self._demandes = {m for m in self._demandes if not m.startswith(cle + "|")}
+        self._fiches.pop(cle, None)
+        self._trouvees.pop(cle, None)
+        self.visuelsChanged.emit()
+        self.fichesChanged.emit()
+
+    @Slot(str, "QVariantMap", result=bool)
+    def enregistrerJeu(self, cle, valeurs):
+        """Enregistre le formulaire d'un jeu. Clé vide : un jeu ajouté à la main (il faut un nom et un programme).
+        Sinon : ce que la personne change sur la fiche de ce jeu, quel que soit son lanceur. `valeurs` : nom,
+        description, studio, editeur, sortie, genres, steam (jeu de la boutique associé, 0 : aucun), images
+        ({type: fichier choisi, ou '' pour rendre l'image trouvée toute seule}), exe, arguments."""
+        valeurs = dict(valeurs)
+        nouveau = not cle
+        jeu = None if nouveau else self._un_jeu(cle)
+        if not nouveau and not jeu:
+            return False
+        if not str(valeurs.get("nom") or "").strip():
+            self._on_said("Il faut un nom pour ce jeu.", "bad")
+            return False
+        # un jeu déjà ajouté peut être modifié même si son disque n'est pas branché ; un nouveau doit exister
+        if (nouveau and not os.path.isfile(str(valeurs.get("exe") or ""))) or (jeu and jeu["source"] == "perso" and not str(valeurs.get("exe") or "").strip()):
+            self._on_said("Désignez le programme qui lance ce jeu.", "bad")
+            return False
+        try:
+            if nouveau:
+                cle = perso.ajouter(valeurs.get("nom"), valeurs.get("exe"), valeurs.get("arguments") or "")
+            try:
+                steam = int(valeurs.get("steam") or 0)
+            except (TypeError, ValueError):
+                steam = 0
+            if jeu and jeu["source"] == "steam":
+                valeurs.pop("steam", None)      # un jeu de Steam est déjà le sien
+                steam = 0
+            courant = int((jeu or {}).get("steamChoisi") or 0)
+            trouve = self._apercus.get(steam) if steam and steam != courant and steam in self._apercus else self._trouvees.get(cle)
+            if perso.regler(cle, valeurs, trouve, (jeu or {}).get("nomLanceur", "")):
+                fiches.oublier(cle)             # associé à un autre jeu de la boutique : fiche et images à rechercher
+                images.oublier(cle)
+        except OSError as erreur:
+            self._on_said(f"Ce jeu n'a pas pu être enregistré : {erreur.strerror or erreur}.", "bad")
+            return False
+        refusees = []
+        choix = valeurs.get("images")
+        for genre, chemin in (dict(choix) if choix else {}).items():
+            if genre not in images.GENRES:
+                continue
+            if not chemin:
+                images.rendre(cle, genre)
+            elif not images.choisir(cle, genre, str(chemin)):
+                refusees.append(os.path.basename(str(chemin)))
+        self._oublier_vue(cle)
+        self._a_ouvrir = cle
+        self.refresh("bibliotheque")
+        nom = str(valeurs.get("nom")).strip()
+        if refusees:
+            self._on_said(f"{nom} : enregistré, mais {', '.join(refusees)} n'est pas une image lisible (PNG, JPEG ou WebP, 12 Mo au plus).", "bad")
+        else:
+            self._on_said(f"{nom} est ajouté à votre bibliothèque." if nouveau else f"{nom} : fiche enregistrée.", "ok")
+        return True
+
+    @Slot(str)
+    def remettreJeu(self, cle):
+        """Tout remettre comme trouvé tout seul sur la fiche de ce jeu (texte et images)."""
+        jeu = self._un_jeu(cle)
+        if not jeu:
+            return
+        try:
+            if perso.remettre(cle):
+                fiches.oublier(cle)
+        except OSError:
+            pass
+        self._oublier_vue(cle)
+        self._a_ouvrir = cle
+        self.refresh("bibliotheque")
+        self._on_said(f"{jeu.get('nomLanceur') or jeu['nom']} : la fiche est revenue à ce qui est trouvé tout seul.", "ok")
+
+    @Slot(str)
+    def retirerJeu(self, cle):
+        """Enlève de la bibliothèque un jeu ajouté à la main. Ses fichiers ne sont pas touchés."""
+        jeu = self._un_jeu(cle)
+        if not jeu or jeu["source"] != "perso":
+            return
+        try:
+            perso.retirer(cle)
+            fiches.oublier(cle)
+        except OSError as erreur:
+            self._on_said(f"{jeu['nom']} n'a pas pu être retiré : {erreur.strerror or erreur}.", "bad")
+            return
+        self._oublier_vue(cle)
+        self.refresh("bibliotheque")
+        self._on_said(f"{jeu['nom']} est retiré de la bibliothèque. Ses fichiers n'ont pas été touchés.", "ok")
 
     # ---- manette forcée, pour les vieux jeux qui ne la voient pas (voir manette.py)
     steamARedemarrer = Signal(str, bool, str)       # clé du jeu, forcer ?, nom du jeu

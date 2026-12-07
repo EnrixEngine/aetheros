@@ -174,13 +174,90 @@ def deja_cherchee(cle, genre):
     return time.time() - quand < OUBLI
 
 
+# ------------------------------------------------------------------ les images choisies par la personne
+CHOIX = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "aetheros", "jeux", "images")
+
+
+def _dossier_choix(cle):
+    return os.path.join(CHOIX, re.sub(r"[^\w.\-]", "_", str(cle))[:120])
+
+
+def choisie(cle, genre):
+    """L'image que la personne a choisie elle-même pour ce jeu et ce type (adresse file://), ou rien."""
+    try:
+        noms = sorted(n for n in os.listdir(_dossier_choix(cle)) if n.startswith(genre + "-"))
+    except OSError:
+        return ""
+    return "file://" + os.path.join(_dossier_choix(cle), noms[-1]) if noms else ""
+
+
+def rendre(cle, genre):
+    """Oublie l'image choisie pour ce type : celle qui est trouvée toute seule revient."""
+    dossier = _dossier_choix(cle)
+    try:
+        for nom in os.listdir(dossier):
+            if nom.startswith(genre + "-"):
+                os.remove(os.path.join(dossier, nom))
+    except OSError:
+        pass
+
+
+def choisir(cle, genre, chemin):
+    """Prend ce fichier comme image de ce type pour ce jeu (il est copié : l'original peut bouger). Vrai si
+    c'est bien une image. Sa forme n'est pas jugée : c'est le choix de la personne."""
+    if genre not in GENRES:
+        return False
+    try:
+        if os.path.getsize(chemin) > POIDS_MAXI:
+            return False
+        with open(chemin, "rb") as f:
+            contenu = f.read()
+    except OSError:
+        return False
+    mesure = dimensions(contenu)
+    if not mesure or mesure[0] not in SUFFIXES:
+        return False
+    dossier = _dossier_choix(cle)
+    try:
+        os.makedirs(dossier, exist_ok=True)
+        rendre(cle, genre)
+        # un nom neuf à chaque choix : l'affichage ne garde pas l'ancienne image sous le même nom
+        cible = os.path.join(dossier, f"{genre}-{int(time.time() * 1000)}{SUFFIXES[mesure[0]]}")
+        with open(cible + ".part", "wb") as f:
+            f.write(contenu)
+        os.replace(cible + ".part", cible)
+    except OSError:
+        return False
+    return True
+
+
+def oublier(cle, choix=False):
+    """Oublie ce qui a été trouvé tout seul pour ce jeu (il vient d'être associé à un autre jeu de la boutique) ;
+    avec `choix`, les images choisies par la personne aussi."""
+    dossier = _dossier(cle)
+    try:
+        for nom in os.listdir(dossier):
+            os.remove(os.path.join(dossier, nom))
+    except OSError:
+        pass
+    with _verrou:
+        rien = _lire_etat()["rien"]
+        for marque in [m for m in rien if m.startswith(f"{cle}|")]:
+            del rien[marque]
+        _ecrire_etat()
+    if choix:
+        for genre in GENRES:
+            rendre(cle, genre)
+
+
 def _locales(jeu, genre):
     return [s for s in (jeu.get("visuels") or {}).get(genre) or [] if isinstance(s, str) and s.startswith("/")]
 
 
 def locale(jeu, genre):
-    """Sans le réseau : l'image gardée, sinon celle que le lanceur a déjà sur le disque si elle a la bonne forme."""
-    trouvee = gardee(jeu["cle"], genre)
+    """Sans le réseau : l'image choisie par la personne, sinon l'image gardée, sinon celle que le lanceur a déjà
+    sur le disque si elle a la bonne forme."""
+    trouvee = choisie(jeu["cle"], genre) or gardee(jeu["cle"], genre)
     if trouvee:
         return trouvee
     for chemin in _locales(jeu, genre):
@@ -260,6 +337,30 @@ def steam_par_nom(nom, telecharger=None):
     return trouve
 
 
+def steam_candidats(terme, telecharger=None, maxi=6):
+    """Les jeux de la boutique Steam qui répondent à ce nom, pour que la personne choisisse le bon :
+    [{"id", "nom", "image"}] ; None si la boutique n'a pas répondu."""
+    terme = re.sub(r"[®™©]", "", str(terme)).strip()
+    if len(terme) < 2:
+        return []
+    contenu = (telecharger or _telecharger)(STEAM_RECHERCHE + urllib.parse.urlencode({"term": terme, "l": "french", "cc": "FR"}),
+                                           2 * 1024 * 1024)
+    if not contenu:
+        return None
+    trouves = []
+    try:
+        for fiche in json.loads(contenu).get("items") or []:
+            if isinstance(fiche, dict) and fiche.get("type") == "app" and fiche.get("name") and int(fiche.get("id") or 0) > 0:
+                image = str(fiche.get("tiny_image") or "")
+                trouves.append({"id": int(fiche["id"]), "nom": str(fiche["name"])[:120],
+                                "image": image if image.startswith("https://") else ""})
+    except (ValueError, TypeError, AttributeError):
+        return None
+    # le nom exact d'abord, puis l'ordre de la boutique
+    trouves.sort(key=lambda f: not meme_jeu(terme, f["nom"]))
+    return trouves[:maxi]
+
+
 def steam_adresses(identifiant, genre):
     return [f"{STEAM_IMAGES}{int(identifiant)}/{fichier}" for fichier in STEAM_FICHIERS.get(genre, [])]
 
@@ -275,6 +376,8 @@ def chercher(jeu, genre, telecharger=None):
         return trouvee
     telecharger = telecharger or _telecharger
     adresses = [s for s in (jeu.get("visuels") or {}).get(genre) or [] if isinstance(s, str) and s.startswith("https://")]
+    if jeu.get("steamChoisi"):          # jeu associé à la main à un jeu de la boutique : ses images d'abord
+        adresses = steam_adresses(jeu["steamChoisi"], genre) + adresses
     essayees, steam_vu, panne = set(), False, False
     while True:
         for adresse in adresses:

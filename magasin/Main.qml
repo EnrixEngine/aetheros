@@ -62,6 +62,11 @@ ApplicationWindow {
         for (var i = 0; i < tous.length; i++) if (tous[i].cle === ficheCle) return tous[i]
         return null
     }
+    function jeuComplet(cle) {
+        var tous = (backend.data.bibliotheque || {}).jeux || []
+        for (var i = 0; i < tous.length; i++) if (tous[i].cle === cle) return tous[i]
+        return null
+    }
     function ouvrirFiche(cle) {
         ficheCle = cle
         backend.demanderVisuel(cle, "fond")
@@ -143,7 +148,7 @@ ApplicationWindow {
     Timer { id: noticeTimer; interval: 9000; onTriggered: backend.clearNotice() }
     Shortcut { sequence: "Ctrl+F"; onActivated: { backend.open(backend.modeJeux ? "bibliotheque" : "applications"); recherche.forceActiveFocus() } }
     Shortcut { sequence: "F5"; onActivated: backend.refresh(backend.rayon) }
-    Shortcut { sequence: "Escape"; enabled: win.ficheCle !== "" && !menuJeu.opened; onActivated: win.ficheCle = "" }
+    Shortcut { sequence: "Escape"; enabled: win.ficheCle !== "" && !menuJeu.opened && !editeur.opened; onActivated: win.ficheCle = "" }
 
     // ------------------------------------------------------------------ composants
     component Glyph: Shape {
@@ -208,6 +213,44 @@ ApplicationWindow {
                         : pill.accentue ? Qt.rgba(win.accentInk.r, win.accentInk.g, win.accentInk.b, 0.45) : win.hairline
             Behavior on color { ColorAnimation { duration: Theme.dureeBreve } }
             Lisere { force: pill.primary && pill.enabled ? 1 : 0; halo: force > 0; teinte: win.accent; Behavior on force { NumberAnimation { duration: Theme.dureeBreve } } }
+        }
+    }
+    // Un champ de formulaire : son titre au-dessus, la saisie dans un cadre qui s'éclaire quand on y écrit
+    component Champ: Column {
+        id: champ
+        property string titre: ""
+        property alias text: saisieChamp.text
+        property alias placeholder: saisieChamp.placeholderText
+        property alias lectureSeule: saisieChamp.readOnly
+        property alias saisie: saisieChamp
+        signal frappe()         // la personne a tapé (pas un remplissage par le programme)
+        signal valide()         // Entrée
+        spacing: 5
+        Caption { text: champ.titre; color: win.inkFaint }
+        Rectangle {
+            width: champ.width
+            height: 34
+            radius: Theme.rayonDedans(Theme.rayonPanneau, 22)
+            color: win.veil(saisieChamp.activeFocus ? 0.09 : 0.05)
+            border.width: 1
+            border.color: saisieChamp.activeFocus ? win.accentInk : win.hairline
+            TextField {
+                id: saisieChamp
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                verticalAlignment: TextInput.AlignVCenter
+                background: null
+                color: win.ink
+                font.family: win.face; font.pixelSize: 13
+                selectionColor: win.accent
+                selectedTextColor: Theme.surAccent
+                placeholderTextColor: win.inkFaint
+                selectByMouse: true
+                Accessible.name: champ.titre
+                onTextEdited: champ.frappe()
+                onAccepted: champ.valide()
+            }
         }
     }
     // Niveau de compatibilité : un petit anneau, comme l'estimation de la fenêtre de compatibilité.
@@ -599,6 +642,7 @@ ApplicationWindow {
             anchors.left: parent.left; anchors.right: parent.right
             anchors.leftMargin: 2
             text: jeu.enCours ? "Téléchargement" + (jeu.part >= 0 ? " · " + Math.round(jeu.part * 100) + " %" : "")
+                              : jeu.modelData.source === "perso" ? jeu.modelData.lanceur
                               : jeu.modelData.lanceur + " · " + (jeu.present ? (jeu.modelData.forcee ? "manette forcée" : (jeu.modelData.taille || "installé")) : "à installer")
             color: jeu.enCours ? win.accentInk : win.inkFaint
             font.pixelSize: 12
@@ -624,7 +668,9 @@ ApplicationWindow {
             else if (jeu.etat === "a_installer") l.push({ t: "Installer", a: "installer" })
             if (jeu.forcable) l.push(jeu.forcee ? { t: "Ne plus forcer la manette", a: "liberer" } : { t: "Forcer la manette", a: "forcer" })
             if (jeu.dossier) l.push({ t: "Ouvrir le dossier du jeu", a: "dossier" })
+            l.push({ t: "Modifier la fiche", a: "modifier" })
             if (jeu.source === "steam" && jeu.etat !== "a_installer") l.push({ t: "Désinstaller", a: "retirer" })
+            if (jeu.source === "perso") l.push({ t: "Retirer de la bibliothèque", a: "oter" })
             return l
         }
         function faire(a) {
@@ -636,6 +682,8 @@ ApplicationWindow {
             else if (a === "liberer") backend.forcerManette(jeu.cle, false)
             else if (a === "dossier") backend.openFolder(jeu.dossier)
             else if (a === "retirer") { win.suivi = 36; backend.desinstallerJeu(jeu.cle) }
+            else if (a === "modifier") editeur.ouvrirPour(win.jeuComplet(jeu.cle))
+            else if (a === "oter") { if (win.ficheCle === jeu.cle) win.ficheCle = ""; backend.retirerJeu(jeu.cle) }
         }
         width: 230
         padding: 6
@@ -668,7 +716,7 @@ ApplicationWindow {
                     height: 32
                     radius: Theme.rayonDedans(menuJeu.rayon, menuJeu.padding)
                     color: zoneMenu.containsMouse ? win.veil(0.08) : "transparent"
-                    Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.t; color: ligneMenu.modelData.a === "retirer" ? win.red : win.ink }
+                    Label { x: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneMenu.modelData.t; color: ligneMenu.modelData.a === "retirer" || ligneMenu.modelData.a === "oter" ? win.red : win.ink }
                     MouseArea { id: zoneMenu; anchors.fill: parent; hoverEnabled: true; onClicked: menuJeu.faire(ligneMenu.modelData.a) }
                 }
             }
@@ -757,6 +805,357 @@ ApplicationWindow {
                 Pill { text: "Redémarrer Steam"; primary: true; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); onClicked: { redemarrage.close(); backend.forcerManetteSteam(redemarrage.cle, redemarrage.actif) } }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ ajouter un jeu à la main, ou modifier
+    // la fiche de n'importe quel jeu. Le nom sert à retrouver le jeu dans la boutique Steam (celle qui donne
+    // déjà les fiches et les images) : sa description et ses images sont proposées, et tout reste modifiable.
+    Popup {
+        id: editeur
+        objectName: "editeur"
+        property string cle: ""                 // vide : un jeu à ajouter
+        property var jeu: ({})
+        readonly property bool nouveau: cle === ""
+        readonly property bool perso: nouveau || jeu.source === "perso"
+        readonly property bool associable: nouveau || jeu.source !== "steam"
+        property int steam: 0                   // jeu de la boutique associé (0 : aucun)
+        property string steamNom: ""
+        property int attendu: 0                 // jeu de la boutique dont la fiche est en route
+        property var apercus: ({})              // images du jeu qu'on vient d'associer, pour les montrer
+        property var choix: ({})                // type d'image -> fichier choisi, ou "" : rendre celle trouvée
+        property bool cherche: false            // la liste des jeux trouvés est montrée
+        property bool rempli: false             // la fiche trouvée a été versée dans le formulaire
+        readonly property var types: [{ g: "affiche", t: "Jaquette", l: 80 }, { g: "banniere", t: "Bannière", l: 257 }, { g: "fond", t: "Fond de la fiche", l: 257 }]
+        function verser(dit, tout) {
+            if (tout || descChamp.text === "") descChamp.text = dit.description || ""
+            if (tout || studioChamp.text === "") studioChamp.text = dit.studio || ""
+            if (tout || editeurChamp.text === "") editeurChamp.text = dit.editeur || ""
+            if (tout || sortieChamp.text === "") sortieChamp.text = dit.sortie || ""
+            if (tout || genresChamp.text === "") genresChamp.text = (dit.genres || []).join(", ")
+        }
+        function ouvrirPour(j) {
+            cle = j ? j.cle : ""
+            jeu = j || ({})
+            var dit = j ? (backend.fiches[j.cle] || ({})) : ({})
+            nomChamp.text = j ? j.nom : ""
+            exeChamp.text = j ? (j.exe || "") : ""
+            optionsChamp.text = j ? (j.arguments || "") : ""
+            rempli = !j || (dit.description !== undefined && !dit.attente)
+            verser(dit, true)
+            steam = j ? (j.steamChoisi || 0) : 0
+            steamNom = ""; attendu = 0; apercus = ({}); choix = ({}); cherche = false
+            backend.chercherJeu("")
+            backend.clearNotice()
+            if (j) { backend.demanderFiche(j.cle); backend.demanderVisuel(j.cle, "banniere"); backend.demanderVisuel(j.cle, "fond") }
+            defile.contentY = 0
+            open()
+            nomChamp.saisie.forceActiveFocus()
+        }
+        function chemin(c) { return "file://" + c.split("/").map(encodeURIComponent).join("/") }
+        // l'image montrée pour ce type : le fichier qu'on vient de choisir, sinon celle du jeu qu'on vient
+        // d'associer, sinon celle que la fiche montre déjà
+        function image(g) {
+            var c = choix[g]
+            if (c) return chemin(c)
+            if (apercus[g] && steam !== (jeu.steamChoisi || 0)) return apercus[g]
+            if (c === "" || nouveau) return ""
+            var v = backend.visuels[cle + "|" + g]
+            return v !== undefined ? v : (g === "affiche" ? (jeu.image || "") : "")
+        }
+        function choisie(g) {
+            var c = choix[g]
+            if (c !== undefined) return c !== ""
+            return !nouveau && (backend.visuels[cle + "|" + g] || (g === "affiche" ? (jeu.image || "") : "")).indexOf("/aetheros/jeux/images/") >= 0
+        }
+        function choisir(g, c) { var n = Object.assign({}, choix); n[g] = c; choix = n }
+        function enregistrer() {
+            var v = { nom: nomChamp.text, description: descChamp.text, studio: studioChamp.text, editeur: editeurChamp.text,
+                      sortie: sortieChamp.text, genres: genresChamp.text, steam: steam, images: choix }
+            if (perso) { v.exe = exeChamp.text; v.arguments = optionsChamp.text }
+            if (backend.enregistrerJeu(cle, v)) close()
+        }
+        readonly property bool pret: nomChamp.text.trim() !== "" && (!perso || exeChamp.text !== "")
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        closePolicy: Popup.CloseOnEscape
+        width: Math.min(720, win.width - 60)
+        height: Math.min(700, win.height - 50)
+        padding: 22
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: Theme.popup; border.width: 1; border.color: win.veil(0.13) }
+        onClosed: { rechercheNom.stop(); backend.chercherJeu("") }
+        Timer { id: rechercheNom; interval: 500; onTriggered: { editeur.cherche = true; backend.chercherJeu(nomChamp.text) } }
+        Connections {
+            target: backend
+            enabled: editeur.opened
+            function onFichesChanged() {
+                var dit = backend.fiches[editeur.cle]
+                if (editeur.rempli || editeur.nouveau || !dit || dit.attente) return
+                editeur.rempli = true
+                editeur.verser(dit, false)
+            }
+            function onApercuArrive(ident, dit) {
+                if (ident !== editeur.attendu) return
+                editeur.attendu = 0
+                if (!dit.trouve) return                    // la boutique n'a pas répondu : rien n'est associé
+                editeur.steam = ident
+                editeur.apercus = dit.images || ({})
+                editeur.verser(dit, true)
+                if (dit.nom) { editeur.steamNom = dit.nom; if (editeur.nouveau) nomChamp.text = dit.nom }
+                editeur.cherche = false
+                editeur.rempli = true
+            }
+            function onFichierChoisi(quoi, c) {
+                if (c === "") return
+                if (quoi === "exe") {
+                    exeChamp.text = c
+                    // un nom d'après le fichier, pour lancer la recherche sans rien taper
+                    if (editeur.nouveau && nomChamp.text.trim() === "") {
+                        var n = c.split("/").pop().replace(/\.[A-Za-z0-9_]{1,9}$/, "").replace(/[_.\-]+/g, " ").trim()
+                        if (/^(launcher|start|game|setup|run|play)$/i.test(n)) n = (c.split("/").slice(-2, -1)[0] || n)
+                        nomChamp.text = n
+                        rechercheNom.restart()
+                    }
+                } else editeur.choisir(quoi, c)
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 14
+            Label { text: editeur.nouveau ? "Ajouter un jeu" : "Modifier la fiche"; font.pixelSize: 18; font.weight: Font.DemiBold }
+            Flickable {
+                id: defile
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentHeight: champs.height
+                Molette {}
+                Column {
+                    id: champs
+                    width: defile.width - 8
+                    spacing: 14
+                    Row {
+                        width: parent.width
+                        spacing: 10
+                        Champ { id: nomChamp; objectName: "nomJeu"; width: parent.width - (retrouver.visible ? retrouver.width + 10 : 0); titre: "Nom"; placeholder: "Le nom du jeu"
+                                onFrappe: if (editeur.nouveau) rechercheNom.restart()
+                                onValide: if (editeur.associable) { rechercheNom.stop(); editeur.cherche = true; backend.chercherJeu(text) } }
+                        Pill {
+                            id: retrouver
+                            objectName: "retrouverJeu"
+                            visible: editeur.associable
+                            anchors.bottom: parent.bottom
+                            implicitHeight: 34
+                            rayon: Theme.rayonDedans(Theme.rayonPanneau, 22)
+                            enabled: nomChamp.text.trim().length >= 2
+                            text: "Retrouver ce jeu"
+                            onClicked: { rechercheNom.stop(); editeur.cherche = true; backend.chercherJeu(nomChamp.text) }
+                        }
+                    }
+                    // les jeux de la boutique qui portent ce nom : on désigne le bon, sa fiche et ses images arrivent
+                    Column {
+                        visible: editeur.cherche && editeur.associable && backend.candidats.etat !== ""
+                        width: parent.width
+                        spacing: 2
+                        Label {
+                            visible: backend.candidats.etat !== "pret" || backend.candidats.jeux.length === 0
+                            width: parent.width
+                            color: backend.candidats.etat === "panne" ? win.amber : win.inkFaint
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                            text: backend.candidats.etat === "cherche" ? "Recherche de « " + backend.candidats.texte + " » dans la boutique Steam…"
+                                : backend.candidats.etat === "panne" ? "La boutique Steam n'a pas répondu. Vous pouvez remplir la fiche à la main, ou réessayer."
+                                : "Aucun jeu de ce nom dans la boutique Steam. Essayez un nom plus court, ou remplissez la fiche à la main."
+                        }
+                        Repeater {
+                            model: backend.candidats.etat === "pret" ? backend.candidats.jeux : []
+                            delegate: Rectangle {
+                                id: candidat
+                                required property var modelData
+                                readonly property bool pris: editeur.steam === modelData.id || editeur.attendu === modelData.id
+                                width: parent.width
+                                height: 46
+                                radius: Theme.rayonDedans(Theme.rayonPanneau, 22)
+                                color: zoneCandidat.containsMouse || activeFocus ? win.veil(0.08) : "transparent"
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Associer à " + modelData.nom
+                                function prendre() { editeur.attendu = modelData.id; editeur.steamNom = modelData.nom; backend.apercuJeu(modelData.id) }
+                                Keys.onReturnPressed: prendre()
+                                Image { id: vignette; x: 6; anchors.verticalCenter: parent.verticalCenter; width: 92; height: 35; source: candidat.modelData.image; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 184 }
+                                Label { anchors.left: vignette.right; anchors.leftMargin: 12; anchors.right: marque.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: candidat.modelData.nom; font.pixelSize: 13 }
+                                Label { id: marque; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: candidat.pris; text: editeur.attendu === candidat.modelData.id ? "lecture…" : "associé"; color: win.accentInk; font.pixelSize: 12 }
+                                MouseArea { id: zoneCandidat; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: candidat.prendre() }
+                            }
+                        }
+                    }
+                    Row {
+                        visible: editeur.steam > 0 && editeur.associable
+                        spacing: 12
+                        Label {
+                            text: "Fiche et images reprises de la boutique Steam : " + (editeur.steamNom || "jeu n° " + editeur.steam)
+                            color: win.inkSoft; font.pixelSize: 12
+                            width: Math.min(implicitWidth, champs.width - 140)
+                        }
+                        Label {
+                            id: lienDissocier
+                            text: "Ne plus associer"
+                            color: win.accentInk; font.pixelSize: 12; font.weight: Font.DemiBold
+                            font.underline: zoneDissocier.containsMouse
+                            activeFocusOnTab: visible
+                            Accessible.role: Accessible.Button
+                            Keys.onReturnPressed: { editeur.steam = 0; editeur.apercus = ({}) }
+                            MouseArea { id: zoneDissocier; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { editeur.steam = 0; editeur.apercus = ({}) } }
+                        }
+                    }
+                    // le programme : seulement pour un jeu ajouté à la main (les autres sont lancés par leur lanceur)
+                    Row {
+                        visible: editeur.perso
+                        width: parent.width
+                        spacing: 10
+                        Champ { id: exeChamp; objectName: "exeJeu"; width: parent.width - choisirExe.width - 10; titre: "Programme du jeu"; placeholder: "Le fichier qui lance le jeu (.exe de Windows, ou programme Linux)"; lectureSeule: true }
+                        Pill { id: choisirExe; anchors.bottom: parent.bottom; implicitHeight: 34; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); text: "Choisir…"; onClicked: backend.choisirFichier("exe") }
+                    }
+                    Champ { id: optionsChamp; visible: editeur.perso; width: parent.width; titre: "Options de lancement"; placeholder: "Facultatif, par exemple -windowed" }
+                    Column {
+                        width: parent.width
+                        spacing: 5
+                        Caption { text: "Description"; color: win.inkFaint }
+                        Rectangle {
+                            width: parent.width
+                            height: 118
+                            radius: Theme.rayonDedans(Theme.rayonPanneau, 22)
+                            color: win.veil(descChamp.activeFocus ? 0.09 : 0.05)
+                            border.width: 1
+                            border.color: descChamp.activeFocus ? win.accentInk : win.hairline
+                            Flickable {
+                                id: descDefile
+                                anchors.fill: parent
+                                anchors.margins: 3
+                                clip: true
+                                TextArea.flickable: TextArea {
+                                    id: descChamp
+                                    objectName: "descriptionJeu"
+                                    wrapMode: TextArea.Wrap
+                                    background: null
+                                    padding: 7
+                                    color: win.ink
+                                    font.family: win.face; font.pixelSize: 13
+                                    selectionColor: win.accent
+                                    selectedTextColor: Theme.surAccent
+                                    selectByMouse: true
+                                    placeholderText: "Ce qu'on dit du jeu"
+                                    placeholderTextColor: win.inkFaint
+                                    Accessible.name: "Description"
+                                    Keys.onTabPressed: nextItemInFocusChain().forceActiveFocus()
+                                }
+                            }
+                        }
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: 10
+                        Champ { id: studioChamp; width: (parent.width - 20) * 0.37; titre: "Studio" }
+                        Champ { id: editeurChamp; width: (parent.width - 20) * 0.37; titre: "Éditeur" }
+                        Champ { id: sortieChamp; width: (parent.width - 20) * 0.26; titre: "Sortie"; placeholder: "12 mars 2024" }
+                    }
+                    Champ { id: genresChamp; width: parent.width; titre: "Genres"; placeholder: "Séparés par des virgules : Action, Aventure" }
+                    // les images : celle qui est trouvée toute seule, ou un fichier à soi
+                    Row {
+                        spacing: 18
+                        Repeater {
+                            model: editeur.types
+                            delegate: Column {
+                                id: vue
+                                required property var modelData
+                                readonly property string source: editeur.image(modelData.g)
+                                readonly property bool aSoi: editeur.choisie(modelData.g)
+                                spacing: 6
+                                Caption { text: vue.modelData.t; color: win.inkFaint }
+                                Item {
+                                    width: vue.modelData.l; height: 120
+                                    Rectangle {
+                                        id: cadre
+                                        anchors.fill: parent
+                                        radius: 10
+                                        color: win.veil(0.05)
+                                        border.width: 1
+                                        border.color: win.hairline
+                                        Label { anchors.centerIn: parent; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone; visible: apercu.status !== Image.Ready; text: editeur.choix[vue.modelData.g] === "" ? "automatique" : vue.source === "" ? "aucune image" : apercu.status === Image.Error ? "illisible" : "…"; color: win.inkFaint; font.pixelSize: 11 }
+                                        Image { id: apercu; anchors.fill: parent; source: vue.source; sourceSize.width: 428; fillMode: Image.PreserveAspectCrop; asynchronous: true; visible: false }
+                                        Rectangle { id: formeApercu; anchors.fill: parent; radius: cadre.radius; visible: false; layer.enabled: true }
+                                        MultiEffect { anchors.fill: parent; visible: apercu.status === Image.Ready; source: apercu; maskEnabled: true; maskSource: formeApercu }
+                                    }
+                                }
+                                Flow {
+                                    width: vue.modelData.l
+                                    spacing: 12
+                                    Label {
+                                        id: lienChoisir
+                                        text: "Choisir…"
+                                        color: win.accentInk; font.pixelSize: 12; font.weight: Font.DemiBold
+                                        font.underline: zoneChoisir.containsMouse
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Choisir une image : " + vue.modelData.t
+                                        Keys.onReturnPressed: backend.choisirFichier(vue.modelData.g)
+                                        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienChoisir.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                                        MouseArea { id: zoneChoisir; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.choisirFichier(vue.modelData.g) }
+                                    }
+                                    Label {
+                                        id: lienRendre
+                                        visible: vue.aSoi
+                                        text: "Automatique"
+                                        color: win.inkSoft; font.pixelSize: 12
+                                        font.underline: zoneRendre.containsMouse
+                                        activeFocusOnTab: visible
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Reprendre l'image trouvée toute seule : " + vue.modelData.t
+                                        Keys.onReturnPressed: editeur.choisir(vue.modelData.g, "")
+                                        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienRendre.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                                        MouseArea { id: zoneRendre; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: editeur.choisir(vue.modelData.g, "") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // ce qui ne va pas se dit ici : le message habituel est derrière cette fenêtre
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: backend.notice.level === "bad" ? backend.notice.text : ""
+                color: win.red
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            RowLayout {
+                spacing: 10
+                Pill {
+                    visible: !editeur.nouveau && editeur.jeu.modifie === true
+                    rayon: Theme.rayonDedans(Theme.rayonPanneau, 22)
+                    text: "Tout remettre d'origine"
+                    onClicked: { editeur.close(); backend.remettreJeu(editeur.cle) }
+                }
+                Pill {
+                    visible: !editeur.nouveau && editeur.jeu.source === "perso"
+                    rayon: Theme.rayonDedans(Theme.rayonPanneau, 22)
+                    danger: true
+                    text: "Retirer de la bibliothèque"
+                    onClicked: { editeur.close(); if (win.ficheCle === editeur.cle) win.ficheCle = ""; backend.retirerJeu(editeur.cle) }
+                }
+                Item { Layout.fillWidth: true }
+                Pill { rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); text: "Annuler"; onClicked: editeur.close() }
+                Pill { objectName: "enregistrerJeu"; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); primary: true; enabled: editeur.pret; text: editeur.nouveau ? "Ajouter" : "Enregistrer"; onClicked: editeur.enregistrer() }
+            }
+        }
+    }
+    Connections {
+        target: backend
+        // la bibliothèque est relue après un ajout ou un changement : on montre la fiche du jeu
+        function onJeuEnregistre(cle) { if (win.biblio && win.jeuComplet(cle)) win.ouvrirFiche(cle) }
     }
 
     // ------------------------------------------------------------------ fond en verre
@@ -1111,6 +1510,27 @@ ApplicationWindow {
                         }
                     }
                 }
+                // un jeu qui ne vient d'aucun lanceur : on l'ajoute à la main
+                Label {
+                    id: lienAjout
+                    objectName: "ajouterJeu"
+                    height: 22
+                    verticalAlignment: Text.AlignVCenter
+                    text: "+ Ajouter un jeu"
+                    color: win.accentInk
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.underline: zoneAjout.containsMouse
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Ajouter un jeu à la main"
+                    Keys.onReturnPressed: editeur.ouvrirPour(null)
+                    Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienAjout.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                    MouseArea { id: zoneAjout; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: editeur.ouvrirPour(null) }
+                    ToolTip.visible: zoneAjout.containsMouse
+                    ToolTip.delay: 600
+                    ToolTip.text: "Un jeu qui ne vient d'aucun lanceur : désignez son programme, sa fiche et ses images sont proposées d'après son nom"
+                }
             }
             Label {
                 visible: win.biblio && win.manqueJeux !== "" && (win.d.jeux || []).length > 0
@@ -1173,6 +1593,12 @@ ApplicationWindow {
                         accentue: true
                         text: "Voir les lanceurs"
                         onClicked: backend.open("lanceurs")
+                    }
+                    Pill {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: !(win.d.jeux || []).length
+                        text: "Ajouter un jeu à la main"
+                        onClicked: editeur.ouvrirPour(null)
                     }
                 }
             }
@@ -1440,7 +1866,8 @@ ApplicationWindow {
                             width: parent.width
                             color: fiche.enCours ? win.accentInk : win.inkSoft
                             font.pixelSize: 13
-                            text: (fiche.j.lanceur || "") + " · " + (fiche.enCours ? "téléchargement" + (fiche.part >= 0 ? " · " + Math.round(fiche.part * 100) + " %" : "")
+                            text: fiche.j.source === "perso" ? (fiche.j.lanceur || "")
+                                : (fiche.j.lanceur || "") + " · " + (fiche.enCours ? "téléchargement" + (fiche.part >= 0 ? " · " + Math.round(fiche.part * 100) + " %" : "")
                                                                    : fiche.present ? "installé" : "à installer")
                         }
                         Item { width: 1; height: 8 }
@@ -1474,6 +1901,7 @@ ApplicationWindow {
                                 onClicked: backend.forcerManette(fiche.j.cle, !fiche.j.forcee)
                             }
                             Pill { visible: !!fiche.j.dossier; implicitHeight: 38; text: "Ouvrir le dossier"; onClicked: backend.openFolder(fiche.j.dossier) }
+                            Pill { objectName: "modifierFiche"; implicitHeight: 38; text: "Modifier la fiche"; onClicked: editeur.ouvrirPour(fiche.j) }
                             Pill {
                                 visible: fiche.j.source === "steam" && fiche.j.etat !== "a_installer"
                                 implicitHeight: 38

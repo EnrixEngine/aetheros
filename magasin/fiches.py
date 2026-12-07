@@ -75,7 +75,7 @@ def de_steam(contenu, identifiant):
         if not donnees.get("success"):
             return None
         d = donnees["data"]
-        noms = lambda cle: ", ".join(str(x) for x in d.get(cle) or [] if isinstance(x, str))[:120]  # noqa: E731
+        noms = lambda cle: html.unescape(", ".join(str(x) for x in d.get(cle) or [] if isinstance(x, str)))[:120]  # noqa: E731
         sortie = d.get("release_date") if isinstance(d.get("release_date"), dict) else {}
         return {"description": texte_propre(d.get("short_description") or ""),
                 "studio": noms("developers"), "editeur": noms("publishers"),
@@ -85,9 +85,34 @@ def de_steam(contenu, identifiant):
         return None
 
 
+def oublier(cle):
+    """Oublie la fiche gardée pour ce jeu : elle sera cherchée à nouveau."""
+    try:
+        os.remove(_chemin(cle))
+    except OSError:
+        pass
+
+
+def de_boutique(identifiant, telecharger=None):
+    """La fiche du jeu Steam qui porte cet identifiant, avec son nom : pour proposer une fiche à un jeu ajouté
+    à la main. None si la boutique ne le connaît pas, False si elle n'a pas répondu."""
+    telecharger = telecharger or images._telecharger
+    contenu = telecharger(STEAM_FICHE + urllib.parse.urlencode({"appids": int(identifiant), "l": "french", "cc": "FR"}),
+                          2 * 1024 * 1024)
+    if contenu is False:
+        return False
+    fiche = de_steam(contenu, int(identifiant)) if contenu else None
+    if fiche:
+        try:
+            fiche["nom"] = str(json.loads(contenu)[str(int(identifiant))]["data"].get("name") or "")[:120]
+        except (ValueError, TypeError, KeyError, AttributeError):
+            fiche["nom"] = ""
+    return fiche
+
+
 def chercher(jeu, telecharger=None):
     """La fiche de ce jeu. `jeu` : {"cle", "nom", "steam": identifiant ou rien, "description"…}."""
-    fiche = du_lanceur(jeu)
+    fiche = None if jeu.get("steamChoisi") else du_lanceur(jeu)
     if fiche:
         return fiche
     fiche, inutile = gardee(jeu["cle"])

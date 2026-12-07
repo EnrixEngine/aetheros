@@ -25,6 +25,7 @@ import struct
 import time
 
 import comptes
+import perso
 
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".cache/aetheros/jeux-steam.json")
@@ -780,23 +781,43 @@ def ubisoft_jeux():
                              "etat": "a_installer", "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": le_notre})
     # les jeux du compte connecté dans notre fenêtre : la liste gardée par comptes.py. L'éditeur les nomme par
     # un identifiant d'espace, pas par le numéro du lanceur : on les rapproche des jeux déjà là par leur nom.
+    # Son numéro dans le lanceur, qu'il faut pour y lancer l'installation, vient d'une table de noms (ubisoft.json).
     en_ligne = _du_compte("ubisoft")
     par_nom = {nom_nu(j["nom"]): j for j in jeux}
+    par_numero = {j["id"]: j for j in jeux}
+    numeros = ubisoft_numeros()
     for fiche in en_ligne["jeux"]:
-        deja = par_nom.get(nom_nu(fiche["nom"]))
+        numero = str(numeros.get(nom_nu(fiche["nom"])) or "")
+        deja = par_numero.get(numero) or par_nom.get(nom_nu(fiche["nom"]))
         if deja:
             if not (deja.get("visuels") or {}).get("affiche"):
                 deja["nom"], deja["visuels"] = fiche["nom"], _visuels_compte(fiche)
             continue
-        jeux.append({"cle": f"ubisoft:{fiche['id']}", "source": "ubisoft", "lanceur": "Ubisoft Connect", "id": fiche["id"],
+        ident = numero or fiche["id"]
+        jeux.append({"cle": f"ubisoft:{ident}", "source": "ubisoft", "lanceur": "Ubisoft Connect", "id": ident,
                      "nom": fiche["nom"], "image": "", "visuels": _visuels_compte(fiche), "etat": "a_installer",
                      "part": 0.0, "taille": "", "joue": 0, "dossier": "", "exe": le_notre})
+        par_numero[ident] = jeux[-1]
     # pret : les jeux du compte sont connus ; installes : seulement ceux qui sont installés ; deconnecte : le
     # lanceur est là, sans rien de lisible (cache chiffré ou jamais connecté)
     etat = {"id": "ubisoft", "nom": "Ubisoft Connect", "nombre": len(jeux), "lanceur": bool(le_notre),
             "etat": "pret" if compte or en_ligne["connecte"] else "installes" if jeux else "deconnecte" if lanceurs else "absent",
             "connectable": True, "connecte": en_ligne["connecte"], "compte": en_ligne["compte"], "expiree": en_ligne["expiree"]}
     return jeux, etat
+
+
+_numeros_ubisoft = {}
+
+
+def ubisoft_numeros():
+    """Nom réduit -> numéro du jeu dans Ubisoft Connect (celui de « uplay://install/<numéro> »). Le compte en
+    ligne ne le donne pas ; la table vient de la liste publique Haoose/UPLAY_GAME_ID, sans les variantes
+    (Steam, régions, bêtas). Un jeu qui n'y est pas ouvre le lanceur seul."""
+    if not _numeros_ubisoft:
+        lue = _json(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ubisoft.json"), {})
+        _numeros_ubisoft.update({str(k): int(v) for k, v in lue.items() if isinstance(v, int)} if isinstance(lue, dict) else {})
+        _numeros_ubisoft.setdefault("", 0)       # table absente ou vide : ne pas la relire à chaque fois
+    return _numeros_ubisoft
 
 
 _ROMAINS = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
@@ -1031,7 +1052,7 @@ def bibliotheque():
     """Tous les jeux, rangés par nom, et l'état de chaque lanceur. Pour chaque lanceur : « coche » (on reprend
     les jeux de son compte), « duCompte » (combien il en propose à installer), « nombre » (ceux qui sont montrés)."""
     jeux, sources = [], []
-    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux, battlenet_jeux, rockstar_jeux):
+    for lire in (steam_jeux, heroic_jeux, ubisoft_jeux, eaapp_jeux, battlenet_jeux, rockstar_jeux, perso.jeux):
         try:
             trouves, etat = lire()
         except Exception as err:            # un lanceur illisible ne doit pas vider toute la bibliothèque
@@ -1047,6 +1068,10 @@ def bibliotheque():
         if not source["coche"]:             # case décochée : seuls ses jeux installés (ou en cours) restent
             jeux = [j for j in jeux if j["source"] != source["id"] or j["etat"] != "a_installer"]
         source["nombre"] = sum(1 for j in jeux if j["source"] == source["id"])
+    try:                                    # ce que la personne a changé elle-même : noms, jeux associés
+        perso.habiller(jeux)
+    except Exception:
+        pass
     jeux.sort(key=lambda j: sans_accents(j["nom"]))
     return {"jeux": jeux, "sources": sources,
             "installes": sum(1 for j in jeux if j["etat"] == "installe"),
@@ -1065,6 +1090,10 @@ def commande(jeu, action):
     """La commande qui joue, installe ou désinstalle ce jeu, par son lanceur ; [] si elle n'existe pas.
     Steam démarre sans fenêtre (-silent) s'il n'est pas déjà ouvert."""
     source, ident = jeu.get("source"), str(jeu.get("id", ""))
+    # les options qui commencent par un tiret suivent « -- » : sans lui, l'outil de compatibilité les prendrait
+    # pour les siennes et refuserait de démarrer
+    if source == "perso":
+        return perso.commande(jeu)[0] if action == "jouer" else []
     if source == "steam" and ident.isdigit():
         verbe = {"jouer": "rungameid", "installer": "install", "desinstaller": "uninstall"}.get(action)
         return _steam() + ["-silent", f"steam://{verbe}/{ident}"] if verbe else []
@@ -1075,10 +1104,11 @@ def commande(jeu, action):
         if action == "installer":       # jeu absent : Heroic demande confirmation puis ouvre son installation
             return _heroic() + [adresse]
         return []
-    # Ubisoft Connect : la même adresse lance un jeu installé, ou ouvre la page du jeu avec son téléchargement
+    # Ubisoft Connect : une adresse lance le jeu installé, une autre ouvre son installation dans le lanceur
     if source == "ubisoft" and ident.isdigit() and action in ("jouer", "installer") and jeu.get("exe"):
-        return ["exedoctor", "run", "-y", jeu["exe"], f"uplay://launch/{ident}/0"]
-    # jeu connu par le compte seulement : l'éditeur n'en donne pas le numéro, on ouvre le lanceur lui-même
+        adresse = f"uplay://launch/{ident}/0" if action == "jouer" else f"uplay://install/{ident}"
+        return ["exedoctor", "run", "-y", jeu["exe"], adresse]
+    # jeu du compte dont on ne connaît pas le numéro (absent de la table) : on ouvre le lanceur lui-même
     if source == "ubisoft" and action == "installer" and jeu.get("exe"):
         return ["exedoctor", "run", "-y", jeu["exe"]]
     # EA App : une seule adresse, qui lance le jeu ou propose de l'installer
@@ -1088,10 +1118,10 @@ def commande(jeu, action):
             return ["exedoctor", "run", "-y", jeu["exe"], f"origin2://game/launch?offerIds={','.join(contenus)}&autoDownload=1"]
     # Rockstar : le lanceur démarre le jeu installé dans ce dossier (chemin Windows)
     if source == "rockstar" and action == "jouer" and jeu.get("exe") and jeu.get("dossierWindows"):
-        return ["exedoctor", "run", "-y", jeu["exe"], "-launchTitleInFolder", jeu["dossierWindows"]]
+        return ["exedoctor", "run", "-y", jeu["exe"], "--", "-launchTitleInFolder", jeu["dossierWindows"]]
     # Battle.net : le lanceur reçoit le code du produit ; un jeu que la table ne connaît pas ouvre le lanceur seul
     if source == "battlenet" and action in ("jouer", "installer") and jeu.get("exe"):
         if jeu.get("connu", True) and re.fullmatch(r"[A-Za-z0-9]{1,12}", ident):
-            return ["exedoctor", "run", "-y", jeu["exe"], f"--exec={'launch' if action == 'jouer' else 'install'} {ident}"]
+            return ["exedoctor", "run", "-y", jeu["exe"], "--", f"--exec={'launch' if action == 'jouer' else 'install'} {ident}"]
         return ["exedoctor", "run", "-y", jeu["exe"]] if action == "installer" else []
     return []
