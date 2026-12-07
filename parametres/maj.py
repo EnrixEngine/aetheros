@@ -23,6 +23,7 @@ import os
 import re
 
 TELECHARGEMENT = 0.90       # part de la barre donnée au téléchargement
+SEUIL_MUET = 30 * 1024 ** 2  # reçu sans rien d'annoncé : au-delà, on parle de téléchargement
 PREPARATION = 60.0          # secondes au bout desquelles la préparation a parcouru les deux tiers de sa part
 
 # « [5/26] Fetching ostree chunk 494771edcc5 (89.2 MB)... done » : une couche de la nouvelle version.
@@ -97,6 +98,7 @@ class Avancement:
         self.mesures = []               # (quand, octets reçus) des dernières secondes, pour la vitesse
         self.debut_preparation = None
         self.haut = 0.0                 # la barre ne recule jamais
+        self.premier = None             # compteur réseau au premier point, tant que rien n'est annoncé
 
     def ligne(self, ligne, recu=None, quand=0.0):
         self.rien = self.rien or "No upgrade available" in ligne
@@ -134,8 +136,20 @@ class Avancement:
 
     def point(self, recu=None, quand=0.0):
         """Où en est la mise à jour : (titre, part de 0 à 1 ou -1, détail, rythme)."""
-        if self.etape == "recherche":
-            return "Recherche d'une nouvelle version", -1.0, "", ""
+        if self.etape == "recherche" or (self.etape == "telechargement" and not max(self.annonce, sum(self.couches.values()))):
+            # Rien d'annoncé (ou des lignes que nous ne savons pas lire) : si le réseau reçoit beaucoup,
+            # c'est le téléchargement. Sans le poids total, pas de pourcentage, mais on dit ce qui arrive.
+            if recu is not None:
+                if self.premier is None:
+                    self.premier = recu
+                arrive = max(0, recu - self.premier)
+                if arrive >= SEUIL_MUET:
+                    self.mesures = [(t, o) for t, o in self.mesures if quand - t <= 8.0] + [(quand, arrive)]
+                    (t0, o0) = self.mesures[0]
+                    rythme = vitesse_ronde((arrive - o0) / (quand - t0)) if quand - t0 >= 2.0 and arrive > o0 else ""
+                    return "Téléchargement de la nouvelle version", -1.0, f"{poids_rond(arrive)} reçus", rythme
+            if self.etape == "recherche":
+                return "Recherche d'une nouvelle version", -1.0, "", ""
         if self.etape == "preparation":
             passe = max(0.0, quand - (self.debut_preparation or quand))
             part = TELECHARGEMENT + (0.99 - TELECHARGEMENT) * (1 - math.exp(-passe / (PREPARATION / 1.1)))

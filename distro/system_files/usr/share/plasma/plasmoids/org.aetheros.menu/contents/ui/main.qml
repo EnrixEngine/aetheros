@@ -1,6 +1,6 @@
 // Menu AetherOS (touche Windows) : un panneau de verre.
-// En haut la recherche ; au milieu les catégories, qui se déplient en douceur (le chevron pivote, la
-// catégorie ouverte passe en cyan avec son liseré) ; en bas les Paramètres et l'arrêt.
+// En haut la recherche ; au milieu les applications épinglées en grille et les plus utilisées, avec
+// « Toutes les applications » rangées par lettre ; en bas le compte, les Paramètres et l'arrêt.
 // Les applications viennent des modèles du menu de Plasma (les mêmes que Kickoff) : rien à entretenir.
 import QtQuick
 import QtQuick.Layouts
@@ -33,6 +33,16 @@ PlasmoidItem {
 
     Sessions.SessionManagement { id: gestionSession }
 
+    // Les rangs du modèle (lus dans rootmodel.cpp de Plasma 6.8) : 0 = les applications les plus utilisées,
+    // 1 = toutes les applications (liste à plat, triée), puis les catégories, que ce menu ne montre pas.
+    property int relu: 0
+    readonly property var modeleUtilisees: relu >= 0 && modeleApplis.count > 0 ? modeleApplis.modelForRow(0) : null
+    readonly property var modeleToutes: relu >= 0 && modeleApplis.count > 1 ? modeleApplis.modelForRow(1) : null
+    // épinglées d'office, la première fois : ce qu'on ouvre le plus sur un PC neuf
+    readonly property var epingleesDefaut: ["aetheros-fichiers.desktop", "org.mozilla.firefox.desktop", "aetheros-magasin.desktop",
+        "aetheros-jeux.desktop", "aetheros-parametres.desktop", "aetheros-notes.desktop", "aetheros-coffre.desktop",
+        "aetheros-capture.desktop", "org.kde.konsole.desktop"]
+
     Kicker.RootModel {
         id: modeleApplis
         autoPopulate: false
@@ -41,17 +51,30 @@ PlasmoidItem {
         flat: true
         sorted: true
         showSeparators: false
-        showAllApps: false
+        showRootSeparator: false
+        showAllApps: true
+        showAllAppsCategorized: false
         showTopLevelItems: true
         showRecentApps: true
         showRecentDocs: false
+        showRecentFolders: false
+        recentOrdering: 1                  // 1 : les plus utilisées (0 : les dernières ouvertes)
         showPowerSession: false
+        onRefreshed: root.relu += 1
         Component.onCompleted: {
-            // les favoris de Plasma ne sont pas affichés ici, mais leur modèle doit être rattaché
-            try { favoritesModel.initForClient("org.aetheros.menu.favorites.instance-" + Plasmoid.id) } catch (e) {}
+            try {
+                favoritesModel.initForClient("org.aetheros.menu.favorites.instance-" + Plasmoid.id)
+                if (Plasmoid.configuration.epingleesPosees !== true) {
+                    if (favoritesModel.count < 1) favoritesModel.portOldFavorites(root.epingleesDefaut)
+                    Plasmoid.configuration.epingleesPosees = true
+                }
+            } catch (e) { console.warn("menu AetherOS : favoris", e) }
             refresh()
         }
     }
+    // le nom du compte : s'il ne peut pas être lu, le menu s'ouvre quand même
+    property var compte: null
+    readonly property string personne: compte ? (compte.fullName || compte.loginName || "") : ""
     Kicker.RunnerModel {
         id: modeleRecherche
         appletInterface: root
@@ -60,6 +83,7 @@ PlasmoidItem {
     }
 
     Component.onCompleted: {
+        try { root.compte = Qt.createQmlObject('import org.kde.coreaddons as KCoreAddons; KCoreAddons.KUser {}', root, "compte") } catch (e) { root.compte = null }
         if (Plasmoid.hasOwnProperty("activationTogglesExpanded")) {
             Plasmoid.activationTogglesExpanded = true
         }
@@ -96,7 +120,10 @@ PlasmoidItem {
 
     // ------------------------------------------------------------------ le panneau
     fullRepresentation: Panneau {
-        applis: modeleApplis
+        epinglees: modeleApplis.favoritesModel
+        utilisees: root.modeleUtilisees
+        toutes: root.modeleToutes
+        personne: root.personne
         runner: modeleRecherche
         session: gestionSession
         ouvert: root.expanded

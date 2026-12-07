@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [{"Name": "AETHER"}],
         "Category": "Application Launchers",
-        "Description": "Le menu AetherOS : recherche, applications par catégorie, paramètres et arrêt",
+        "Description": "Le menu AetherOS : recherche, applications épinglées, les plus utilisées, toutes les applications, compte et arrêt",
         "Icon": "aetheros-menu",
         "Id": "org.aetheros.menu",
         "License": "GPL-3.0",
