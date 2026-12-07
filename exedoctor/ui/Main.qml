@@ -500,8 +500,16 @@ ApplicationWindow {
             }
             ActionButton {
                 visible: backend.state === "report" && win.info.windows === true
-                text: "Redémarrer sous Windows"
-                onClicked: backend.restartToWindows()
+                // deux clics : le premier arme, le second redémarre ; sans second clic, le bouton se désarme seul
+                property bool arme: false
+                text: arme ? "Confirmer le redémarrage" : "Redémarrer sous Windows"
+                primary: arme
+                onClicked: { if (arme) { arme = false; backend.restartToWindows() } else arme = true }
+                Timer { interval: 6000; running: parent.arme; onTriggered: parent.arme = false }
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: arme ? "L'appareil redémarre tout de suite : enregistrez votre travail avant"
+                                   : "Pour les jeux dont l'anti-triche refuse Linux"
             }
             ActionButton {
                 id: go

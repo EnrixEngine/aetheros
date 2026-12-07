@@ -1045,6 +1045,7 @@ ApplicationWindow {
             id: sys
             spacing: 18
             readonly property var s: win.d.systeme
+            property string asking: ""
             property var m: backend.mesures()
             readonly property bool wide: width >= 700
             readonly property var mesures: [
@@ -1308,15 +1309,24 @@ ApplicationWindow {
                 SettingRow {
                     implicitHeight: 84
                     title: "Windows est installé sur cet appareil"
-                    sub: "Pour les jeux dont l'anti-triche refuse Linux. Au redémarrage suivant, vous revenez sur AetherOS."
+                    sub: asking === "windows" ? "L'appareil redémarre tout de suite sous Windows : enregistrez votre travail avant. Les applications ouvertes seront fermées."
+                                              : "Pour les jeux dont l'anti-triche refuse Linux. Au redémarrage suivant, vous revenez sur AetherOS."
                     glyph: "M3.200 4.800l5.800-.8v5.600H3.200zM10.200 3.800l6.600-1v6.800h-6.600zM3.200 10.800H9v5.600l-5.800-.8zM10.200 10.800h6.600v6.800l-6.600-1z"
-                    Pill { text: "Redémarrer sous Windows"; onClicked: backend.restartToWindows() }
+                    Pill { visible: asking !== "windows"; text: "Redémarrer sous Windows"; onClicked: asking = "windows" }
+                    Pill { visible: asking === "windows"; text: "Annuler"; onClicked: asking = "" }
+                    Pill { visible: asking === "windows"; text: "Redémarrer"; primary: true; onClicked: { asking = ""; backend.restartToWindows() } }
                 }
                 SettingRow {
-                    last: true
                     title: "Bouton de retour, côté Windows"
                     sub: "Un fichier à poser sur le bureau de Windows : un double-clic redémarre sur AetherOS"
                     Pill { text: "Obtenir le fichier"; onClicked: backend.exportWindowsTool() }
+                }
+                SettingRow {
+                    last: true
+                    implicitHeight: 84
+                    title: "Désinstaller AetherOS"
+                    sub: "Se fait depuis Windows, avec un outil qui ne connaît que cette installation : il montre ce qu'il va supprimer, attend votre accord, puis rend la place à Windows."
+                    Pill { text: "Obtenir l'outil"; onClicked: backend.exportUninstallTool() }
                 }
             }
         }

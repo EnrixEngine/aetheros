@@ -350,10 +350,14 @@ rm -f /etc/profile.d/user-motd.sh
 
 # --- Nom affiché (on garde ID=bazzite : les outils de la base s'y fient)
 # PRETTY_NAME est aussi le titre de l'entrée du menu de démarrage ; DEFAULT_HOSTNAME le nom de la machine.
-sed -i -e "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION}\"|" \
+# Après une mise à jour, le menu propose la version en cours et la précédente : la date de fabrication
+# les distingue (sans elle, deux lignes « AetherOS 0.1 » identiques). Sans accent : le menu peut être en texte.
+fabrication="$(TZ=Europe/Paris date '+%d/%m/%Y %H:%M')"
+sed -i -e "s|^PRETTY_NAME=.*|PRETTY_NAME=\"AetherOS ${VERSION} (${fabrication})\"|" \
        -e "s|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME=\"aetheros\"|" \
        -e "s|^BOOTLOADER_NAME=.*|BOOTLOADER_NAME=\"AetherOS ${VERSION}\"|" /usr/lib/os-release
 grep -q '^DEFAULT_HOSTNAME="aetheros"$' /usr/lib/os-release
+grep -Eq '^PRETTY_NAME="AetherOS [0-9.]+ \([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}\)"$' /usr/lib/os-release
 # Le nom de l'entrée de démarrage dans le micrologiciel (menu de démarrage du PC, touche F12) est tiré
 # par l'installation de /etc/system-release, où la base écrit « Bazzite release … ».
 publication="$(readlink -f /etc/system-release)"

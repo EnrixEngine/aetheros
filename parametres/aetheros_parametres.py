@@ -69,6 +69,7 @@ def sh(cmd, timeout=15):
 
 
 FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
+MODELE_DESINSTALLER = os.environ.get("AETHEROS_DESINSTALLER") or "/usr/share/aetheros/desinstaller/Désinstaller AetherOS.cmd"
 
 
 def choisir_fichier(mode, titre, dossier="", nom="", filtres=()):
@@ -153,7 +154,8 @@ def load_systeme():
                 "ratio": du.used / du.total if du.total else 0}
     except OSError:
         disk = {"used": "", "total": "", "free": "", "ratio": 0}
-    return {"name": osr.get("PRETTY_NAME", "AetherOS"), "version": osr.get("VERSION", ""),
+    # le nom complet porte la date de fabrication entre parenthèses (pour le menu de démarrage) : pas ici
+    return {"name": re.sub(r"\s*\([^)]*\)\s*$", "", osr.get("PRETTY_NAME", "")) or "AetherOS", "version": osr.get("VERSION", ""),
             "rows": rows, "disk": disk, "disques": disques(), "heure": load_heure(), "region": load_region(), "windows": sh(["/usr/libexec/aetheros-windows", "detecter"])[0] == 0}
 
 
@@ -2628,6 +2630,34 @@ class Backend(QObject):
                 return
             self._said.emit("Outil copié dans vos téléchargements.", "ok")
             sh(["xdg-open", dst])
+        self._thread(job)
+
+    @Slot()
+    def exportUninstallTool(self):
+        """Écrit dans les téléchargements l'outil qui désinstalle AetherOS depuis Windows. Il porte la fiche
+        de CETTE installation (ses partitions, par identifiant et par taille) et ne supprime rien d'autre."""
+        def job():
+            import base64
+            import desinstaller
+            fiche = desinstaller.fiche()
+            if not fiche:
+                self._said.emit("Les partitions d'AetherOS n'ont pas pu être désignées avec certitude : l'outil n'a pas été créé.", "bad")
+                return
+            try:
+                with open(MODELE_DESINSTALLER, newline="") as f:
+                    modele = f.read()
+                code = base64.b64encode(json.dumps(fiche, ensure_ascii=True).encode()).decode()
+                if modele.count("@@FICHE@@") != 1:
+                    raise OSError("modèle inattendu")
+                dossier = sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME
+                cible = os.path.join(dossier, "Désinstaller AetherOS.cmd")
+                with open(cible, "w", newline="") as f:
+                    f.write(modele.replace("@@FICHE@@", code))
+            except OSError:
+                self._said.emit("L'outil n'a pas pu être écrit.", "bad")
+                return
+            self._said.emit("Outil écrit dans vos téléchargements : copiez-le sur un disque de Windows.", "ok")
+            sh(["xdg-open", dossier])
         self._thread(job)
 
     # ---- sécurité
