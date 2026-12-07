@@ -13,5 +13,7 @@
   {"id": "primevideo", "nom": "Prime Video", "resume": "Films et séries", "url": "https://www.primevideo.com", "mots": "amazon video streaming film serie"},
   {"id": "crunchyroll", "nom": "Crunchyroll", "resume": "Animés en streaming", "url": "https://www.crunchyroll.com", "mots": "anime manga video streaming"},
   {"id": "youtubemusic", "nom": "YouTube Music", "resume": "Musique en streaming", "url": "https://music.youtube.com", "mots": "musique streaming google"},
-  {"id": "xboxcloud", "nom": "Xbox Cloud Gaming", "resume": "Les jeux du Game Pass, sans installation", "url": "https://www.xbox.com/play", "mots": "xbox game pass xcloud jeux cloud microsoft"}
+  {"id": "xboxcloud", "nom": "Xbox Cloud Gaming", "resume": "Les jeux du Game Pass, sans installation", "url": "https://www.xbox.com/play", "mots": "xbox game pass xcloud jeux cloud microsoft"},
+  {"id": "protondrive", "nom": "Proton Drive", "resume": "Stockage en ligne chiffré", "url": "https://drive.proton.me", "mots": "proton stockage cloud fichiers sauvegarde drive"},
+  {"id": "protoncalendar", "nom": "Proton Calendar", "resume": "Agenda chiffré", "url": "https://calendar.proton.me", "mots": "proton agenda calendrier rendez-vous"}
 ]

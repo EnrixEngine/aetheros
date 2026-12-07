@@ -107,10 +107,12 @@ SELECTION = [
                   ("com.brave.Browser", "Brave"), ("com.microsoft.Edge", "Microsoft Edge"),
                   ("app.zen_browser.zen", "Zen Browser"), ("com.vivaldi.Vivaldi", "Vivaldi"),
                   ("org.qbittorrent.qBittorrent", "qBittorrent"), ("org.filezillaproject.Filezilla", "FileZilla")]),
-    ("VPN et vie privée", [("com.protonvpn.www", "Proton VPN"), ("org.mozilla.vpn", "Mozilla VPN"),
-                           ("com.surfshark.Surfshark", "Surfshark"), ("me.proton.Pass", "Proton Pass"),
-                           ("com.bitwarden.desktop", "Bitwarden"), ("org.keepassxc.KeePassXC", "KeePassXC"),
-                           ("me.proton.Mail", "Proton Mail"), ("org.torproject.torbrowser-launcher", "Tor Browser")]),
+    # Proton d'abord (demande d'Enrix du 7 décembre 2026 : « autant utiliser Proton au max ») : VPN, mots de
+    # passe, courrier. Ce sont des paquets de la communauté, construits à partir du code publié par Proton.
+    ("VPN et vie privée", [("com.protonvpn.www", "Proton VPN"), ("me.proton.Pass", "Proton Pass"),
+                           ("me.proton.Mail", "Proton Mail"), ("org.mozilla.vpn", "Mozilla VPN"),
+                           ("com.surfshark.Surfshark", "Surfshark"), ("com.bitwarden.desktop", "Bitwarden"),
+                           ("org.keepassxc.KeePassXC", "KeePassXC"), ("org.torproject.torbrowser-launcher", "Tor Browser")]),
     ("Communiquer", [("dev.vencord.Vesktop", "Vesktop"), ("com.discordapp.Discord", "Discord"),
                      ("org.signal.Signal", "Signal"), ("com.github.IsmaelMartinez.teams_for_linux", "Teams"),
                      ("us.zoom.Zoom", "Zoom"), ("com.slack.Slack", "Slack"), ("im.riot.Riot", "Element"),
@@ -473,6 +475,8 @@ def rayon_applications(recherche=""):
 
 
 _choisies = set()
+# à pertinence égale, ce qu'AetherOS propose en premier pour le VPN, les mots de passe et le courrier
+PREFERES = {"com.protonvpn.www", "me.proton.pass", "me.proton.mail"}
 
 
 def chercher_applications(texte, deja):
@@ -500,7 +504,7 @@ def chercher_applications(texte, deja):
             texte = recherche_mod.designe(texte) or texte      # « Microsoft Word » : le reste se cherche à « word »
         else:
             remplace = None
-    apps, proches = recherche_mod.chercher(texte, [(a["_cherche"], a["_poids"] + (900 if a["id"].lower() in _choisies else 0), a)
+    apps, proches = recherche_mod.chercher(texte, [(a["_cherche"], a["_poids"] + (900 if a["id"].lower() in _choisies else 0) + (200 if a["id"].lower() in PREFERES else 0), a)
                                                    for a in cat.values() if a["id"] not in pris])
     # lanceurs et services : la tolérance aux fautes seulement si aucune application ne porte ce nom
     tolerer = proches or not apps

@@ -17,7 +17,7 @@ arrière possible.
 | Outil de compatibilité Windows | `/usr/bin/exedoctor`, `/usr/share/aetheros/exedoctor/` | analyse et lance les programmes Windows, ajoute au menu ceux qui sont installés |
 | Ouverture d'un `.exe` ou `.msi` | `aetheros-compat.desktop`, `kde-mimeapps.list`, `kiorc` | une seule fenêtre : celle de l'outil de compatibilité |
 | `.exe` marqué exécutable | `binfmt.d/aetheros-exe.conf`, `/usr/libexec/aetheros-run-exe` | passe aussi par l'outil de compatibilité |
-| Firefox | `policies.json`, `aetheros-firefox.conf` | six extensions préinstallées, télémétrie désactivée |
+| Firefox | `policies.json`, `aetheros-firefox.conf` | sept extensions préinstallées (dont Proton Pass), télémétrie désactivée |
 | Fond d'écran | `/usr/share/wallpapers/AetherOS`, `/usr/share/backgrounds/aetheros.jxl` | bureau, écran de connexion, verrouillage |
 | Thème global | `look-and-feel/org.aetheros.desktop`, `color-schemes/AETHER.colors` | couleurs, écran de chargement de session, icône du menu |
 | Bureau | `look-and-feel/org.aetheros.desktop/contents/layouts/` | une seule barre flottante très arrondie, centrée : menu, applications, lecteur de musique, réseau / son / batterie / notifications, heure et date, paramètres |
