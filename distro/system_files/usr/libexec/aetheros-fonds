@@ -1,0 +1,274 @@
+#!/usr/bin/python3
+"""Le fond d'écran d'AetherOS sur plusieurs écrans : une seule image, continue d'un écran à l'autre.
+
+Plasma pose la même image sur chaque écran. Ici, la grande photo du fond est découpée d'après la
+disposition des écrans : l'écran principal reçoit le cœur de l'image (l'horizon), les autres en
+reçoivent la suite, à la même échelle, comme si les écrans étaient des fenêtres sur une seule photo.
+
+Ne touche qu'aux écrans qui portent le fond d'AetherOS : une image choisie par la personne reste.
+
+    aetheros-fonds                 recadre et pose, si quelque chose a changé
+    aetheros-fonds --attendre      pareil, en attendant que le bureau soit arrivé (ouverture de session)
+    aetheros-fonds --cadre SOURCE CX CY PART LxH SORTIE
+                                   (construction de l'image) le cadrage de l'écran principal seul
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+SOURCES = os.environ.get("AETHEROS_FONDS_SOURCES", "/usr/share/aetheros/fonds")
+SORTIES = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "aetheros/fonds")
+PAQUETS = {"sombre": "/usr/share/wallpapers/AetherOS", "clair": "/usr/share/wallpapers/AetherOS-clair"}
+REMPLIR = 2                 # mode de remplissage de Plasma : l'image couvre l'écran, sans déformation
+QUALITE = 95
+VIEUX = 30 * 86400         # un recadrage inutilisé est gardé un mois
+
+
+# ---- le cadrage (sans Qt : essayé à part)
+
+def cadrage(ecrans, principal, largeur, hauteur, centre=(0.5, 0.5), part=0.5):
+    """Le rectangle de la photo que montre chaque écran : [(x, y, l, h)], en points de la photo.
+
+    ecrans : [(x, y, l, h)] dans la disposition du bureau. Le centre de l'écran principal vise le
+    point `centre` de la photo (en fractions) et, tant que tout tient, cet écran couvre `part` de
+    sa largeur. Si la disposition déborde de la photo, on recule (tout tient) puis on décale, sans
+    jamais sortir de la photo ni la déformer.
+    """
+    gauche = min(e[0] for e in ecrans)
+    haut = min(e[1] for e in ecrans)
+    tout_l = max(e[0] + e[2] for e in ecrans) - gauche
+    tout_h = max(e[1] + e[3] for e in ecrans) - haut
+    px, py, pl, ph = ecrans[principal]
+    echelle = min(part * largeur / pl, largeur / tout_l, hauteur / tout_h)      # points de photo par point d'écran
+    x0 = centre[0] * largeur - echelle * (px + pl / 2 - gauche)
+    y0 = centre[1] * hauteur - echelle * (py + ph / 2 - haut)
+    x0 = min(max(x0, 0), largeur - echelle * tout_l)
+    y0 = min(max(y0, 0), hauteur - echelle * tout_h)
+    return [(x0 + echelle * (x - gauche), y0 + echelle * (y - haut), echelle * l, echelle * h) for x, y, l, h in ecrans]
+
+
+def mode_de(image):
+    """« sombre », « clair » si cette image de fond est la nôtre (le paquet ou un de nos recadrages), sinon ''."""
+    chemin = (image or "").replace("file://", "").rstrip("/")
+    if not chemin:
+        return ""
+    if os.path.dirname(chemin) == SORTIES:
+        nom = os.path.basename(chemin)
+        return "clair" if nom.startswith("clair-") else "sombre" if nom.startswith("sombre-") else ""
+    for mode in ("clair", "sombre"):                # « AetherOS-clair » d'abord : « AetherOS » en est le début
+        if chemin == PAQUETS[mode] or chemin.startswith(PAQUETS[mode] + "/"):
+            return mode
+    return ""
+
+
+def reglages():
+    """Le point visé et la part de chaque photo (fonds.json à côté des photos), avec des valeurs sûres."""
+    try:
+        with open(os.path.join(SOURCES, "fonds.json"), encoding="utf-8") as f:
+            lus = json.load(f)
+    except (OSError, ValueError):
+        lus = {}
+    faits = {}
+    for mode in PAQUETS:
+        r = lus.get(mode) if isinstance(lus.get(mode), dict) else {}
+        try:
+            centre = (min(max(float(r["centre"][0]), 0), 1), min(max(float(r["centre"][1]), 0), 1))
+        except (KeyError, IndexError, TypeError, ValueError):
+            centre = (0.5, 0.5)
+        try:
+            part = min(max(float(r["part"]), 0.05), 1)
+        except (KeyError, TypeError, ValueError):
+            part = 0.5
+        faits[mode] = {"image": os.path.join(SOURCES, os.path.basename(str(r.get("image") or mode + ".jpg"))),
+                       "centre": centre, "part": part}
+    return faits
+
+
+# ---- le bureau
+
+def bureau(script):
+    """Fait exécuter un script à plasmashell et rend ce qu'il a écrit, ou None s'il n'a pas répondu."""
+    try:
+        r = subprocess.run(["busctl", "--user", "--json=short", "call", "org.kde.plasmashell", "/PlasmaShell",
+                            "org.kde.PlasmaShell", "evaluateScript", "s", script],
+                           capture_output=True, text=True, timeout=20)
+        if r.returncode != 0:
+            return None
+        return str(json.loads(r.stdout)["data"][0])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+LIRE = """
+var noms = %s, lignes = [];
+noms.forEach(function (nom) {
+    var d = desktopForScreen(screenForConnector(nom));
+    if (!d || d.screen < 0) { return; }
+    d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+    lignes.push(JSON.stringify([nom, String(d.wallpaperPlugin), String(d.readConfig('Image', ''))]));
+});
+print('aetheros-fonds\\n' + lignes.join('\\n'));
+"""
+
+POSER = """
+var fonds = %s, faits = 0;
+for (var nom in fonds) {
+    var d = desktopForScreen(screenForConnector(nom));
+    if (!d || d.screen < 0) { continue; }
+    d.wallpaperPlugin = 'org.kde.image';
+    d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
+    d.writeConfig('Image', fonds[nom]);
+    d.writeConfig('FillMode', %d);
+    faits += 1;
+}
+print('aetheros-fonds ' + faits);
+"""
+
+
+def fonds_actuels(noms):
+    """{écran: image de fond actuelle} pour les écrans qui montrent une image, ou None si le bureau n'est pas là."""
+    dit = bureau(LIRE % json.dumps(noms))
+    if dit is None or not dit.startswith("aetheros-fonds"):
+        return None
+    actuels = {}
+    for ligne in dit.splitlines()[1:]:
+        try:
+            nom, greffon, image = json.loads(ligne)
+        except ValueError:
+            continue
+        if greffon == "org.kde.image":
+            actuels[nom] = image
+    return actuels
+
+
+def ecrans_du_bureau(app):
+    """[{nom, x, y, l, h, dpr, principal}] : les écrans, dans la disposition du bureau."""
+    forces = os.environ.get("AETHEROS_FONDS_ECRANS")          # pour les essais : une disposition donnée
+    if forces:
+        return json.loads(forces)
+    principal = app.primaryScreen()
+    faits = []
+    for s in app.screens():
+        g = s.geometry()
+        faits.append({"nom": s.name(), "x": g.x(), "y": g.y(), "l": g.width(), "h": g.height(),
+                      "dpr": s.devicePixelRatio(), "principal": s is principal or s.name() == principal.name()})
+    return faits
+
+
+def recadrer(source, rect, taille, sortie):
+    """Écrit dans `sortie` le morceau `rect` de l'image `source` (déjà lue), à la taille de l'écran."""
+    from PySide6.QtCore import QRect, Qt
+    x, y, l, h = rect
+    morceau = source.copy(QRect(round(x), round(y), max(1, round(l)), max(1, round(h))))
+    morceau = morceau.scaled(taille[0], taille[1], Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    provisoire = sortie + ".part"
+    if not morceau.save(provisoire, "JPG", QUALITE):
+        return False
+    os.replace(provisoire, sortie)
+    return True
+
+
+def lire_image(chemin):
+    from PySide6.QtGui import QImageReader
+    QImageReader.setAllocationLimit(0)              # nos photos sont grandes, et ce sont les nôtres
+    lecteur = QImageReader(chemin)
+    lecteur.setAutoTransform(True)
+    image = lecteur.read()
+    return None if image.isNull() else image
+
+
+def poser(attendre=False):
+    from PySide6.QtGui import QGuiApplication
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    ecrans = [e for e in ecrans_du_bureau(app) if e["l"] > 0 and e["h"] > 0 and e["nom"]]
+    if not ecrans:
+        return 0
+    actuels = None
+    for _ in range(30 if attendre else 1):          # à l'ouverture de session, le bureau met quelques secondes
+        actuels = fonds_actuels([e["nom"] for e in ecrans])
+        if actuels:
+            break
+        if attendre:
+            time.sleep(2)
+    if not actuels:
+        return 1 if actuels is None else 0
+    principal = next((i for i, e in enumerate(ecrans) if e.get("principal")), 0)
+    mode = mode_de(actuels.get(ecrans[principal]["nom"]))
+    if not mode:                                    # l'écran principal porte une image choisie : on ne touche à rien
+        return 0
+    reglage = reglages()[mode]
+    try:
+        etat = os.stat(reglage["image"])
+    except OSError:
+        return 0                                    # pas de grande photo dans cette image du système : fond habituel
+    from PySide6.QtGui import QImageReader
+    dimensions = QImageReader(reglage["image"]).size()      # lue dans l'en-tête : la photo n'est pas encore ouverte
+    if dimensions.width() < 1 or dimensions.height() < 1:
+        return 1
+    rects = cadrage([(e["x"], e["y"], e["l"], e["h"]) for e in ecrans], principal, dimensions.width(),
+                    dimensions.height(), reglage["centre"], reglage["part"])
+    voulus, a_faire = {}, []
+    for e, rect in zip(ecrans, rects):
+        if not mode_de(actuels.get(e["nom"])):
+            continue                                # cet écran a sa propre image
+        taille = (max(1, round(e["l"] * e["dpr"])), max(1, round(e["h"] * e["dpr"])))
+        cle = hashlib.sha256(repr((reglage["image"], etat.st_mtime_ns, etat.st_size,
+                                   [round(v, 2) for v in rect], taille)).encode()).hexdigest()[:10]
+        sortie = os.path.join(SORTIES, f"{mode}-{cle}.jpg")
+        voulus[e["nom"]] = sortie
+        if not os.path.exists(sortie):
+            a_faire.append((rect, taille, sortie))
+    if a_faire:
+        source = lire_image(reglage["image"])
+        if source is None:
+            return 1
+        os.makedirs(SORTIES, exist_ok=True)
+        for rect, taille, sortie in a_faire:
+            if not recadrer(source, rect, taille, sortie):
+                return 1
+    a_poser = {nom: "file://" + f for nom, f in voulus.items()
+               if (actuels.get(nom) or "").replace("file://", "") != f}
+    if a_poser:
+        dit = bureau(POSER % (json.dumps(a_poser), REMPLIR))
+        if dit is None or not dit.startswith("aetheros-fonds"):
+            return 1
+    # Les recadrages qui ne servent plus. Un écran débranché garde le sien en mémoire : on ne retire que les vieux,
+    # pour qu'il retrouve son fond quand on le rebranche.
+    gardes = set(voulus.values()) | {(i or "").replace("file://", "") for n, i in actuels.items() if n not in voulus}
+    try:
+        for nom in os.listdir(SORTIES):
+            chemin = os.path.join(SORTIES, nom)
+            if chemin not in gardes and nom.endswith((".jpg", ".part")) \
+                    and time.time() - os.path.getmtime(chemin) > VIEUX:
+                os.remove(chemin)
+    except OSError:
+        pass
+    return 0
+
+
+def cadre(source, cx, cy, part, taille, sortie):
+    """Construction de l'image : le cadrage de l'écran principal seul, pour le paquet de fond d'écran."""
+    from PySide6.QtGui import QGuiApplication
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    garde = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])    # les lecteurs d'images en ont besoin
+    l, h = (int(v) for v in taille.lower().split("x"))
+    image = lire_image(source)
+    if image is None:
+        print(f"aetheros-fonds : {source} illisible", file=sys.stderr)
+        return 1
+    rect = cadrage([(0, 0, l, h)], 0, image.width(), image.height(), (float(cx), float(cy)), float(part))[0]
+    return 0 if garde and recadrer(image, rect, (l, h), sortie) else 1
+
+
+def main(args):
+    if args[:1] == ["--cadre"] and len(args) == 7:
+        return cadre(*args[1:])
+    return poser(attendre="--attendre" in args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

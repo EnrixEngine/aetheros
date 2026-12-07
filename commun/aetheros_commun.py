@@ -6,6 +6,9 @@ import re
 HOME = os.path.expanduser("~")
 WALLPAPERS = "/usr/share/wallpapers"
 IMAGES = (".jpg", ".jpeg", ".png", ".webp", ".svg")
+# Sur plusieurs écrans, le fond d'AetherOS est une seule photo découpée écran par écran (aetheros-fonds).
+FONDS = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "aetheros/fonds")
+OUTIL_FONDS = "/usr/libexec/aetheros-fonds"
 
 
 def current_wallpaper():
@@ -15,7 +18,11 @@ def current_wallpaper():
                   errors="replace") as f:
             for line in f:
                 if line.startswith("Image="):
-                    return line[6:].strip().replace("file://", "").rstrip("/")
+                    chemin = line[6:].strip().replace("file://", "").rstrip("/")
+                    if os.path.dirname(chemin) == FONDS:    # un de nos recadrages : c'est le fond d'AetherOS
+                        clair = os.path.basename(chemin).startswith("clair-")
+                        return os.path.join(WALLPAPERS, "AetherOS-clair" if clair else "AetherOS")
+                    return chemin
     except OSError:
         pass
     return ""

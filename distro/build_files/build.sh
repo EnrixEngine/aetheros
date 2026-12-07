@@ -205,6 +205,8 @@ fi
 # dans Paramètres > Affichage.
 chmod 755 /usr/libexec/aetheros-passage
 python3 -m py_compile /usr/libexec/aetheros-passage
+chmod 755 /usr/libexec/aetheros-fonds
+python3 -m py_compile /usr/libexec/aetheros-fonds
 python3 -c 'import json; m = json.load(open("/usr/share/kwin/scripts/aetheros-passage/metadata.json")); assert m["KPlugin"]["Id"] == "aetheros-passage"'
 test -s /usr/share/kwin/scripts/aetheros-passage/contents/code/main.js
 kwriteconfig6 --file /etc/xdg/kwinrc --group Plugins --key aetheros-passageEnabled true
@@ -265,6 +267,21 @@ install -d "$WP" "$LNF/contents/previews" "$LNF/contents/splash/images"
 # le léger grain évite les bandes dans les dégradés ; graine fixe pour un résultat stable
 magick -seed 7 -background none /ctx/branding/aetheros-fond.svg -attenuate 0.15 +noise Gaussian \
     -depth 8 -quality 93 "$WP/3840x2160.jpg"
+# Photos du fond (branding/photos, voir son LISEZMOI) : quand elles sont là, elles remplacent le fond dessiné.
+# La grande photo sert à aetheros-fonds (une seule image continue sur plusieurs écrans) ; le paquet de fond
+# d'écran en reçoit le cadrage de l'écran principal.
+PHOTOS=/ctx/branding/photos
+FONDS=/usr/share/aetheros/fonds
+photo_du_fond() {       # photo_du_fond sombre|clair dossier_du_paquet
+    [ -f "$PHOTOS/$1.jpg" ] && [ -f "$PHOTOS/fonds.json" ] || return 0
+    install -d "$FONDS"
+    install -m644 "$PHOTOS/fonds.json" "$FONDS/fonds.json"
+    magick "$PHOTOS/$1.jpg" -auto-orient -resize '7680x7680>' -strip -sampling-factor 4:4:4 -quality 94 "$FONDS/$1.jpg"
+    read -r cx cy part < <(python3 -c "import json,sys; r=json.load(open(sys.argv[1]))[sys.argv[2]]; print(r['centre'][0], r['centre'][1], r['part'])" "$PHOTOS/fonds.json" "$1")
+    /usr/libexec/aetheros-fonds --cadre "$FONDS/$1.jpg" "$cx" "$cy" "$part" 3840x2160 "$2/3840x2160.jpg"
+    [ "$(magick identify -format '%wx%h' "$2/3840x2160.jpg")" = 3840x2160 ]
+}
+photo_du_fond sombre "$WP"
 magick "$WP/3840x2160.jpg" -resize 600x338 "$LNF/contents/previews/preview.png"
 magick "$WP/3840x2160.jpg" -quality 92 /usr/share/backgrounds/aetheros.jxl
 ln -sf /usr/share/backgrounds/aetheros.jxl /usr/share/backgrounds/default.jxl
@@ -274,6 +291,7 @@ WPC=/usr/share/wallpapers/AetherOS-clair/contents/images
 LNFC=/usr/share/plasma/look-and-feel/org.aetheros.desktop.clair
 install -d "$WPC" "$LNFC/contents/previews"
 magick -seed 7 -background none /ctx/branding/aetheros-fond-clair.svg -attenuate 0.08 +noise Gaussian     -depth 8 -quality 93 "$WPC/3840x2160.jpg"
+photo_du_fond clair "$WPC"
 magick "$WPC/3840x2160.jpg" -resize 600x338 "$LNFC/contents/previews/preview.png"
 cp -a "$LNF/contents/splash" "$LNFC/contents/" 2>/dev/null || true
 # logo de l'écran de chargement : rendu en image fixe (les filtres du SVG ne sont pas gérés par Qt)

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - fond d'écran sur plusieurs écrans
+Exec=/usr/libexec/aetheros-fonds --attendre
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2

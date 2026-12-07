@@ -45,7 +45,7 @@ def _commun():
 
 COMMUN = _commun()
 sys.path.insert(0, COMMUN)
-from aetheros_commun import current_wallpaper, fond_image, regler_moteur, utilisateur  # noqa: E402
+from aetheros_commun import OUTIL_FONDS, current_wallpaper, fond_image, regler_moteur, utilisateur  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -1775,6 +1775,8 @@ class Backend(QObject):
                 self._said.emit(fail + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
             elif code == 0 and ok:
                 self._said.emit(ok, "ok")
+            if code == 0 and page == "affichage":
+                sh([OUTIL_FONDS], 60)   # les écrans ont changé : le fond d'AetherOS se recadre d'un écran à l'autre
             if page:
                 self._load(page)
         self._thread(job)
@@ -2323,6 +2325,7 @@ class Backend(QObject):
                     sh(["plasma-apply-wallpaperimage", os.path.join(WALLPAPERS, wallpaper)])
                 # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
                 sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
+                sh([OUTIL_FONDS, "--attendre"], 90)     # sur plusieurs écrans, la photo continue d'un écran à l'autre
             self._themed.emit(is_dark())
             self._load("apparence")
         self._thread(job)
@@ -2350,6 +2353,7 @@ class Backend(QObject):
         if st.get("fond") and os.path.exists(st["fond"]) and st["fond"] != cur["fond"]:
             sh(["plasma-apply-wallpaperimage", st["fond"]], 30)
         sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
+        sh([OUTIL_FONDS, "--attendre"], 90)
         self._themed.emit(is_dark())
 
     @Slot(str)
@@ -2472,8 +2476,13 @@ class Backend(QObject):
 
     @Slot(str)
     def setWallpaper(self, path):
-        self._act("apparence", ["plasma-apply-wallpaperimage", path],
-                  fail="Ce fond d'écran n'a pas pu être appliqué.")
+        def job():
+            if sh(["plasma-apply-wallpaperimage", path])[0] != 0:
+                self._said.emit("Ce fond d'écran n'a pas pu être appliqué.", "bad")
+            else:
+                sh([OUTIL_FONDS], 60)   # le fond d'AetherOS : une seule photo sur tous les écrans (sans effet sinon)
+            self._load("apparence")
+        self._thread(job)
 
     @Slot()
     def chooseWallpaper(self):
