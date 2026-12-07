@@ -827,6 +827,7 @@ ApplicationWindow {
         property var choix: ({})                // type d'image -> fichier choisi, ou "" : rendre celle trouvée
         property bool cherche: false            // la liste des jeux trouvés est montrée
         property bool rempli: false             // la fiche trouvée a été versée dans le formulaire
+        property string remarque: ""            // ce qu'il faut savoir de l'image qu'on vient de prendre sur le web
         readonly property var types: [{ g: "affiche", t: "Jaquette", l: 80 }, { g: "banniere", t: "Bannière", l: 257 }, { g: "fond", t: "Fond de la fiche", l: 257 }]
         function verser(dit, tout) {
             if (tout || descChamp.text === "") descChamp.text = dit.description || ""
@@ -845,7 +846,7 @@ ApplicationWindow {
             rempli = !j || (dit.description !== undefined && !dit.attente)
             verser(dit, true)
             steam = j ? (j.steamChoisi || 0) : 0
-            steamNom = ""; attendu = 0; apercus = ({}); choix = ({}); cherche = false
+            steamNom = ""; attendu = 0; apercus = ({}); choix = ({}); cherche = false; remarque = ""
             backend.chercherJeu("")
             backend.clearNotice()
             if (j) { backend.demanderFiche(j.cle); backend.demanderVisuel(j.cle, "banniere"); backend.demanderVisuel(j.cle, "fond") }
@@ -1094,15 +1095,28 @@ ApplicationWindow {
                                     spacing: 12
                                     Label {
                                         id: lienChoisir
-                                        text: "Choisir…"
+                                        text: "Un fichier…"
                                         color: win.accentInk; font.pixelSize: 12; font.weight: Font.DemiBold
                                         font.underline: zoneChoisir.containsMouse
                                         activeFocusOnTab: true
                                         Accessible.role: Accessible.Button
-                                        Accessible.name: "Choisir une image : " + vue.modelData.t
+                                        Accessible.name: "Choisir un fichier image : " + vue.modelData.t
                                         Keys.onReturnPressed: backend.choisirFichier(vue.modelData.g)
                                         Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienChoisir.activeFocus ? 1 : 0; border.color: win.inkSoft }
                                         MouseArea { id: zoneChoisir; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.choisirFichier(vue.modelData.g) }
+                                    }
+                                    Label {
+                                        id: lienWeb
+                                        objectName: "imageWeb-" + vue.modelData.g
+                                        text: "Sur le web…"
+                                        color: win.accentInk; font.pixelSize: 12; font.weight: Font.DemiBold
+                                        font.underline: zoneWeb.containsMouse
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Chercher une image sur le web : " + vue.modelData.t
+                                        Keys.onReturnPressed: chercheur.ouvrirPour(vue.modelData.g, vue.modelData.t)
+                                        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienWeb.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                                        MouseArea { id: zoneWeb; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chercheur.ouvrirPour(vue.modelData.g, vue.modelData.t) }
                                     }
                                     Label {
                                         id: lienRendre
@@ -1122,6 +1136,15 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: editeur.remarque
+                color: win.inkSoft
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
             // ce qui ne va pas se dit ici : le message habituel est derrière cette fenêtre
             Label {
@@ -1151,6 +1174,181 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Pill { rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); text: "Annuler"; onClicked: editeur.close() }
                 Pill { objectName: "enregistrerJeu"; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); primary: true; enabled: editeur.pret; text: editeur.nouveau ? "Ajouter" : "Enregistrer"; onClicked: editeur.enregistrer() }
+            }
+        }
+    }
+    // ------------------------------------------------------------------ une image cherchée sur le web
+    // Par-dessus la fiche qu'on modifie : on écrit ce qu'on cherche, les images trouvées s'affichent en grille
+    // et on désigne celle qu'on veut. On peut aussi coller l'adresse d'une image trouvée ailleurs.
+    Popup {
+        id: chercheur
+        objectName: "chercheur"
+        property string genre: ""
+        property string titre: ""
+        property string attente: ""             // l'image en cours de téléchargement
+        property string refus: ""
+        readonly property bool debout: genre === "affiche"
+        readonly property var dit: backend.imagesWeb
+        function ouvrirPour(g, t) {
+            genre = g; titre = t; attente = ""; refus = ""
+            texteChamp.text = backend.texteImages(nomChamp.text, g)
+            adresseChamp.text = ""
+            open()
+            texteChamp.saisie.forceActiveFocus()
+            texteChamp.saisie.selectAll()
+            lancer(false)
+        }
+        function lancer(suite) { refus = ""; if (!suite) grilleImages.contentY = 0; backend.chercherImages(genre, texteChamp.text, nomChamp.text, suite) }
+        function prendre(adresse, vignette) {
+            if (attente !== "" || adresse === "") return
+            attente = adresse; refus = ""
+            backend.prendreImage(genre, adresse, vignette)
+        }
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        closePolicy: Popup.CloseOnEscape
+        width: Math.min(900, win.width - 36)
+        height: Math.min(720, win.height - 30)
+        padding: 22
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: Theme.popup; border.width: 1; border.color: win.veil(0.13) }
+        onClosed: { attente = ""; backend.chercherImages(genre, "", "", false) }
+        Connections {
+            target: backend
+            enabled: chercheur.opened
+            function onImagePrise(g, c, dire) {
+                if (g !== chercheur.genre) return
+                chercheur.attente = ""
+                if (c === "") { chercheur.refus = dire; return }
+                editeur.choisir(g, c)
+                editeur.remarque = dire
+                chercheur.close()
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label { text: chercheur.titre + " : chercher sur le web"; font.pixelSize: 18; font.weight: Font.DemiBold }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Champ { id: texteChamp; objectName: "texteImages"; Layout.fillWidth: true; titre: "Recherche"; placeholder: "Le nom du jeu, et ce qu'on veut : cover, banner, wallpaper…"; onValide: chercheur.lancer(false) }
+                Pill { objectName: "chercherImages"; Layout.alignment: Qt.AlignBottom; implicitHeight: 34; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); primary: true; enabled: texteChamp.text.trim().length >= 2 && chercheur.dit.etat !== "cherche"; text: "Chercher"; onClicked: chercheur.lancer(false) }
+            }
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Label {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 40, 520)
+                    visible: text !== ""
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    color: chercheur.dit.etat === "panne" ? win.amber : win.inkFaint
+                    font.pixelSize: 13
+                    text: chercheur.dit.images.length > 0 ? ""
+                        : chercheur.dit.etat === "cherche" ? "Recherche de « " + chercheur.dit.texte + " »…"
+                        : chercheur.dit.etat === "panne" ? "La recherche d'images n'a pas répondu. Vous pouvez réessayer, ouvrir la recherche dans le navigateur, ou coller ci-dessous l'adresse d'une image."
+                        : chercheur.dit.etat === "pret" ? "Aucune image trouvée pour « " + chercheur.dit.texte + " ». Essayez d'autres mots, ou collez ci-dessous l'adresse d'une image."
+                        : ""
+                }
+                GridView {
+                    id: grilleImages
+                    objectName: "grilleImages"
+                    anchors.fill: parent
+                    clip: true
+                    visible: count > 0
+                    readonly property int colonnes: Math.max(2, Math.floor(width / (chercheur.debout ? 150 : 270)))
+                    cellWidth: Math.floor(width / colonnes)
+                    cellHeight: (chercheur.debout ? Math.round((cellWidth - 12) * 1.5) : Math.round((cellWidth - 12) * 0.5)) + 46
+                    model: chercheur.dit.images
+                    Molette {}
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    footer: Item {
+                        width: grilleImages.width
+                        height: chercheur.dit.suite || chercheur.dit.etat === "cherche" ? 52 : 0
+                        visible: height > 0
+                        Pill { objectName: "plusImages"; anchors.centerIn: parent; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); enabled: chercheur.dit.etat !== "cherche"; text: chercheur.dit.etat === "cherche" ? "Recherche…" : "Plus d'images"; onClicked: chercheur.lancer(true) }
+                    }
+                    delegate: Item {
+                        id: trouvee
+                        required property var modelData
+                        required property int index
+                        readonly property string adresse: modelData.image || modelData.vignette
+                        readonly property bool enRoute: chercheur.attente !== "" && chercheur.attente === adresse
+                        width: grilleImages.cellWidth
+                        height: grilleImages.cellHeight
+                        opacity: chercheur.attente !== "" && !enRoute ? 0.45 : 1
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Prendre cette image : " + (modelData.titre || modelData.source)
+                        Keys.onReturnPressed: chercheur.prendre(adresse, modelData.vignette)
+                        Rectangle {
+                            id: cadreTrouvee
+                            x: 6; y: 6
+                            width: parent.width - 12
+                            height: parent.height - 46
+                            radius: 10
+                            color: win.veil(zoneTrouvee.containsMouse || trouvee.activeFocus ? 0.10 : 0.05)
+                            border.width: zoneTrouvee.containsMouse || trouvee.activeFocus || trouvee.enRoute ? 2 : 1
+                            border.color: zoneTrouvee.containsMouse || trouvee.activeFocus || trouvee.enRoute ? win.accentInk : win.hairline
+                            Image { id: vueTrouvee; anchors.fill: parent; anchors.margins: 4; source: trouvee.modelData.vignette; sourceSize.width: 520; fillMode: Image.PreserveAspectFit; asynchronous: true }
+                            Label { anchors.centerIn: parent; visible: vueTrouvee.status !== Image.Ready; text: vueTrouvee.status === Image.Error ? "illisible" : "…"; color: win.inkFaint; font.pixelSize: 11 }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                visible: trouvee.enRoute
+                                color: Qt.rgba(0, 0, 0, 0.55)
+                                Label { anchors.centerIn: parent; text: "téléchargement…"; color: "#ffffff"; font.pixelSize: 12 }
+                            }
+                        }
+                        Label { x: 8; anchors.top: cadreTrouvee.bottom; anchors.topMargin: 5; width: parent.width - 16; text: trouvee.modelData.taille !== "" ? trouvee.modelData.taille : (trouvee.modelData.titre || " "); font.pixelSize: 12 }
+                        Label { x: 8; anchors.top: cadreTrouvee.bottom; anchors.topMargin: 22; width: parent.width - 16; text: trouvee.modelData.source; color: win.inkFaint; font.pixelSize: 11 }
+                        MouseArea { id: zoneTrouvee; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chercheur.prendre(trouvee.adresse, trouvee.modelData.vignette) }
+                        ToolTip.visible: zoneTrouvee.containsMouse && trouvee.modelData.titre !== ""
+                        ToolTip.delay: 700
+                        ToolTip.text: trouvee.modelData.titre
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Champ { id: adresseChamp; objectName: "adresseImage"; Layout.fillWidth: true; titre: "Ou l'adresse d'une image"; placeholder: "Collez ici une adresse qui commence par https://"; onValide: chercheur.prendre(text.trim(), "") }
+                Pill { objectName: "prendreAdresse"; Layout.alignment: Qt.AlignBottom; implicitHeight: 34; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); enabled: adresseChamp.text.trim().length > 8 && chercheur.attente === ""; text: "Prendre"; onClicked: chercheur.prendre(adresseChamp.text.trim(), "") }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: chercheur.refus
+                color: win.red
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 14
+                Label {
+                    Layout.fillWidth: true
+                    text: "Images officielles de Steam, puis résultats de Bing Images : le texte cherché est envoyé à Bing."
+                    color: win.inkFaint; font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                Label {
+                    id: lienNavigateur
+                    text: "Ouvrir dans le navigateur"
+                    color: win.accentInk; font.pixelSize: 12; font.weight: Font.DemiBold
+                    font.underline: zoneNavigateur.containsMouse
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    function ouvrir() { if (texteChamp.text.trim() !== "") Qt.openUrlExternally(backend.rechercheNavigateur(texteChamp.text)) }
+                    Keys.onReturnPressed: ouvrir()
+                    Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienNavigateur.activeFocus ? 1 : 0; border.color: win.inkSoft }
+                    MouseArea { id: zoneNavigateur; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lienNavigateur.ouvrir() }
+                }
+                Pill { objectName: "fermerChercheur"; rayon: Theme.rayonDedans(Theme.rayonPanneau, 22); text: "Fermer"; onClicked: chercheur.close() }
             }
         }
     }

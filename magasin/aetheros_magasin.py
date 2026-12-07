@@ -57,6 +57,7 @@ import bibliotheque as jeux  # noqa: E402
 import comptes  # noqa: E402
 import fiches  # noqa: E402
 import images  # noqa: E402
+import images_web  # noqa: E402
 import manette  # noqa: E402
 import perso  # noqa: E402
 import recherche as recherche_mod  # noqa: E402
@@ -658,6 +659,9 @@ class Backend(QObject):
     _apercu = Signal(int, "QVariantMap", bool)                     # jeu de la boutique, sa fiche, panne ?
     apercuArrive = Signal(int, "QVariantMap")   # la fiche d'un jeu de la boutique, pour remplir le formulaire
     fichierChoisi = Signal(str, str)            # ce qu'on choisissait (exe, affiche…), chemin ('' : renoncé)
+    imagesWebChanged = Signal()
+    _images_web_arrivees = Signal(int, "QVariantList", bool, bool)   # recherche n°, images, panne ?, la suite ?
+    imagePrise = Signal(str, str, str)          # type d'image, fichier d'attente ('' : refusée), ce qu'il faut en dire
     jeuEnregistre = Signal(str)                 # clé du jeu ajouté ou modifié, une fois la bibliothèque relue
 
     def __init__(self, rayon="", mode_jeux=False):
@@ -692,6 +696,11 @@ class Backend(QObject):
         self._recherche_jeu = 0
         self._a_ouvrir = ""
         self._candidats_arrives.connect(self._on_candidats)
+        # images cherchées sur le web pour la fiche d'un jeu (voir images_web.py)
+        self._images_web = {"genre": "", "texte": "", "etat": "", "images": [], "page": 0, "suite": False}
+        self._recherche_images = 0
+        self._images_web_arrivees.connect(self._on_images_web)
+        images_web.ranger()
         self._apercu.connect(self._on_apercu)
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
@@ -1293,6 +1302,89 @@ class Backend(QObject):
         def job():
             self.fichierChoisi.emit(quoi, choisir_fichier(titre, depart, filtres))
         self._thread(job)
+
+    # ---- une image cherchée sur le web, à choisir dans une grille (voir images_web.py)
+    @Property("QVariantMap", notify=imagesWebChanged)
+    def imagesWeb(self):
+        """{"genre", "texte", "etat": cherche|pret|panne, "images": [{image, vignette, page, titre, taille,
+        source}], "page", "suite": d'autres images peuvent être demandées}."""
+        return self._images_web
+
+    def _on_images_web(self, numero, trouvees, panne, suite):
+        if numero != self._recherche_images:
+            return                              # une recherche plus récente est en route
+        vues = {i["image"] or i["vignette"] for i in self._images_web["images"]} if suite else set()
+        neuves = [i for i in trouvees if (i["image"] or i["vignette"]) not in vues]
+        self._images_web = dict(self._images_web, etat="panne" if panne and not (suite or neuves) else "pret",
+                                images=(self._images_web["images"] if suite else []) + neuves,
+                                suite=not panne and len(neuves) >= 10)
+        self.imagesWebChanged.emit()
+
+    @Slot(str, str, str, bool)
+    def chercherImages(self, genre, texte, nom, suite):
+        """Cherche sur le web des images de ce type : `texte` est ce que la personne a écrit, `nom` le nom du jeu
+        (pour les images officielles de Steam). `suite` : la page suivante de la même recherche. Un texte vide
+        efface la grille."""
+        texte = texte.strip()[:160]
+        self._recherche_images += 1
+        numero = self._recherche_images
+        if genre not in images.GENRES or len(texte) < 2:
+            self._images_web = {"genre": genre, "texte": texte, "etat": "", "images": [], "page": 0, "suite": False}
+            self.imagesWebChanged.emit()
+            return
+        suite = suite and self._images_web["genre"] == genre and self._images_web["texte"] == texte
+        page = self._images_web["page"] + 1 if suite else 1
+        self._images_web = {"genre": genre, "texte": texte, "etat": "cherche", "page": page, "suite": False,
+                            "images": self._images_web["images"] if suite else []}
+        self.imagesWebChanged.emit()
+
+        def job():
+            trouvees, panne = [], False
+            if page == 1 and nom.strip():
+                try:
+                    trouvees += images_web.de_steam(nom, genre) or []
+                except Exception:
+                    pass
+            try:
+                du_web = images_web.chercher(texte, genre, page)
+            except Exception:
+                du_web = None
+            panne = du_web is None
+            self._images_web_arrivees.emit(numero, trouvees + (du_web or []), panne, suite)
+        self._thread(job)
+
+    @Slot(str, str, str)
+    def prendreImage(self, genre, adresse, vignette):
+        """Télécharge l'image désignée dans la grille, ou celle dont l'adresse a été collée : la réponse arrive
+        par `imagePrise`. Elle n'est gardée pour le jeu qu'à l'enregistrement de la fiche."""
+        adresse = adresse.strip()
+        if genre not in images.GENRES:
+            return
+        if not adresse.startswith("https://"):
+            self.imagePrise.emit(genre, "", "Il faut l'adresse d'une image qui commence par https://")
+            return
+
+        def job():
+            try:
+                chemin, reduite = images_web.prendre(adresse, vignette)
+            except Exception:
+                chemin, reduite = "", False
+            if not chemin:
+                dire = "Cette image n'a pas pu être prise : le site ne la donne pas, ou ce n'est pas une image (PNG, JPEG ou WebP, 12 Mo au plus)."
+            else:
+                dire = "Le site d'origine ne donne pas cette image : c'est sa version réduite qui est prise." if reduite else ""
+            self.imagePrise.emit(genre, chemin, dire)
+        self._thread(job)
+
+    @Slot(str, str, result=str)
+    def texteImages(self, nom, genre):
+        """Ce qu'on propose de chercher pour ce jeu et ce type d'image."""
+        return images_web.texte_pour(nom, genre)
+
+    @Slot(str, result=str)
+    def rechercheNavigateur(self, texte):
+        """L'adresse de la même recherche d'images, pour l'ouvrir dans le navigateur."""
+        return images_web.adresse_navigateur(texte.strip()[:160])
 
     def _oublier_vue(self, cle):
         """Ce jeu vient de changer : ses images et sa fiche déjà montrées sont à redemander."""
