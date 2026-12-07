@@ -38,6 +38,7 @@ ApplicationWindow {
     property var forceForm: ({ bits: 0, niveau: 0, texte: "" })
     property var forceNeuf: ({ bits: 0, niveau: 0, texte: "" })
     property bool sur: false               // la fermeture a été confirmée
+    property var code: ({})                // le code à usage unique de la fiche montrée, s'il y en a un
 
     readonly property var traces: ({
         cadenas: "M6.500 9V6.800a3.500 3.500 0 0 1 7 0V9M5.200 9h9.600a1 1 0 0 1 1 1v5.800a1 1 0 0 1-1 1H5.200a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM10 12.300v2.200",
@@ -56,6 +57,8 @@ ApplicationWindow {
         cle: "M12.500 3.500a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM9.700 10.300L3.500 16.500M5.500 14.500l2 2M7.700 12.300l1.500 1.500",
         tirer: "M15.500 10a5.500 5.500 0 1 1-1.600-3.900M15.500 3.800v2.700h-2.700",
         crayon: "M4 16l.800-3.300L13.500 4a1.400 1.400 0 0 1 2 0l.500.500a1.400 1.400 0 0 1 0 2L7.300 15.200zM12.300 5.200l2.500 2.500",
+        trombone: "M14.800 9.400l-5.300 5.300a2.700 2.700 0 0 1-3.800-3.800l5.800-5.800a1.800 1.800 0 0 1 2.500 2.500l-5.700 5.700a.900.900 0 0 1-1.300-1.300l4.900-4.900",
+        recevoir: "M10 4v8.500M6.500 9.500l3.500 3.500 3.500-3.500M4.500 15.500h11",
         clavier: "M3.500 6h13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM5.500 8.500h.1M8.500 8.500h.1M11.500 8.500h.1M14.500 8.500h.1M6.500 11.500h7"
     })
 
@@ -71,7 +74,11 @@ ApplicationWindow {
             var f = backend.fiche(choisie)
             if (f.no === undefined || !presente(choisie)) { choisie = -1; detail = ({}) } else detail = f
         } else detail = ({})
+        code = detail.code === true ? backend.code(choisie) : ({})
     }
+    // le code change toutes les 30 secondes : on le recalcule chaque seconde tant qu'il est à l'écran
+    Timer { interval: 1000; repeat: true; running: win.ouvert && win.visible && !win.edition && win.detail.code === true
+            onTriggered: win.code = backend.code(win.choisie) }
     function choisir(no) {
         garder(function() { win.montre = false; win.choisie = no; win.relire() })
     }
@@ -133,7 +140,8 @@ ApplicationWindow {
             if (!win.ouvert) {
                 win.edition = false; win.choisie = -1; win.detail = ({}); win.montre = false
                 recherche.text = ""; fMdp.text = ""; win.depart = ({})
-                boiteMdp.close(); boiteReglages.close(); abandon.close(); confirme.close()
+                boiteMdp.close(); boiteReglages.close(); abandon.close(); confirme.close(); boiteCode.close(); boiteDossier.close()
+                win.code = ({})
                 champOuvrir.text = ""
                 if (win.etat === "verrouille") champOuvrir.forceActiveFocus()
                 else if (win.etat === "nouveau") neuf1.forceActiveFocus()
@@ -147,6 +155,8 @@ ApplicationWindow {
         }
         function onFait(quoi) {
             if (quoi === "mdp") boiteMdp.close()
+            else if (quoi === "code") boiteCode.close()
+            else if (quoi === "renommer") boiteDossier.close()
             else { champOuvrir.text = ""; neuf1.text = ""; neuf2.text = ""; recherche.forceActiveFocus() }
         }
         function onMontrer() { win.showNormal(); win.raise(); win.requestActivate() }
@@ -168,6 +178,7 @@ ApplicationWindow {
     }
 
     readonly property bool libre: ouvert && !boiteMdp.visible && !boiteReglages.visible && !abandon.visible && !confirme.visible
+                                  && !boiteCode.visible && !boiteDossier.visible
     Shortcut { sequence: "Ctrl+F"; enabled: win.libre; onActivated: { recherche.forceActiveFocus(); recherche.selectAll() } }
     Shortcut { sequence: "Ctrl+N"; enabled: win.libre; onActivated: win.nouvelle() }
     Shortcut { sequence: "Ctrl+L"; enabled: win.libre; onActivated: win.garder(function() { backend.verrouiller() }) }
@@ -432,22 +443,31 @@ ApplicationWindow {
         property int niveau: 0
         property bool choisi: false
         property bool retirable: false
+        property bool renommable: false
+        readonly property int outils: survol.hovered ? (retirable ? 1 : 0) + (renommable ? 1 : 0) : 0
         signal active()
         signal retire()
+        signal renomme()
         width: 188; height: 32
+        HoverHandler { id: survol }
         Rectangle {
             anchors.fill: parent
             radius: Theme.rayonBouton
-            color: rang.choisi ? Theme.teinte(Theme.accent, 0.14) : zoneRang.containsMouse ? win.veil(0.07) : "transparent"
+            color: rang.choisi ? Theme.teinte(Theme.accent, 0.14) : survol.hovered ? win.veil(0.07) : "transparent"
         }
         Glyph { x: 8 + rang.niveau * 14; anchors.verticalCenter: parent.verticalCenter; taille: 16; d: rang.trace; tint: rang.choisi ? Theme.accentInk : win.inkSoft }
-        Label { x: 32 + rang.niveau * 14; width: parent.width - x - 40; anchors.verticalCenter: parent.verticalCenter; text: rang.texte
+        Label { x: 32 + rang.niveau * 14; width: parent.width - x - Math.max(40, 8 + rang.outils * 28); anchors.verticalCenter: parent.verticalCenter; text: rang.texte
                 font.weight: rang.choisi ? Font.DemiBold : Font.Normal }
         Label { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
-                visible: !(rang.retirable && zoneRang.containsMouse); text: rang.nombre; color: win.inkFaint; font.pixelSize: 11 }
+                visible: rang.outils === 0; text: rang.nombre; color: win.inkFaint; font.pixelSize: 11 }
         MouseArea { id: zoneRang; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rang.active() }
-        Outil { visible: rang.retirable && zoneRang.containsMouse; anchors.right: parent.right; anchors.rightMargin: 2; anchors.verticalCenter: parent.verticalCenter
-                implicitWidth: 26; implicitHeight: 26; trace: win.traces.fermer; nom: "Retirer ce dossier vide"; onActive: rang.retire() }
+        Row {
+            visible: rang.outils > 0
+            anchors.right: parent.right; anchors.rightMargin: 2; anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            Outil { objectName: "outilRenommer"; visible: rang.renommable; implicitWidth: 26; implicitHeight: 26; trace: win.traces.crayon; nom: "Renommer ce dossier"; onActive: rang.renomme() }
+            Outil { visible: rang.retirable; implicitWidth: 26; implicitHeight: 26; trace: win.traces.fermer; nom: "Retirer ce dossier vide"; onActive: rang.retire() }
+        }
     }
     // nom d'un champ du formulaire, au-dessus de lui
     component Nom: Label { color: win.inkFaint; font.pixelSize: 11; Layout.topMargin: 6 }
@@ -561,6 +581,81 @@ ApplicationWindow {
                 Bouton { texte: "Annuler"; onActive: boiteMdp.close() }
                 Bouton { objectName: "mdpChanger"; texte: backend.occupe === "mdp" ? "Rechiffrement…" : "Changer"; principal: true
                          enabled: !win.occupe && ancien.text !== "" && change1.text !== ""; onActive: boiteMdp.valider() }
+            }
+        }
+    }
+    Popup {
+        id: boiteCode
+        objectName: "boiteCode"
+        property bool ajout: true
+        readonly property bool empeche: (win.detail.joints || []).length > 0      // KeePassXC viderait les pièces jointes
+        function ouvrir(a) { ajout = a; open() }
+        function valider() {
+            if (!win.occupe && !empeche && mdpCode.text !== "" && (!ajout || cleCode.text.trim() !== ""))
+                backend.reglerCode(win.choisie, ajout ? cleCode.text : "", mdpCode.text)
+        }
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 460
+        padding: 22
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+        onOpened: { cleCode.text = ""; mdpCode.text = ""; backend.dire(""); if (ajout) cleCode.forceActiveFocus(); else mdpCode.forceActiveFocus() }
+        onClosed: { cleCode.text = ""; mdpCode.text = "" }
+        contentItem: ColumnLayout {
+            spacing: 6
+            Label { text: boiteCode.ajout ? "Ajouter un code à usage unique" : "Retirer le code à usage unique"; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Label { color: win.inkSoft; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.bottomMargin: 4
+                    text: boiteCode.empeche ? "Cette fiche porte des pièces jointes, et KeePassXC les viderait en changeant son code. Enregistrez-les ailleurs, retirez-les de la fiche, puis revenez ici : vous les remettrez après."
+                          : boiteCode.ajout ? "Quand un site propose la validation en deux étapes avec une application, il montre un QR code et, à côté, une clé à recopier (« saisir la clé à la main »). Collez cette clé ici : la fiche donnera le code demandé à chaque connexion."
+                          : "La fiche ne donnera plus de code. Coupez d'abord la validation en deux étapes sur le site, sinon vous ne pourrez plus vous y connecter." }
+            Nom { visible: boiteCode.ajout && !boiteCode.empeche; text: "Clé donnée par le site" }
+            Champ { id: cleCode; objectName: "cleCode"; visible: boiteCode.ajout && !boiteCode.empeche; fixe: true; invite: "JBSW Y3DP EHPK 3PXP"; Layout.fillWidth: true
+                    onValide: mdpCode.forceActiveFocus() }
+            Nom { visible: !boiteCode.empeche; text: "Mot de passe du coffre" }
+            Champ { id: mdpCode; objectName: "mdpCode"; visible: !boiteCode.empeche; cache: true; Layout.fillWidth: true; onValide: boiteCode.valider() }
+            Label { visible: !boiteCode.empeche; text: "Le coffre le redemande pour ce changement : il ne le garde pas en mémoire."; color: win.inkFaint; font.pixelSize: 11
+                    wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Label { objectName: "codeAvis"; text: backend.alerte ? backend.avis : ""; color: Theme.red; wrapMode: Text.WordWrap; Layout.fillWidth: true; visible: text !== "" }
+            RowLayout {
+                Layout.topMargin: 12
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Bouton { texte: boiteCode.empeche ? "Fermer" : "Annuler"; onActive: boiteCode.close() }
+                Bouton { objectName: "codeValider"; visible: !boiteCode.empeche; principal: boiteCode.ajout; alerte: !boiteCode.ajout
+                         texte: backend.occupe === "code" ? "Un instant…" : boiteCode.ajout ? "Ajouter" : "Retirer le code"
+                         enabled: !win.occupe && mdpCode.text !== "" && (!boiteCode.ajout || cleCode.text.trim() !== ""); onActive: boiteCode.valider() }
+            }
+        }
+    }
+    Popup {
+        id: boiteDossier
+        objectName: "boiteDossier"
+        property string chemin: ""
+        function ouvrir(c) { chemin = c; open() }
+        function valider() { if (!win.occupe && nomDossier.text.trim() !== "") backend.renommerDossier(chemin, nomDossier.text) }
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 420
+        padding: 22
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+        onOpened: { nomDossier.text = chemin.split("/").pop(); backend.dire(""); nomDossier.forceActiveFocus(); nomDossier.selectAll() }
+        contentItem: ColumnLayout {
+            spacing: 6
+            Label { text: "Renommer le dossier"; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Label { text: "Ses fiches et ses sous-dossiers le suivent."; color: win.inkSoft; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.bottomMargin: 4 }
+            Champ { id: nomDossier; objectName: "nomDossier"; Layout.fillWidth: true; onValide: boiteDossier.valider() }
+            Label { objectName: "dossierAvis"; text: backend.alerte ? backend.avis : ""; color: Theme.red; wrapMode: Text.WordWrap; Layout.fillWidth: true; visible: text !== "" }
+            RowLayout {
+                Layout.topMargin: 12
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Bouton { texte: "Annuler"; onActive: boiteDossier.close() }
+                Bouton { objectName: "dossierValider"; principal: true; texte: backend.occupe === "renommer" ? "Un instant…" : "Renommer"
+                         enabled: !win.occupe && nomDossier.text.trim() !== ""; onActive: boiteDossier.valider() }
             }
         }
     }
@@ -782,8 +877,10 @@ ApplicationWindow {
                             texte: modelData.nom; trace: win.traces.dossier; nombre: modelData.nombre; niveau: modelData.niveau
                             choisi: backend.groupe === modelData.chemin
                             retirable: modelData.vide && !win.occupe
+                            renommable: !win.occupe
                             onActive: backend.choisirDossier(modelData.chemin)
                             onRetire: backend.supprimerDossier(modelData.chemin)
+                            onRenomme: win.garder(function() { boiteDossier.ouvrir(modelData.chemin) })
                         }
                     }
                     Rang { objectName: "rangCorbeille"; visible: backend.compte.corbeille > 0; texte: "Corbeille"; trace: win.traces.corbeille; nombre: backend.compte.corbeille
@@ -984,11 +1081,51 @@ ApplicationWindow {
                             Outil { visible: !!win.detail.url; trace: win.traces.lien; nom: "Ouvrir dans le navigateur"; onActive: backend.ouvrirAdresse(win.choisie) }
                             Outil { visible: !!win.detail.url; trace: win.traces.copier; nom: "Copier l'adresse"; onActive: backend.copier(win.choisie, "url") }
                         }
+                        // le code de la validation en deux étapes : calculé ici, il ne demande rien au site
+                        Info {
+                            objectName: "detailCode"
+                            visible: win.detail.code === true
+                            nom: "Code à usage unique"; fixe: true
+                            valeur: win.code.lisible || "—"
+                            Label { objectName: "codeReste"; anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; font.pixelSize: 12
+                                    text: win.code.reste === undefined ? "" : "change dans " + win.code.reste + " s"
+                                    color: win.code.reste <= 5 ? win.ink : win.inkFaint }
+                            Outil { objectName: "copierCode"; trace: win.traces.copier; nom: "Copier le code"; onActive: backend.copierCode(win.choisie) }
+                        }
                         Label { visible: !!win.detail.notes; text: "Notes"; color: win.inkFaint; font.pixelSize: 11; Layout.topMargin: 8 }
                         Label { objectName: "detailNotes"; visible: !!win.detail.notes; text: win.detail.notes || ""; wrapMode: Text.Wrap; elide: Text.ElideNone
                                 Layout.fillWidth: true; Layout.topMargin: 4; lineHeight: 1.25 }
-                        Label { visible: win.detail.riche === true; Layout.fillWidth: true; Layout.topMargin: 12; color: win.inkSoft; font.pixelSize: 12; wrapMode: Text.WordWrap
-                                text: "Cette fiche porte aussi des pièces jointes, un code à usage unique ou d'autres champs. Cette fenêtre ne les montre pas, et le coffre les garde." }
+                        Label { visible: joints.count > 0; text: "Pièces jointes"; color: win.inkFaint; font.pixelSize: 11; Layout.topMargin: 10 }
+                        Repeater {
+                            id: joints
+                            model: win.detail.joints || []
+                            delegate: RowLayout {
+                                id: jointe
+                                required property string modelData
+                                objectName: "jointe"
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Glyph { d: win.traces.trombone; taille: 16 }
+                                Label { Layout.fillWidth: true; Layout.leftMargin: 6; text: jointe.modelData; elide: Text.ElideMiddle }
+                                Outil { objectName: "jointeEnregistrer"; trace: win.traces.recevoir; nom: "Enregistrer une copie ailleurs"; enabled: !win.occupe && !win.detail.fige
+                                        onActive: backend.extraire(win.choisie, jointe.modelData) }
+                                Outil { objectName: "jointeRetirer"; visible: !win.detail.corbeille; trace: win.traces.fermer; nom: "Retirer de la fiche"; enabled: !win.occupe && !win.detail.fige
+                                        onActive: confirme.demander("Retirer cette pièce jointe ?", "« " + jointe.modelData + " » sera retirée de la fiche. Si vous n'en avez pas de copie ailleurs, enregistrez-la d'abord.",
+                                                                    "Retirer", function() { backend.detacher(win.choisie, jointe.modelData) }) }
+                            }
+                        }
+                        RowLayout {
+                            visible: !win.detail.corbeille && !win.detail.fige
+                            Layout.topMargin: 12
+                            spacing: 20
+                            Lien { objectName: "lienJoindre"; text: backend.occupe === "joindre" ? "Chiffrement…" : "Joindre un fichier"; font.pixelSize: 12; enabled: !win.occupe
+                                   onActive: backend.joindre(win.choisie) }
+                            Lien { objectName: "lienCode"; text: win.detail.code ? "Retirer le code" : "Ajouter un code à usage unique"; font.pixelSize: 12; enabled: !win.occupe
+                                   onActive: boiteCode.ouvrir(!win.detail.code) }
+                            Item { Layout.fillWidth: true }
+                        }
+                        Label { visible: win.detail.autres === true; Layout.fillWidth: true; Layout.topMargin: 12; color: win.inkSoft; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                text: "Cette fiche porte aussi d'autres champs, écrits par un autre logiciel. Cette fenêtre ne les montre pas, et le coffre les garde." }
                         Label { visible: !!win.detail.modifie; text: "Modifiée " + (win.detail.modifie || ""); color: win.inkFaint; font.pixelSize: 11; Layout.topMargin: 14 }
                     }
                 }

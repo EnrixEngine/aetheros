@@ -63,6 +63,7 @@ SAISIE = os.path.join(ICI, "saisie.py")
 NIVEAUX = ("Trop faible", "Faible", "Bon", "Excellent")
 MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
 FILTRES = [{"nom": "Coffres KeePass", "motifs": ["*.kdbx"]}, {"nom": "Tous les fichiers", "motifs": ["*"]}]
+TOUT = [{"nom": "Tous les fichiers", "motifs": ["*"]}]
 
 
 # ------------------------------------------------------------------ sans Qt
@@ -119,9 +120,9 @@ def chemin_donne(argument):
     return os.path.abspath(os.path.expanduser(argument))
 
 
-def choisir(mode, titre, dossier, nom=""):
+def choisir(mode, titre, dossier, nom="", filtres=FILTRES):
     """Notre fenêtre de choix (celle de Fichiers) : le chemin choisi, ou '' si la personne renonce."""
-    demande = {"mode": mode, "titre": titre, "dossier": dossier, "nom": nom, "filtres": FILTRES}
+    demande = {"mode": mode, "titre": titre, "dossier": dossier, "nom": nom, "filtres": filtres}
     try:
         if os.path.exists(FICHIERS):
             sortie = subprocess.run([FICHIERS, "--choisir", json.dumps(demande)], capture_output=True, text=True, timeout=1800).stdout
@@ -264,6 +265,7 @@ def main():
             self._avis, self._alerte = "", False
             self._occupe = ""
             self._choix = False
+            self._pour = None                   # la fiche (et la pièce) que le choix d'un fichier concerne
             self._filtre, self._groupe = "", ""
             self._numeros = itertools.count(1)
             self._copie = ""
@@ -426,7 +428,8 @@ def main():
         def _montree(self, f):
             return {"no": f["no"], "age": anciennete(f.get("mdp_depuis")) if f["mdp"] else "", "aChanger": self._a_changer(f), "titre": f["titre"] or "(sans nom)", "identifiant": f["identifiant"], "url": f["url"],
                     "dossier": f["dossier"], "notes": f["notes"], "corbeille": f["corbeille"], "fige": f["fige"],
-                    "riche": f["riche"], "aMdp": bool(f["mdp"]), "modifie": quand(f["modifie"]),
+                    "autres": f["autres"], "joints": list(f["joints"]), "code": bool(f["otp"]),
+                    "aMdp": bool(f["mdp"]), "modifie": quand(f["modifie"]),
                     "initiale": (sans_accents(f["titre"]).strip()[:1] or "?").upper()}
 
         @Property("QVariantList", notify=vueChanged)
@@ -530,6 +533,9 @@ def main():
                 elif quoi == "mdp":
                     self._dire("Le mot de passe du coffre est changé.")
                     self.fait.emit("mdp")
+                elif quoi in ("code", "renommer"):
+                    self._dire(resultat)
+                    self.fait.emit(quoi)
                 elif isinstance(resultat, str) and resultat:
                     self._dire(resultat)
                 if ferme:
@@ -770,6 +776,63 @@ def main():
             if self._lancer("saisie", travail):
                 self._dire("Saisie automatique : le bureau peut demander votre accord la première fois.")
 
+        # ---- code à usage unique, pièces jointes
+        @Slot(int, result="QVariantMap")
+        def code(self, no):
+            """Le code à donner maintenant : {code, lisible (« 123 456 »), reste, periode}, ou rien."""
+            f = self._par_no(no)
+            c = moteur.code_du_moment(f["otp"]) if f and f["otp"] else None
+            if c is None:
+                return {}
+            brut = c["code"]
+            moitie = len(brut) // 2 if len(brut) % 2 == 0 else 0
+            return dict(c, lisible=f"{brut[:moitie]} {brut[moitie:]}" if moitie else brut)
+
+        @Slot(int)
+        def copierCode(self, no):
+            f = self._par_no(no)
+            c = moteur.code_du_moment(f["otp"]) if f and f["otp"] else None
+            if c is None:
+                return
+            self._copier(c["code"], True)
+            self._dire(f"Code copié : il change dans {c['reste']} s.")
+
+        @Slot(int, str, str)
+        def reglerCode(self, no, cle, mdp):
+            """Donne un code à la fiche (cle : ce que le site montre) ; cle vide : retire celui qu'elle a."""
+            c, f = self._coffre, self._par_no(no)
+            if c is None or f is None:
+                return
+            if not mdp:
+                self._dire("Tapez le mot de passe du coffre.", True)
+                return
+            chemin = f["cle"]
+
+            def travail():
+                if cle.strip():
+                    c.regler_code(chemin, cle, mdp)
+                    return "Code à usage unique ajouté."
+                c.retirer_code(chemin, mdp)
+                return "Code à usage unique retiré."
+            if self._lancer("code", travail):
+                self._dire("")
+
+        @Slot(int)
+        def joindre(self, no):
+            if self._par_no(no) is not None and not self._occupe:
+                self._pour = (no, "")
+                self._choisir("joindre", "ouvrir", "Joindre un fichier à la fiche", filtres=TOUT)
+
+        @Slot(int, str)
+        def extraire(self, no, nom):
+            if self._par_no(no) is not None and not self._occupe:
+                self._pour = (no, nom)
+                self._choisir("extraire", "enregistrer", "Enregistrer la pièce jointe", nom.replace("/", "_"), filtres=TOUT)
+
+        @Slot(int, str)
+        def detacher(self, no, nom):
+            self._sur_fiche("detacher", no, lambda c, cle: c.detacher(cle, nom), "Pièce jointe retirée de la fiche.")
+
         @Slot(int, bool, bool, bool, bool, result=str)
         def generer(self, longueur, majuscules, chiffres, symboles, lisible):
             return moteur.generer(longueur, majuscules, chiffres, symboles, lisible)
@@ -844,6 +907,20 @@ def main():
                 return "Dossier retiré."
             self._lancer("dossier", travail)
 
+        @Slot(str, str)
+        def renommerDossier(self, chemin, nom):
+            c = self._coffre
+            if c is None:
+                return
+
+            def travail():
+                neuf = c.renommer_dossier(chemin, nom)
+                if self._groupe == chemin or self._groupe.startswith(chemin + "/"):     # on y reste
+                    self._groupe = neuf + self._groupe[len(chemin):]
+                return "Dossier renommé."
+            if self._lancer("renommer", travail):
+                self._dire("")
+
         @Slot(str, str, str)
         def changerMdp(self, actuel, nouveau, encore):
             c = self._coffre
@@ -866,12 +943,12 @@ def main():
                     self._dire("")
 
         # ---- le fichier du coffre
-        def _choisir(self, quoi, mode, titre, nom=""):
+        def _choisir(self, quoi, mode, titre, nom="", filtres=FILTRES):
             if self._choix:
                 return
             self._choix = True
             depart = dossier_documents()
-            threading.Thread(target=lambda: self._choisi.emit(quoi, choisir(mode, titre, depart, nom)), daemon=True).start()
+            threading.Thread(target=lambda: self._choisi.emit(quoi, choisir(mode, titre, depart, nom, filtres)), daemon=True).start()
 
         @Slot()
         def exporter(self):
@@ -896,6 +973,20 @@ def main():
                     chemin += ".kdbx"
                 erreur = copier_fichier(self._chemin(), chemin)
                 self._dire(erreur or "Copie enregistrée. Elle s'ouvre avec le mot de passe du coffre.", bool(erreur))
+            elif quoi in ("joindre", "extraire"):
+                no, nom = self._pour or (-1, "")
+                c, f = self._coffre, self._par_no(no)
+                if c is None or f is None:              # le coffre s'est verrouillé pendant le choix
+                    return
+                cle = f["cle"]
+                if quoi == "joindre":
+                    def travail():
+                        return f"« {c.joindre(cle, chemin)} » est rangé dans la fiche. Le fichier d'origine reste où il est, en clair."
+                else:
+                    def travail():
+                        c.extraire(cle, nom, chemin)
+                        return "Pièce jointe enregistrée, en clair, à l'endroit choisi."
+                self._lancer(quoi, travail)
             elif not os.path.isfile(chemin):
                 self._dire("Ce fichier n'existe plus.", True)
             else:
