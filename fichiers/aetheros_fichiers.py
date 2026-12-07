@@ -1045,7 +1045,7 @@ class Backend(QObject):
                 os.unlink(info)
             except OSError:
                 rates += 1
-        self._on_dit("Tout n'a pas pu être remis en place." if rates else "Remis en place.")
+        self._on_dit("Tout n'a pas pu être restauré." if rates else "Restauré.")
         self._lire()
 
     @Slot()

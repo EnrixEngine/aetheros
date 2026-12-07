@@ -646,7 +646,7 @@ ApplicationWindow {
                 height: 52
                 spacing: 2
                 Label { text: backend.titre; font.pixelSize: 21; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                Bouton { visible: win.corbeille; texte: "Remettre en place"; enabled: win.e.choisis > 0; onActive: backend.restaurer() }
+                Bouton { visible: win.corbeille; texte: "Restaurer"; enabled: win.e.choisis > 0; onActive: backend.restaurer() }
                 Bouton { visible: win.corbeille; texte: "Vider la corbeille"; alerte: true; enabled: win.e.compte > 0 && !win.occupe; Layout.leftMargin: 8; onActive: confirmation.demander("vider") }
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.nouveau; nom: "Nouveau dossier (Ctrl+Maj+N)"; enabled: backend.ecriture; onActive: backend.nouveauDossier() }
                 Rectangle { visible: !win.cepc && !win.corbeille; Layout.leftMargin: 6; Layout.rightMargin: 6; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
@@ -654,7 +654,7 @@ ApplicationWindow {
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.copier; nom: "Copier (Ctrl+C)"; enabled: win.e.choisis > 0; onActive: backend.copier() }
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.coller; nom: "Coller (Ctrl+V)"; enabled: backend.aColler && backend.ecriture && !win.occupe; onActive: backend.coller() }
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.renommer; nom: "Renommer (F2)"; enabled: win.e.seul; onActive: win.renommerChoisi() }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.corbeille; nom: "Mettre à la corbeille (Suppr)"; alerte: true; enabled: win.e.choisis > 0 && !win.occupe; onActive: backend.supprimer() }
+                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.corbeille; nom: "Supprimer (Suppr)"; alerte: true; enabled: win.e.choisis > 0 && !win.occupe; onActive: backend.supprimer() }
                 Rectangle { visible: !win.cepc; Layout.leftMargin: 6; Layout.rightMargin: 6; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
                 Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.caches; nom: "Fichiers cachés (Ctrl+H)"; actif: win.e.caches; onActive: backend.setCaches(!win.e.caches) }
                 Outil { visible: !win.cepc; trace: win.traces.details; nom: "Liste détaillée"; actif: win.e.vue === "details"; onActive: backend.setVue("details") }

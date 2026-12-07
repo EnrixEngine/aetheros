@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Magasin
-Comment=Applications, lanceurs de jeux et programmes Windows, avec la compatibilité calculée pour ce PC
+Comment=Applications, launchers de jeux et programmes Windows, avec la compatibilité calculée pour ce PC
 Exec=aetheros-magasin %u
 Icon=aetheros-magasin
 Terminal=false

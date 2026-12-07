@@ -1298,7 +1298,7 @@ ApplicationWindow {
                 SettingRow {
                     visible: heureCarte.h.possible === true && heureCarte.h.autoPossible === true
                     title: "Heure automatique"
-                    sub: "L'horloge se règle toute seule par Internet"
+                    sub: "L'horloge se règle automatiquement par Internet"
                     glyph: "M10 2.800a7.200 7.200 0 1 0 0 14.400 7.200 7.200 0 0 0 0-14.400zM10 6v4.200l2.800 1.700"
                     Toggle { on: heureCarte.h.auto === true; onToggled: value => backend.setHeureAuto(value) }
                 }
@@ -1319,7 +1319,7 @@ ApplicationWindow {
                     visible: heureCarte.h.possible === true
                     last: heureCarte.reg.possible !== true
                     title: "Fuseau horaire"
-                    sub: heureCarte.continent >= 0 ? "Choisissez la ville la plus proche" : "L'heure d'été et l'heure d'hiver suivent toutes seules"
+                    sub: heureCarte.continent >= 0 ? "Choisissez la ville la plus proche" : "L'heure d'été et l'heure d'hiver suivent automatiquement"
                     Choice {
                         implicitWidth: 150
                         model: heureCarte.h.continents || []
@@ -2976,7 +2976,7 @@ ApplicationWindow {
                                     }
                                     Choice { implicitWidth: 150; model: raccCarte.touches; current: raccCarte.touche; invite: "Touche"; onPicked: index => raccCarte.touche = index }
                                     Pill { visible: racc.modelData.touches !== "Aucun"; text: "Aucun"; onClicked: { raccCarte.ouvert = ""; backend.raccourciAucun(racc.modelData.id) } }
-                                    Pill { visible: racc.modelData.aDefaut === true && racc.modelData.parDefaut !== true; text: "D'origine"; onClicked: { raccCarte.ouvert = ""; backend.raccourciOrigine(racc.modelData.id) } }
+                                    Pill { visible: racc.modelData.aDefaut === true && racc.modelData.parDefaut !== true; text: "Par défaut"; onClicked: { raccCarte.ouvert = ""; backend.raccourciOrigine(racc.modelData.id) } }
                                     Pill {
                                         primary: true
                                         enabled: raccCarte.touche >= 0
@@ -3014,7 +3014,7 @@ ApplicationWindow {
                     visible: imprimantesCarte.liste.length === 0
                     last: true
                     title: "Aucune imprimante"
-                    sub: "Une imprimante du réseau, ou branchée en USB, apparaît ici toute seule"
+                    sub: "Une imprimante du réseau, ou branchée en USB, apparaît ici automatiquement"
                     glyph: "M6 7V3.500h8V7M6 13.500H4.500A1.500 1.500 0 0 1 3 12V8.500A1.500 1.500 0 0 1 4.500 7h11A1.500 1.500 0 0 1 17 8.500V12a1.500 1.500 0 0 1-1.500 1.500H14M6 11.500h8v5H6z"
                 }
             }
@@ -3059,7 +3059,7 @@ ApplicationWindow {
                     title: mode.etat === "pret" ? "Windows est prêt" : mode.etat === "arrete" ? "Windows est arrêté"
                          : mode.etat === "installation" ? "Windows s'installe" : "Pour ce qui refuse Linux"
                     sub: mode.etat === "pret" ? "Ses programmes s'ouvrent en fenêtres, avec vos fichiers"
-                       : mode.etat === "arrete" ? "Il démarre tout seul quand on ouvre un programme en mode Windows"
+                       : mode.etat === "arrete" ? "Il démarre automatiquement quand on ouvre un programme en mode Windows"
                        : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
                        : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire, 64 Go de disque)")
                     glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
@@ -3319,13 +3319,13 @@ ApplicationWindow {
                     Pill { visible: asking === "rollback"; text: "Confirmer"; primary: true; onClicked: { asking = ""; backend.rollback() } }
                 }
                 SettingRow {
-                    title: "Remettre le bureau comme au premier jour"
-                    sub: asking === "bureau" ? "Barre des tâches, raccourcis, thème et fenêtres reprennent leurs réglages d'origine. La session se ferme ; vos fichiers et programmes ne changent pas."
+                    title: "Réinitialiser le bureau"
+                    sub: asking === "bureau" ? "Barre des tâches, raccourcis, thème et fenêtres reprennent leurs réglages par défaut. La session se ferme ; vos fichiers et programmes ne changent pas."
                                              : "Si le bureau est dérangé. Les anciens réglages sont gardés dans une sauvegarde."
                     glyph: "M3 4.500h14v9H3zM7 16.500h6"
-                    Pill { visible: asking !== "bureau"; text: "Remettre"; onClicked: asking = "bureau" }
+                    Pill { visible: asking !== "bureau"; text: "Réinitialiser"; onClicked: asking = "bureau" }
                     Pill { visible: asking === "bureau"; text: "Annuler"; onClicked: asking = "" }
-                    Pill { visible: asking === "bureau"; text: "Remettre et fermer la session"; danger: true; onClicked: { asking = ""; backend.resetDesktop() } }
+                    Pill { visible: asking === "bureau"; text: "Réinitialiser et fermer la session"; danger: true; onClicked: { asking = ""; backend.resetDesktop() } }
                 }
                 SettingRow {
                     last: true

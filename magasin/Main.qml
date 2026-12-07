@@ -41,8 +41,8 @@ ApplicationWindow {
     // « Jeux » : la bibliothèque et les lanceurs. Magasin : les lanceurs, les applications, les programmes.
     readonly property var rayons: tousRayons.filter(r => backend.modeJeux ? r.groupe === "jeux" || r.key === "lanceurs" : r.groupe !== "jeux")
     readonly property var tousRayons: [
-        { key: "bibliotheque", groupe: "jeux", title: "Bibliothèque", sub: "Tous vos jeux, quel que soit le lanceur", glyph: "M4 4.2h3.2v11.6H4zM8.4 4.2h3.2v11.6H8.4zM13 5.3l2.9-.8 2.9 10.7-2.9.8z" },
-        { key: "lanceurs", groupe: "magasin", title: "Lanceurs de jeux", sub: "Steam, Epic, Battle.net et les autres, prêts en un clic", glyph: "M6.5 7.2h7a3.3 3.3 0 0 1 3.3 3.3v.6a2.900 2.900 0 0 1-5.200 1.800l-.4-.5H8.800l-.4.500A2.900 2.900 0 0 1 3.200 11.100v-.6a3.300 3.300 0 0 1 3.300-3.300zM6.800 9.400v2M5.800 10.400h2M13.200 10.400h.1" },
+        { key: "bibliotheque", groupe: "jeux", title: "Bibliothèque", sub: "Tous vos jeux, quel que soit le launcher", glyph: "M4 4.2h3.2v11.6H4zM8.4 4.2h3.2v11.6H8.4zM13 5.3l2.9-.8 2.9 10.7-2.9.8z" },
+        { key: "lanceurs", groupe: "magasin", title: "Launchers de jeux", sub: "Steam, Epic, Battle.net et les autres, prêts en un clic", glyph: "M6.5 7.2h7a3.3 3.3 0 0 1 3.3 3.3v.6a2.900 2.900 0 0 1-5.200 1.800l-.4-.5H8.800l-.4.500A2.900 2.900 0 0 1 3.200 11.100v-.6a3.300 3.300 0 0 1 3.300-3.300zM6.800 9.400v2M5.800 10.400h2M13.200 10.400h.1" },
         { key: "applications", groupe: "magasin", title: "Applications", sub: "Les applications Linux du catalogue Flathub", glyph: "M4.200 4.200h4.600v4.600H4.200zM11.200 4.200h4.600v4.600h-4.600zM4.200 11.200h4.600v4.600H4.200zM11.200 11.200h4.600v4.600h-4.600z" },
         { key: "programmes", groupe: "moi", title: "Mes programmes", sub: "Les programmes Windows installés par double-clic", glyph: "M5 4.2h10a2 2 0 0 1 2 2v7.600a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM3 8.100h14" }
     ]
@@ -120,7 +120,7 @@ ApplicationWindow {
         var steam = s.find(function (x) { return x.id === "steam" })
         if (steam && steam.etat === "installes") r.push("Steam : seuls les jeux installés sont visibles pour l'instant. Ouvrez Steam une fois, connecté à votre compte.")
         else if (steam && steam.etat === "deconnecte") r.push("Steam : ouvrez-le une fois et connectez-vous pour voir vos jeux.")
-        if (b.heroic === false) r.push("Epic, GOG et Amazon : installez Heroic dans le rayon Lanceurs.")
+        if (b.heroic === false) r.push("Epic, GOG et Amazon : installez Heroic dans l'onglet Launchers.")
         else if (s.length && !s.some(function (x) { return (x.id === "legendary" || x.id === "gog" || x.id === "nile") && x.etat === "pret" }))
             r.push("Epic, GOG et Amazon : connectez vos comptes dans Heroic.")
         return r.join("  ")
@@ -794,7 +794,7 @@ ApplicationWindow {
             Label { text: "Redémarrer Steam ?"; font.pixelSize: 16; font.weight: Font.DemiBold }
             Label {
                 Layout.fillWidth: true
-                text: "Le réglage de la manette pour « " + redemarrage.nom + " » s'écrit dans les options de Steam, qui doit être fermé pendant ce temps. Steam se ferme puis revient tout seul. Un téléchargement en cours reprendra."
+                text: "Le réglage de la manette pour « " + redemarrage.nom + " » s'écrit dans les options de Steam, qui doit être fermé pendant ce temps. Steam se ferme puis revient automatiquement. Un téléchargement en cours reprendra."
                 color: win.inkSoft
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
@@ -967,8 +967,8 @@ ApplicationWindow {
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
                             text: backend.candidats.etat === "cherche" ? "Recherche de « " + backend.candidats.texte + " » dans la boutique Steam…"
-                                : backend.candidats.etat === "panne" ? "La boutique Steam n'a pas répondu. Vous pouvez remplir la fiche à la main, ou réessayer."
-                                : "Aucun jeu de ce nom dans la boutique Steam. Essayez un nom plus court, ou remplissez la fiche à la main."
+                                : backend.candidats.etat === "panne" ? "La boutique Steam n'a pas répondu. Vous pouvez remplir la fiche manuellement, ou réessayer."
+                                : "Aucun jeu de ce nom dans la boutique Steam. Essayez un nom plus court, ou remplissez la fiche manuellement."
                         }
                         Repeater {
                             model: backend.candidats.etat === "pret" ? backend.candidats.jeux : []
@@ -1126,7 +1126,7 @@ ApplicationWindow {
                                         font.underline: zoneRendre.containsMouse
                                         activeFocusOnTab: visible
                                         Accessible.role: Accessible.Button
-                                        Accessible.name: "Reprendre l'image trouvée toute seule : " + vue.modelData.t
+                                        Accessible.name: "Reprendre l'image automatique : " + vue.modelData.t
                                         Keys.onReturnPressed: editeur.choisir(vue.modelData.g, "")
                                         Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienRendre.activeFocus ? 1 : 0; border.color: win.inkSoft }
                                         MouseArea { id: zoneRendre; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: editeur.choisir(vue.modelData.g, "") }
@@ -1161,7 +1161,7 @@ ApplicationWindow {
                 Pill {
                     visible: !editeur.nouveau && editeur.jeu.modifie === true
                     rayon: Theme.rayonDedans(Theme.rayonPanneau, 22)
-                    text: "Tout remettre d'origine"
+                    text: "Réinitialiser la fiche"
                     onClicked: { editeur.close(); backend.remettreJeu(editeur.cle) }
                 }
                 Pill {
@@ -1426,7 +1426,7 @@ ApplicationWindow {
                     font.family: win.face; font.pixelSize: 13
                     selectionColor: win.accent
                     selectedTextColor: Theme.surAccent
-                    placeholderText: win.biblio ? "Rechercher dans vos jeux" : "Rechercher une application, un jeu, un lanceur"
+                    placeholderText: win.biblio ? "Rechercher dans vos jeux" : "Rechercher une application, un jeu, un launcher"
                     placeholderTextColor: win.inkFaint
                     Accessible.name: "Rechercher dans le magasin"
                     Component.onCompleted: if (backend.rechercheInitiale) { text = backend.rechercheInitiale; frappe.stop() }
@@ -1574,7 +1574,7 @@ ApplicationWindow {
                 }
             }
 
-            Label { visible: !!win.d.erreur; text: "Ce rayon n'a pas pu être chargé : " + (win.d.erreur || ""); color: win.red; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Label { visible: !!win.d.erreur; text: "Cet onglet n'a pas pu être chargé : " + (win.d.erreur || ""); color: win.red; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             Label {
                 visible: backend.rayon === "applications" && win.d.catalogue === false
                 Layout.fillWidth: true
@@ -1655,7 +1655,7 @@ ApplicationWindow {
                             ToolTip.visible: zoneSrc.containsMouse && src.cochable
                             ToolTip.delay: 600
                             ToolTip.text: (src.modelData.compte ? "Compte " + src.modelData.compte + ". " : "")
-                                          + (src.coche ? "Décocher : ne garder que les jeux installés de ce lanceur" : "Cocher : reprendre aussi les jeux de votre compte, à installer")
+                                          + (src.coche ? "Décocher : ne garder que les jeux installés de ce launcher" : "Cocher : reprendre aussi les jeux de votre compte, à installer")
                         }
                         // compte à connecter (ou à reconnecter quand l'éditeur ne veut plus de la session)
                         Label {
@@ -1723,13 +1723,13 @@ ApplicationWindow {
                     font.underline: zoneAjout.containsMouse
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
-                    Accessible.name: "Ajouter un jeu à la main"
+                    Accessible.name: "Ajouter un jeu manuellement"
                     Keys.onReturnPressed: editeur.ouvrirPour(null)
                     Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 5; color: "transparent"; border.width: lienAjout.activeFocus ? 1 : 0; border.color: win.inkSoft }
                     MouseArea { id: zoneAjout; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: editeur.ouvrirPour(null) }
                     ToolTip.visible: zoneAjout.containsMouse
                     ToolTip.delay: 600
-                    ToolTip.text: "Un jeu qui ne vient d'aucun lanceur : désignez son programme, sa fiche et ses images sont proposées d'après son nom"
+                    ToolTip.text: "Un jeu qui ne vient d'aucun launcher : choisissez son programme, sa fiche et ses images sont proposées d'après son nom"
                 }
             }
             Label {
@@ -1781,7 +1781,7 @@ ApplicationWindow {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         visible: !(win.d.jeux || []).length
-                        text: "Les jeux de vos comptes arrivent ici dès qu'un lanceur est installé et connecté. " + win.manqueJeux
+                        text: "Les jeux de vos comptes arrivent ici dès qu'un launcher est installé et connecté. " + win.manqueJeux
                         color: win.inkSoft; font.pixelSize: 13
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone
@@ -1791,13 +1791,13 @@ ApplicationWindow {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: !(win.d.jeux || []).length
                         accentue: true
-                        text: "Voir les lanceurs"
+                        text: "Voir les launchers"
                         onClicked: backend.open("lanceurs")
                     }
                     Pill {
                         anchors.horizontalCenter: parent.horizontalCenter
                         visible: !(win.d.jeux || []).length
-                        text: "Ajouter un jeu à la main"
+                        text: "Ajouter un jeu manuellement"
                         onClicked: editeur.ouvrirPour(null)
                     }
                 }

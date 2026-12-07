@@ -81,7 +81,7 @@ def demander_cle(session=False):
     """Fenêtre unique : rend la configuration validée, ou {} si l'utilisateur refuse.
 
     À l'ouverture de session, un refus (Annuler) est retenu : la question ne revient plus."""
-    texte = ("Cette version d'AetherOS est une version d'essai. Elle peut envoyer toute seule son rapport "
+    texte = ("Cette version d'AetherOS est une version d'essai. Elle peut envoyer automatiquement son rapport "
              "d'essai (matériel, journaux, erreurs ; aucun fichier personnel) vers le dépôt privé "
              f"{DEPOT}.\n\nCollez la clé d'envoi GitHub (accès limité à ce dépôt).\n"
              "Annuler : pas d'envoi automatique, et cette question ne revient plus. Pour donner la clé "
@@ -149,7 +149,7 @@ def envoyer(config, annoncer=False):
         print(f"envoi impossible : {err}", file=sys.stderr)
         return False
     if annoncer:
-        dire("Rapport d'essai envoyé", "Il partira ensuite tout seul toutes les heures, tant que cette version d'essai est utilisée.")
+        dire("Rapport d'essai envoyé", "Il partira ensuite automatiquement toutes les heures, tant que cette version d'essai est utilisée.")
     return True
 
 

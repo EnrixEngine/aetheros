@@ -872,12 +872,12 @@ def main():
         @Slot(int)
         def supprimer(self, no):
             f = self._par_no(no)
-            dit = "Fiche supprimée pour de bon." if f and f["corbeille"] else "Fiche mise à la corbeille du coffre."
+            dit = "Fiche supprimée définitivement." if f and f["corbeille"] else "Fiche mise à la corbeille du coffre."
             self._sur_fiche("supprimer", no, lambda c, cle: c.supprimer(cle), dit)
 
         @Slot(int)
         def restaurer(self, no):
-            self._sur_fiche("restaurer", no, lambda c, cle: c.restaurer(cle), "Fiche remise dans le coffre.")
+            self._sur_fiche("restaurer", no, lambda c, cle: c.restaurer(cle), "Fiche restaurée.")
 
         @Slot()
         def viderCorbeille(self):
@@ -893,7 +893,7 @@ def main():
                         break
                     c.supprimer(f["cle"])
                     n += 1
-                return "La corbeille était déjà vide." if n == 0 else "1 fiche supprimée pour de bon." if n == 1 else f"{n} fiches supprimées pour de bon."
+                return "La corbeille était déjà vide." if n == 0 else "1 fiche supprimée définitivement." if n == 1 else f"{n} fiches supprimées définitivement."
             self._lancer("vider", travail)
 
         @Slot(str)

@@ -167,7 +167,7 @@ Window {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: "Cette fenêtre n'a pas obtenu de sortie HDR sur l'écran " + mire.ecran + ", et sans elle la mire donnerait une valeur fausse. "
-                      + "Rien n'a été changé. La luminosité maximale reste réglable à la main dans Paramètres, d'après la fiche technique de l'écran."
+                      + "Rien n'a été changé. La luminosité maximale reste réglable manuellement dans Paramètres, d'après la fiche technique de l'écran."
                 color: f.encreDouce
                 font.family: f.face
                 font.pixelSize: 15

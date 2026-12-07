@@ -171,7 +171,7 @@ def _appel(methode, adresse, entetes, corps=None, **plus):
 
 def _dossier(lanceur):
     if lanceur not in LANCEURS:
-        raise ValueError(f"lanceur inconnu : {lanceur}")
+        raise ValueError(f"launcher inconnu : {lanceur}")
     return os.path.join(DOSSIER, lanceur)
 
 
@@ -249,7 +249,7 @@ def actualiser(lanceur, maintenant=None):
     avant = json.dumps(sess, sort_keys=True)
     chemin = os.path.join(_dossier(lanceur), "jeux.json")
     if lanceur not in ("ubisoft", "eaapp"):
-        raise Injoignable("la liste de ce lanceur se relit en rouvrant sa fenêtre de connexion")
+        raise Injoignable("la liste de ce launcher se relit en rouvrant sa fenêtre de connexion")
     try:
         jeux = {"ubisoft": ubisoft_jeux, "eaapp": ea_jeux}[lanceur](sess, maintenant)
     except Expiree as err:

@@ -22,7 +22,7 @@ import images
 
 DOSSIER = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "aetheros", "jeux")
 FICHIER = os.path.join(DOSSIER, "perso.json")
-LANCEUR = "Ajouté à la main"
+LANCEUR = "Ajouté manuellement"
 TEXTES = {"description": 4000, "studio": 120, "editeur": 120, "sortie": 40}     # champ -> longueur gardée
 WINDOWS = (".exe", ".msi", ".bat", ".cmd", ".lnk")
 
@@ -77,7 +77,7 @@ def jeux():
                       "nom": str(j["nom"]), "image": "", "etat": "installe", "part": 1.0, "taille": "", "joue": 0,
                       "dossier": os.path.dirname(exe) if exe and os.path.isdir(os.path.dirname(exe)) else "",
                       "exe": exe, "arguments": str(j.get("arguments") or ""), "perso": True})
-    return liste, {"id": "perso", "nom": "Ajoutés à la main", "etat": "pret" if liste else "absent", "nombre": len(liste)}
+    return liste, {"id": "perso", "nom": "Ajoutés manuellement", "etat": "pret" if liste else "absent", "nombre": len(liste)}
 
 
 def ajouter(nom, exe, arguments=""):

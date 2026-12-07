@@ -608,7 +608,7 @@ ApplicationWindow {
             Label { text: boiteCode.ajout ? "Ajouter un code à usage unique" : "Retirer le code à usage unique"; font.pixelSize: 16; font.weight: Font.DemiBold }
             Label { color: win.inkSoft; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.bottomMargin: 4
                     text: boiteCode.empeche ? "Cette fiche porte des pièces jointes, et KeePassXC les viderait en changeant son code. Enregistrez-les ailleurs, retirez-les de la fiche, puis revenez ici : vous les remettrez après."
-                          : boiteCode.ajout ? "Quand un site propose la validation en deux étapes avec une application, il montre un QR code et, à côté, une clé à recopier (« saisir la clé à la main »). Collez cette clé ici : la fiche donnera le code demandé à chaque connexion."
+                          : boiteCode.ajout ? "Quand un site propose la validation en deux étapes avec une application, il montre un QR code et, à côté, une clé à recopier (« saisir la clé manuellement »). Collez cette clé ici : la fiche donnera le code demandé à chaque connexion."
                           : "La fiche ne donnera plus de code. Coupez d'abord la validation en deux étapes sur le site, sinon vous ne pourrez plus vous y connecter." }
             Nom { visible: boiteCode.ajout && !boiteCode.empeche; text: "Clé donnée par le site" }
             Champ { id: cleCode; objectName: "cleCode"; visible: boiteCode.ajout && !boiteCode.empeche; fixe: true; invite: "JBSW Y3DP EHPK 3PXP"; Layout.fillWidth: true
@@ -907,7 +907,7 @@ ApplicationWindow {
                                   : backend.vueAChanger ? "Mots de passe à changer" : backend.groupe === "" ? "Toutes les fiches" : backend.groupe.replace(/\//g, " › ") }
                     Label { objectName: "nombreListe"; text: win.nombre(liste.count, "fiche", "fiches"); color: win.inkFaint; font.pixelSize: 12 }
                     Bouton { objectName: "boutonVider"; visible: backend.dansCorbeille && backend.filtre === ""; texte: "Vider"; alerte: true; enabled: !win.occupe
-                             onActive: confirme.demander("Vider la corbeille du coffre ?", "Les fiches de la corbeille seront supprimées pour de bon. Elles ne pourront plus être retrouvées.",
+                             onActive: confirme.demander("Vider la corbeille du coffre ?", "Les fiches de la corbeille seront supprimées définitivement. Elles ne pourront plus être retrouvées.",
                                                          "Vider la corbeille", function() { backend.viderCorbeille() }) }
                 }
                 ListView {
@@ -1013,16 +1013,16 @@ ApplicationWindow {
                             spacing: 8
                             Bouton { objectName: "copierMdp"; visible: !win.detail.corbeille; texte: "Copier le mot de passe"; principal: true; enabled: win.detail.aMdp === true
                                      onActive: backend.copier(win.choisie, "mdp") }
-                            Bouton { objectName: "boutonRestaurer"; visible: win.detail.corbeille === true; texte: "Remettre dans le coffre"; principal: true; enabled: !win.occupe && !win.detail.fige
+                            Bouton { objectName: "boutonRestaurer"; visible: win.detail.corbeille === true; texte: "Restaurer"; principal: true; enabled: !win.occupe && !win.detail.fige
                                      onActive: backend.restaurer(win.choisie) }
                             Item { Layout.fillWidth: true }
                             Outil { objectName: "boutonModifier"; visible: !win.detail.corbeille; trace: win.traces.crayon; nom: "Modifier la fiche"
                                     enabled: !win.occupe && !win.detail.fige; onActive: win.ouvrirForm(win.choisie) }
                             Outil { objectName: "outilSupprimer"; trace: win.traces.corbeille; enabled: !win.occupe && !win.detail.fige
-                                    nom: win.detail.corbeille ? "Supprimer pour de bon" : "Mettre à la corbeille du coffre"
+                                    nom: win.detail.corbeille ? "Supprimer définitivement" : "Mettre à la corbeille du coffre"
                                     onActive: {
                                         if (win.detail.corbeille)
-                                            confirme.demander("Supprimer cette fiche pour de bon ?", "« " + win.detail.titre + " » ne pourra plus être retrouvée.", "Supprimer",
+                                            confirme.demander("Supprimer définitivement cette fiche ?", "« " + win.detail.titre + " » ne pourra plus être retrouvée.", "Supprimer",
                                                               function() { backend.supprimer(win.choisie) })
                                         else backend.supprimer(win.choisie)
                                     } }

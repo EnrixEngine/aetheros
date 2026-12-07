@@ -278,7 +278,7 @@ class Backend(QObject):
             elif kind == "log":
                 if value.startswith("Lancement"):
                     self._launched_at = time.monotonic()
-                    self._set(headline="Démarrage du programme", status="La fenêtre va se fermer toute seule.")
+                    self._set(headline="Démarrage du programme", status="La fenêtre va se fermer automatiquement.")
                 elif "ajouté au menu" in value or "mémorisé" in value:
                     self.core.notify(self.programName, value)
                 elif "Nouvel essai" in value:

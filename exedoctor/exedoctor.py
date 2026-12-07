@@ -370,7 +370,7 @@ def ensure_proton(log=print):
         req = urllib.request.Request(GE_API, headers={"User-Agent": "exedoctor"})
         releases = json.load(urllib.request.urlopen(req, timeout=30))
         if not rt4:
-            log("Le lanceur umu installé est ancien : choix d'un Proton 10 (compatible).")
+            log("Le launcher umu installé est ancien : choix d'un Proton 10 (compatible).")
             def major(tag):
                 m = re.search(r"Proton(\d+)", tag)
                 return int(m.group(1)) if m else 99
@@ -662,7 +662,7 @@ def analyze_exe(path, rep):
     }
     for key, (n, tip) in LAUNCHERS.items():
         if key in lname.replace(" ", "").replace("-", ""):
-            rep.add("info", f"Lanceur {n} reconnu : {tip}")
+            rep.add("info", f"Launcher {n} reconnu : {tip}")
             rep.runner = "proton"
 
     if rep.runner is None:

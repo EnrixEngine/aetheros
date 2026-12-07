@@ -446,7 +446,7 @@ ApplicationWindow {
                 HoverHandler { id: avanceSurvol }
                 ToolTip.visible: avanceSurvol.hovered
                 ToolTip.delay: 400
-                ToolTip.text: "Partitions à la main, plusieurs disques, réduction de Windows…"
+                ToolTip.text: "Partitions manuelles, plusieurs disques, réduction de Windows…"
             }
         }
 
@@ -628,7 +628,7 @@ ApplicationWindow {
             Titre { Layout.leftMargin: 40; Layout.rightMargin: 40; text: "Bienvenue dans AetherOS" }
             Sous {
                 Layout.leftMargin: 40; Layout.rightMargin: 40
-                text: "Quelques questions, puis AetherOS s'installe tout seul. Comptez une vingtaine de minutes, selon la connexion à Internet. Rien n'est modifié sur votre PC avant la dernière étape."
+                text: "Quelques questions, puis AetherOS s'installe automatiquement. Comptez une vingtaine de minutes, selon la connexion à Internet. Rien n'est modifié sur votre PC avant la dernière étape."
             }
             ColumnLayout {
                 Layout.margins: 40

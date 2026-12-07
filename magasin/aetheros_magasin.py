@@ -78,7 +78,7 @@ LANCEURS = [
      "systeme": "steam", "raison": "Version Linux officielle, déjà incluse dans AetherOS. Proton y est intégré."},
     {"id": "heroic", "nom": "Heroic", "sous": "Epic Games, GOG, Amazon", "methode": "natif",
      "flatpak": "com.heroicgameslauncher.hgl",
-     "raison": "Remplace les lanceurs Epic, GOG et Amazon : vos jeux et vos achats, en version Linux."},
+     "raison": "Remplace les launchers Epic, GOG et Amazon : vos jeux et vos achats, en version Linux."},
     {"id": "lutris", "nom": "Lutris", "sous": "Tous vos jeux", "methode": "natif", "flatpak": "net.lutris.Lutris",
      "raison": "Rassemble les jeux de toutes les boutiques et les émulateurs."},
     {"id": "battlenet", "nom": "Battle.net", "sous": "Blizzard", "methode": "proton",
@@ -514,7 +514,7 @@ def chercher_applications(texte, deja):
     web, _ = recherche_mod.chercher(texte, [(recherche_mod.preparer(s["nom"], (s["id"],), s.get("mots", "").split(), s.get("resume", "")), 0, s)
                                             for s in services_web() if s["id"] not in pris], flou=tolerer)
     if lanceurs:
-        sections.append({"titre": "Lanceurs de jeux", "fiches": lanceurs})
+        sections.append({"titre": "Launchers de jeux", "fiches": lanceurs})
     if apps:
         sections.append({"titre": "Applications proches de ce nom" if proches else "Applications",
                          "fiches": [fiche_app(a["id"], deja) for a in apps]})
@@ -1070,7 +1070,7 @@ class Backend(QObject):
             commande, dossier = perso.commande(jeu) if action == "jouer" else ([], "")
             if not commande:
                 self._said.emit(f"Le programme de {jeu['nom']} est introuvable ou ne se lance pas : {jeu.get('exe') or 'aucun'}. "
-                                "Modifiez sa fiche pour le désigner à nouveau.", "bad")
+                                "Modifiez sa fiche pour le choisir à nouveau.", "bad")
                 return
             try:
                 subprocess.Popen(commande, cwd=dossier or None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -1083,7 +1083,7 @@ class Backend(QObject):
         commande = jeux.commande(jeu, action) if jeu else []
         if not commande and jeu and jeu["source"] in comptes.LANCEURS and action == "installer":
             # jeu connu par le compte, mais le lanceur n'est pas (ou pas par AetherOS) sur ce PC
-            self._said.emit(f"Pour installer ce jeu, ajoutez {jeu['lanceur']} depuis le rayon Lanceurs.", "info")
+            self._said.emit(f"Pour installer ce jeu, ajoutez {jeu['lanceur']} depuis l'onglet Launchers.", "info")
             return
         if not commande:
             self._said.emit("Cette action n'existe pas pour ce jeu.", "bad")
@@ -1092,7 +1092,7 @@ class Backend(QObject):
             subprocess.Popen(commande, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
         except OSError:
-            self._said.emit(f"{jeu['lanceur']} n'a pas pu être démarré. Vérifiez qu'il est installé (rayon Lanceurs).", "bad")
+            self._said.emit(f"{jeu['lanceur']} n'a pas pu être démarré. Vérifiez qu'il est installé (onglet Launchers).", "bad")
             return
         nom, lanceur = jeu["nom"], jeu["lanceur"]
         if action == "jouer":
@@ -1211,7 +1211,7 @@ class Backend(QObject):
         if ident not in comptes.LANCEURS:
             return
         comptes.oublier(ident)
-        self._said.emit(f"{comptes.LANCEURS[ident]['nom']} : compte déconnecté d'AetherOS. Le lanceur lui-même n'est pas touché.", "info")
+        self._said.emit(f"{comptes.LANCEURS[ident]['nom']} : compte déconnecté d'AetherOS. Le launcher lui-même n'est pas touché.", "info")
         self.refresh("bibliotheque")
 
     @Property("QVariantList", notify=comptesChanged)
@@ -1412,7 +1412,7 @@ class Backend(QObject):
             return False
         # un jeu déjà ajouté peut être modifié même si son disque n'est pas branché ; un nouveau doit exister
         if (nouveau and not os.path.isfile(str(valeurs.get("exe") or ""))) or (jeu and jeu["source"] == "perso" and not str(valeurs.get("exe") or "").strip()):
-            self._on_said("Désignez le programme qui lance ce jeu.", "bad")
+            self._on_said("Choisissez le programme qui lance ce jeu.", "bad")
             return False
         try:
             if nouveau:
@@ -1465,7 +1465,7 @@ class Backend(QObject):
         self._oublier_vue(cle)
         self._a_ouvrir = cle
         self.refresh("bibliotheque")
-        self._on_said(f"{jeu.get('nomLanceur') or jeu['nom']} : la fiche est revenue à ce qui est trouvé tout seul.", "ok")
+        self._on_said(f"{jeu.get('nomLanceur') or jeu['nom']} : fiche réinitialisée.", "ok")
 
     @Slot(str)
     def retirerJeu(self, cle):
@@ -1581,7 +1581,7 @@ class Backend(QObject):
             data["corrections"] = {}
             with open(recette, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
-            self._said.emit("Réglages remis à zéro : le prochain lancement refera le diagnostic.", "ok")
+            self._said.emit("Réglages réinitialisés : le prochain lancement refera le diagnostic.", "ok")
         except (OSError, ValueError):
             self._said.emit("Ce programme n'a pas de réglages à réparer.", "info")
         self.refresh("programmes")

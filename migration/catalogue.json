@@ -34,7 +34,7 @@
 
     {"motif": "obs studio", "statut": "natif", "remplace": "OBS Studio", "flatpak": "com.obsproject.Studio", "note": "Scènes et profils peuvent être recopiés."},
     {"motif": "streamlabs", "statut": "equivalent", "remplace": "OBS Studio", "flatpak": "com.obsproject.Studio"},
-    {"motif": "davinci resolve", "statut": "natif", "remplace": "DaVinci Resolve", "note": "Version Linux fournie par l'éditeur, à installer à la main ; demande une carte graphique récente."},
+    {"motif": "davinci resolve", "statut": "natif", "remplace": "DaVinci Resolve", "note": "Version Linux fournie par l'éditeur, à installer manuellement ; demande une carte graphique récente."},
     {"motif": "adobe premiere|vegas pro|filmora|capcut", "statut": "equivalent", "remplace": "DaVinci Resolve ou Kdenlive", "flatpak": "org.kde.kdenlive", "note": "Les projets ne se convertissent pas : seuls les fichiers vidéo sources se transfèrent."},
     {"motif": "adobe after effects", "statut": "equivalent", "remplace": "DaVinci Resolve (Fusion) ou Blender", "note": "Les projets ne se convertissent pas."},
     {"motif": "adobe photoshop|affinity photo|paint\\.net|paint shop", "statut": "equivalent", "remplace": "GIMP ou Krita", "flatpak": "org.gimp.GIMP", "note": "GIMP ouvre les fichiers PSD simples."},
@@ -76,7 +76,7 @@
     {"motif": "microsoft visual studio (community|professional|enterprise)|visual studio (community|professional|enterprise)", "statut": "equivalent", "remplace": "Visual Studio Code ou JetBrains Rider", "note": "Visual Studio complet n'existe pas sous Linux."},
     {"motif": "jetbrains|intellij|pycharm|webstorm|clion|rider", "statut": "natif", "remplace": "JetBrains Toolbox", "note": "Toute la gamme JetBrains existe sous Linux."},
     {"motif": "unity hub", "statut": "natif", "remplace": "Unity Hub", "flatpak": "com.unity.UnityHub"},
-    {"motif": "unreal engine|epic games.*unreal", "statut": "natif", "remplace": "Unreal Engine", "note": "Version Linux fournie par Epic, à installer à la main."},
+    {"motif": "unreal engine|epic games.*unreal", "statut": "natif", "remplace": "Unreal Engine", "note": "Version Linux fournie par Epic, à installer manuellement."},
     {"motif": "godot", "statut": "natif", "remplace": "Godot", "flatpak": "org.godotengine.Godot"},
     {"motif": "docker desktop", "statut": "inclus", "remplace": "Podman et Distrobox, déjà dans AetherOS"},
     {"motif": "^git( |$)|github desktop", "statut": "inclus", "remplace": "Git, déjà dans AetherOS"},
@@ -113,7 +113,7 @@
     {"motif": "overwatch", "statut": "compat", "note": "Se lance par Battle.net avec l'outil de compatibilité."},
     {"motif": "proton drive", "statut": "equivalent", "remplace": "Proton Drive dans le navigateur", "note": "Pas d'application officielle sous Linux."},
     {"motif": "windirstat|treesize|wiztree", "statut": "inclus", "remplace": "Analyse de l'espace disque d'AetherOS"},
-    {"motif": "cyberpunk 2077|witcher 3|skyrim|mad max|^tunic|phasmophobia|elden ring|baldur's gate 3|hades|stardew valley|red dead redemption 2", "statut": "jeu", "note": "Fonctionne sous Linux d'après les retours de la communauté ; se retélécharge depuis son lanceur."},
+    {"motif": "cyberpunk 2077|witcher 3|skyrim|mad max|^tunic|phasmophobia|elden ring|baldur's gate 3|hades|stardew valley|red dead redemption 2", "statut": "jeu", "note": "Fonctionne sous Linux d'après les retours de la communauté ; se retélécharge depuis son launcher."},
 
     {"motif": "visual studio (installer|build tools)|sql server|application compatibility|maintenance service|npcap|winpcap|xbox|gamesdk|install manager|ubisoft anti-cheat|rockstar games sdk|blackmagic raw|fairlight|control panels|virtual usb adapter|^rog |^rog[a-z]|asus motherboard|winhance|add-in for", "statut": "ignore"},
     {"motif": "microsoft visual c\\+\\+|\\.net (runtime|framework|desktop|host|sdk)|windows (sdk|software development|app runtime|desktop runtime)|directx|vulkan run ?time|webview2|microsoft update|update health|windows pc health|microsoft gameinput|vs_|vcpp_|microsoft \\.net|universal crt|kb[0-9]{6}", "statut": "ignore"},

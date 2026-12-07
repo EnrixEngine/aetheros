@@ -1397,7 +1397,7 @@ OUTIL_VENTILO = os.environ.get("AETHEROS_VENTILATEURS") or next(
                  os.path.join(HERE, "..", "distro/system_files/usr/libexec/aetheros-ventilateurs")) if os.path.exists(c)), "")
 # (profil de l'outil, nom, ce que ça fait)
 PROFILS_VENTILO = [
-    ("carte", "Carte mère", "Le réglage du BIOS, celui d'origine. AetherOS ne touche à rien."),
+    ("carte", "Carte mère", "Le réglage par défaut, celui du BIOS. AetherOS ne touche à rien."),
     ("silencieux", "Silencieux", "Le moins de bruit possible ; le PC chauffe un peu plus avant que ça souffle."),
     ("equilibre", "Équilibré", "Calme au repos, et ça souffle franchement quand le PC travaille."),
     ("performance", "Performance", "Refroidit tôt et fort : plus de bruit, des températures plus basses en jeu."),
@@ -2713,7 +2713,7 @@ class Backend(QObject):
 
     @Slot(str)
     def raccourciOrigine(self, ident):
-        self._raccourci(ident, lambda tous: raccourcis.remettre(tous, ident), "Raccourci remis comme à l'origine.")
+        self._raccourci(ident, lambda tous: raccourcis.remettre(tous, ident), "Raccourci réinitialisé.")
 
     @Slot(str)
     def setImprimanteDefaut(self, nom):
@@ -2921,7 +2921,7 @@ class Backend(QObject):
             import desinstaller
             fiche = desinstaller.fiche()
             if not fiche:
-                self._said.emit("Les partitions d'AetherOS n'ont pas pu être désignées avec certitude : l'outil n'a pas été créé.", "bad")
+                self._said.emit("Les partitions d'AetherOS n'ont pas pu être identifiées avec certitude : l'outil n'a pas été créé.", "bad")
                 return
             try:
                 with open(MODELE_DESINSTALLER, newline="") as f:
