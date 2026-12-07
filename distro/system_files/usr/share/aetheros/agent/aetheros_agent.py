@@ -261,13 +261,63 @@ class Agent(QObject):
         self._ouvrir_session()
 
 
-def en_francais(action, message, details):
-    """Le texte de pkexec n'est pas traduit en français par polkit : on le dit nous-mêmes.
+# Ce que demandent les actions du système, dit par nous : polkit devrait les traduire, mais sur l'image elles
+# arrivent en anglais (« Authentication is required to set the system timezone »). Du plus précis au plus large ;
+# une action qui n'est pas ici garde la phrase de polkit.
+ACTIONS = [
+    ("org.freedesktop.timedate1.set-timezone", "Changer le fuseau horaire de l'ordinateur."),
+    ("org.freedesktop.timedate1.set-ntp", "Activer ou couper l'heure automatique."),
+    ("org.freedesktop.timedate1.", "Régler la date et l'heure de l'ordinateur."),
+    ("org.freedesktop.hostname1.", "Changer le nom de l'ordinateur."),
+    ("org.freedesktop.locale1.set-keyboard", "Changer la disposition du clavier pour tout l'ordinateur."),
+    ("org.freedesktop.locale1.", "Changer la langue et la région de l'ordinateur."),
+    ("org.freedesktop.login1.set-reboot-to-", "Choisir ce qui démarrera au prochain redémarrage."),
+    ("org.freedesktop.login1.reboot", "Redémarrer l'ordinateur."),
+    ("org.freedesktop.login1.power-off", "Éteindre l'ordinateur."),
+    ("org.freedesktop.login1.halt", "Éteindre l'ordinateur."),
+    ("org.freedesktop.login1.suspend", "Mettre l'ordinateur en veille."),
+    ("org.freedesktop.login1.hibernate", "Mettre l'ordinateur en veille prolongée."),
+    ("org.freedesktop.systemd1.", "Démarrer, arrêter ou régler un service du système."),
+    ("org.projectatomic.rpmostree1.rollback", "Revenir à la version précédente du système."),
+    ("org.projectatomic.rpmostree1.rebase", "Changer de version du système."),
+    ("org.projectatomic.rpmostree1.upgrade", "Mettre à jour le système."),
+    ("org.projectatomic.rpmostree1.deploy", "Mettre à jour le système."),
+    ("org.projectatomic.rpmostree1.cleanup", "Faire le ménage dans les anciennes versions du système."),
+    ("org.projectatomic.rpmostree1.", "Modifier le système."),
+    ("org.freedesktop.udisks2.encrypted-unlock", "Déverrouiller un disque chiffré."),
+    ("org.freedesktop.udisks2.filesystem-mount", "Ouvrir un disque de cet ordinateur."),
+    ("org.freedesktop.udisks2.filesystem-unmount", "Retirer un disque ouvert par un autre compte."),
+    ("org.freedesktop.udisks2.eject-media", "Éjecter un disque."),
+    ("org.freedesktop.udisks2.power-off-drive", "Éteindre un disque."),
+    ("org.freedesktop.udisks2.", "Modifier un disque de cet ordinateur."),
+    ("org.freedesktop.NetworkManager.settings.modify.hostname", "Changer le nom de l'ordinateur."),
+    ("org.freedesktop.NetworkManager.settings.modify", "Modifier une connexion réseau."),
+    ("org.freedesktop.NetworkManager.enable-disable", "Activer ou couper le réseau."),
+    ("org.freedesktop.NetworkManager.", "Changer un réglage du réseau."),
+    ("org.freedesktop.Flatpak.app-uninstall", "Désinstaller une application."),
+    ("org.freedesktop.Flatpak.runtime-uninstall", "Désinstaller un composant d'application."),
+    ("org.freedesktop.Flatpak.app-update", "Mettre à jour une application."),
+    ("org.freedesktop.Flatpak.runtime-update", "Mettre à jour un composant d'application."),
+    ("org.freedesktop.Flatpak.app-install", "Installer une application."),
+    ("org.freedesktop.Flatpak.runtime-install", "Installer un composant d'application."),
+    ("org.freedesktop.Flatpak.", "Changer un réglage des applications du Magasin."),
+    ("org.freedesktop.accounts.", "Modifier un compte de cet ordinateur."),
+    ("org.opensuse.cupspkhelper.mechanism.", "Régler les imprimantes."),
+    ("org.freedesktop.fwupd.", "Mettre à jour le logiciel interne d'un appareil."),
+]
 
-    polkit ne transmet pas le programme dans les détails : on le relit dans sa phrase anglaise.
-    Les autres demandes (mises à jour, disques, réseau…) arrivent déjà traduites par leur logiciel.
+
+def en_francais(action, message, details):
+    """La demande, en français. Deux cas où polkit nous la donne en anglais :
+    - une action du système (heure, disques, réseau, mises à jour…) : notre phrase, d'après son identifiant ;
+    - pkexec : polkit ne transmet pas le programme dans les détails, on le relit dans sa phrase anglaise.
+    Une demande déjà traduite par son logiciel, ou inconnue de nous, est rendue telle quelle.
     """
-    if action != "org.freedesktop.policykit.exec" or not os.environ.get("LANG", "fr").startswith("fr"):
+    if not os.environ.get("LANG", "fr").startswith("fr"):
+        return message
+    if action != "org.freedesktop.policykit.exec":
+        if message.startswith(("Authentication is required", "Authentication is needed", "Authentication required")):
+            return next((phrase for debut, phrase in ACTIONS if action.startswith(debut)), message)
         return message
     if not message.startswith(("Authentication is needed to run", "Authentication is required to run")):
         return message

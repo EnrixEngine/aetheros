@@ -70,6 +70,13 @@ def sh(cmd, timeout=15):
         return 1, "", str(err)
 
 
+def refus_du_mot_de_passe(code, erreur):
+    """Vrai si la commande a échoué parce que la carte du mot de passe a été fermée ou refusée (polkit) :
+    ce n'est pas une panne à annoncer."""
+    return code != 0 and bool(re.search(r"Access denied|Not authorized|Request dismissed|Authorization failed|"
+                                        r"NotAuthorized|AccessDenied", erreur or ""))
+
+
 FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
 MODELE_DESINSTALLER = os.environ.get("AETHEROS_DESINSTALLER") or "/usr/share/aetheros/desinstaller/Désinstaller AetherOS.cmd"
 
@@ -1760,7 +1767,9 @@ class Backend(QObject):
         """Exécute une commande en arrière-plan, signale un échec, puis relit la page."""
         def job():
             code, _, err = sh(cmd, timeout)
-            if code != 0 and fail:
+            if code != 0 and refus_du_mot_de_passe(code, err):
+                pass                    # la personne a fermé la carte du mot de passe : elle le sait, rien à dire
+            elif code != 0 and fail:
                 self._said.emit(fail + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
             elif code == 0 and ok:
                 self._said.emit(ok, "ok")

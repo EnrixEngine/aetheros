@@ -133,6 +133,16 @@ def lire_dossier(chemin, caches, corbeille=False):
             else:
                 mime = MIMES.mimeTypeForFile(e.name, QMimeDatabase.MatchMode.MatchExtension)
                 genre, famille = mime.comment() or "Fichier", categorie(mime.name())
+                if mime.isDefault():
+                    # type que le système ne connaît pas (il dirait « Inconnu ») : on dit ce qu'on en sait,
+                    # comme Windows : « Programme » s'il se lance, sinon « Fichier BIN » d'après son extension
+                    ext = os.path.splitext(e.name)[1][1:]
+                    if st.st_mode & 0o111 and not ext:
+                        genre = "Programme"
+                    elif ext and len(ext) <= 8 and ext.isalnum():
+                        genre = "Fichier " + ext.upper()
+                    else:
+                        genre = "Fichier"
                 image = famille == "image" and st.st_size < 40 * 1024 * 1024 and not mime.name().endswith(("x-xcf", "vnd.adobe.photoshop"))
                 if genre:
                     genre = genre[0].upper() + genre[1:]
@@ -453,8 +463,12 @@ class Backend(QObject):
             fiches = [x for x in fiches if x["dossier"] or convient(x["nom"], *motifs)]
         if self._choix and self._choix["mode"] == "dossier":
             fiches = [x for x in fiches if x["dossier"]]
-        self._entrees.remplacer(trier(fiches, self._tri, self._inverse))
-        self._ancre = -1
+        fiches = trier(fiches, self._tri, self._inverse)
+        # une relecture qui ne change rien (le dossier vient de nous signaler notre propre geste) ne refait pas
+        # la liste : les lignes seraient recréées, et une saisie de nom en cours serait perdue
+        if fiches != self._entrees.fiches:
+            self._entrees.remplacer(fiches)
+            self._ancre = -1
         self.etatChanged.emit()
 
     def _ouvrir_lieu(self, lieu, historique=True):
@@ -740,10 +754,17 @@ class Backend(QObject):
 
     @Slot(int, str)
     def renommer(self, rang, nom):
+        if 0 <= rang < len(self._entrees.fiches):
+            self.renommerDe(self._entrees.fiches[rang]["nom"], nom)
+
+    @Slot(str, str)
+    def renommerDe(self, ancien, nom):
+        """Donne un nouveau nom à l'entrée qui porte ce nom. La fenêtre la désigne par son nom et non par son rang :
+        la liste a pu être relue pendant la saisie, et le même rang désigner alors un autre fichier."""
         nom = nom.strip()
-        if not 0 <= rang < len(self._entrees.fiches) or self._lieu in (CEPC, CORBEILLE):
+        f = next((x for x in self._toutes if x["nom"] == ancien), None)
+        if f is None or self._lieu in (CEPC, CORBEILLE):
             return
-        f = self._entrees.fiches[rang]
         if not nom or nom == f["nom"]:
             return
         if "/" in nom or nom in (".", ".."):

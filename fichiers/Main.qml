@@ -35,6 +35,7 @@ ApplicationWindow {
     readonly property bool occupe: backend.travail.texte !== ""
     property int renomme: -1               // rang de l'entrée dont le nom est en saisie
     property int courant: -1               // entrée où se trouve le clavier
+    property string lieuVu: backend.lieu    // le dossier pour lequel la fenêtre est réglée (voir onLieuChanged)
 
     // ---- tracés des pictogrammes (grille de 20)
     readonly property var traces: ({
@@ -70,13 +71,21 @@ ApplicationWindow {
         target: backend
         // Sous Wayland, une fenêtre ne peut pas se placer elle-même au premier plan : on la rouvre.
         function onRaiseRequested() { win.hide(); reouvrir.restart() }
-        function onLieuChanged() { win.renomme = -1; win.courant = -1; recherche.text = ""; saisie.visible = false }
+        // « lieuChanged » est aussi émis quand seuls les disques changent (place libre, clé branchée) :
+        // on ne lâche la saisie en cours et le filtre que si l'on a vraiment changé de dossier.
+        function onLieuChanged() {
+            if (backend.lieu === win.lieuVu) return
+            win.lieuVu = backend.lieu
+            win.renomme = -1; win.courant = -1; recherche.text = ""; saisie.visible = false
+        }
         function onRenommerDemande(rang) { win.renomme = rang }
         function onMontrer(rang) { liste.positionViewAtIndex(rang, ListView.Contain); grille.positionViewAtIndex(rang, GridView.Contain) }
     }
     Timer { id: reouvrir; interval: 60; onTriggered: { win.show(); win.raise(); win.requestActivate() } }
     // la place libre change pendant qu'on regarde (copie, téléchargement, clé qu'on branche)
     Timer { running: win.visible && win.active; interval: 5000; repeat: true; onTriggered: backend.relireDisques() }
+    // et tout de suite quand on revient à la fenêtre : ce qui a été fait ailleurs (terminal, autre application) se voit
+    onActiveChanged: if (active) backend.relireDisques()
 
     // ---- clavier
     function vue() { return win.e.vue === "icones" ? grille : liste }
@@ -268,8 +277,9 @@ ApplicationWindow {
             var point = depart.lastIndexOf(".")
             select(0, point > 0 ? point : depart.length)        // le nom sans son extension
         }
-        onAccepted: { var r = rang, t = text; win.renomme = -1; backend.renommer(r, t) }
-        onActiveFocusChanged: if (!activeFocus && win.renomme === rang) { var r = rang, t = text; win.renomme = -1; backend.renommer(r, t) }
+        // l'entrée est désignée par son nom : son rang a pu changer si le dossier a été relu pendant la saisie
+        onAccepted: { var d = depart, t = text; win.renomme = -1; backend.renommerDe(d, t) }
+        onActiveFocusChanged: if (!activeFocus && win.renomme === rang) { var d = depart, t = text; win.renomme = -1; backend.renommerDe(d, t) }
         Keys.onEscapePressed: win.renomme = -1
     }
 
@@ -905,7 +915,9 @@ ApplicationWindow {
                                     font.pixelSize: 14
                                 }
                                 Loader {
-                                    active: win.renomme === ligne.index
+                                    // rang -1 : la ligne est en cours de fabrication ; sans ce garde-fou elle créait un champ
+                                    // de saisie d'un instant qui prenait le clavier (au filtre, au nouveau dossier)
+                                    active: ligne.index >= 0 && win.renomme === ligne.index
                                     anchors.left: picto.right; anchors.leftMargin: 6
                                     anchors.right: parent.right; anchors.rightMargin: 14
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1034,7 +1046,7 @@ ApplicationWindow {
                             font.pixelSize: 12
                         }
                         Loader {
-                            active: win.renomme === tuileFichier.index
+                            active: tuileFichier.index >= 0 && win.renomme === tuileFichier.index
                             anchors.top: visuel.bottom; anchors.topMargin: 6
                             x: 8; width: parent.width - 16
                             sourceComponent: ChampNom { rang: tuileFichier.index; depart: tuileFichier.nom; horizontalAlignment: Text.AlignHCenter }
