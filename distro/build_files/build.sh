@@ -12,7 +12,7 @@ VERSION="0.1"
 # xcb-util-cursor : sans elle, les outils AetherOS ne peuvent pas s'ouvrir en session X11.
 # python3-gobject-base : l'agent du mot de passe administrateur parle à polkit par sa bibliothèque.
 # keepassxc : chiffre et tient le coffre de « Mots de passe » (nous pilotons sa commande keepassxc-cli, sans sa fenêtre).
-dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 python3-gobject-base rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor keepassxc
+dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 python3-gobject-base rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor keepassxc bsdtar
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
 dnf5 clean all
@@ -37,7 +37,7 @@ python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr
 # Fichiers : notre explorateur (page « Ce PC », dossiers, disques ; s'appuie sur le module des Paramètres)
 install -d /usr/share/aetheros/fichiers
 install -m644 /ctx/fichiers/*.py /ctx/fichiers/*.qml /usr/share/aetheros/fichiers/
-python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py
+python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py /usr/share/aetheros/fichiers/archives.py
 # Bloc-notes : notre éditeur de texte simple (ne dépend que du module commun, pour s'ouvrir vite)
 install -d /usr/share/aetheros/notes
 install -m644 /ctx/notes/*.py /ctx/notes/*.qml /usr/share/aetheros/notes/
@@ -92,6 +92,18 @@ grep -q '^\[Default Applications\]$' /etc/xdg/mimeapps.list || printf '[Default 
 sed -i '/^inode\/directory=/d' /etc/xdg/mimeapps.list
 sed -i '0,/^\[Default Applications\]$/s//[Default Applications]\ninode\/directory=aetheros-fichiers.desktop;org.kde.dolphin.desktop;/' /etc/xdg/mimeapps.list
 grep -q '^inode/directory=aetheros-fichiers.desktop' /etc/xdg/mimeapps.list
+# --- Une archive (.zip, .tar.gz, .7z, .rar) s'ouvre dans Fichiers comme un dossier ; Ark reste en second choix.
+for genre in application/zip application/x-zip-compressed application/x-tar application/x-compressed-tar application/x-xz-compressed-tar application/x-bzip2-compressed-tar application/x-bzip-compressed-tar application/x-zstd-compressed-tar application/x-7z-compressed application/vnd.rar application/x-rar application/x-rar-compressed; do
+    sed -i "\\#^$genre=#d" /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list 2>/dev/null || true
+    sed -i "0,/^\\[Default Applications\\]\$/s##[Default Applications]\\n$genre=aetheros-fichiers.desktop;org.kde.ark.desktop;#" /etc/xdg/mimeapps.list
+done
+grep -q '^application/zip=aetheros-fichiers.desktop' /etc/xdg/mimeapps.list
+command -v bsdtar >/dev/null || echo "ATTENTION : bsdtar absent, les .7z et .rar ne s'ouvriront pas dans Fichiers"
+# --- « Afficher dans le dossier » des applications (org.freedesktop.FileManager1) : notre explorateur répond,
+# plus Dolphin. Deux fichiers d'activation pour le même nom se disputeraient : celui de Dolphin est retiré.
+rm -f /usr/share/dbus-1/services/org.kde.dolphin.FileManager1.service
+! grep -rlq '^Name=org.freedesktop.FileManager1$' /usr/share/dbus-1/services --exclude=org.aetheros.FileManager1.service \
+    || echo "ATTENTION : un autre service répond encore à org.freedesktop.FileManager1"
 # --- Un texte (.txt, journal, fichier vide) s'ouvre dans le Bloc-notes ; les éditeurs de KDE restent en second choix.
 for genre in text/plain text/x-log application/x-zerosize; do
     sed -i "\\#^$genre=#d" /etc/xdg/mimeapps.list
@@ -102,7 +114,7 @@ grep -q '^text/plain=aetheros-notes.desktop' /etc/xdg/mimeapps.list
 sed -i '\#^application/x-keepass2=#d' /etc/xdg/mimeapps.list
 sed -i '0,/^\[Default Applications\]$/s##[Default Applications]\napplication/x-keepass2=aetheros-coffre.desktop;org.keepassxc.KeePassXC.desktop;#' /etc/xdg/mimeapps.list
 grep -q '^application/x-keepass2=aetheros-coffre.desktop' /etc/xdg/mimeapps.list
-chmod 755 /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
+chmod 755 /usr/libexec/aetheros-gestionnaire /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
 # marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont

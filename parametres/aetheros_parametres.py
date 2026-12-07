@@ -316,7 +316,9 @@ def disques():
         if fs not in SYSTEMES_FICHIERS or noeud.get("type") in ("rom", "loop"):
             return
         # démarrage, récupération de Windows, partition de l'installateur : rien à y ranger
-        if (taille < 3 * 1024 ** 3 or "efi" in genre or "recovery" in genre or "reserved" in genre
+        amovible = bool(disque.get("rm")) or (disque.get("tran") or "") == "usb"
+        # (une petite clé USB compte : seul le plancher change pour ce qui se débranche)
+        if (taille < (64 * 1024 ** 2 if amovible else 3 * 1024 ** 3) or "efi" in genre or "recovery" in genre or "reserved" in genre
                 or any(m in ("/boot", "/boot/efi") for m in montages)):
             return
         systeme = any(m in ("/", "/var", "/sysroot", "/var/home", "/home") for m in montages)
@@ -331,7 +333,6 @@ def disques():
             if "systeme" in vus:
                 return
             vus.add("systeme")
-        amovible = bool(disque.get("rm")) or (disque.get("tran") or "") == "usb"
         nom = noeud.get("label") or ("AetherOS" if systeme else "Disque Windows" if fs == "ntfs"
                                      else "Clé ou disque externe" if amovible else "Disque")
         if systeme:
@@ -340,6 +341,7 @@ def disques():
         ouvert = bool(montages)
         v = {"chemin": noeud.get("path") or "", "nom": nom, "modele": modele, "systeme": systeme,
              "ouvert": ouvert, "dossier": HOME if systeme else (montages[0] if montages else ""),
+             "amovible": amovible and not systeme, "disque": disque.get("path") or "",
              "total": taille_disque(int(total or taille)), "libre": "", "pris": "", "mesure": False,
              "ratio": 0.0, "plein": False, "detail": ""}
         if libre is not None and total:

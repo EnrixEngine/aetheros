@@ -1,0 +1,80 @@
+#!/usr/bin/python3
+"""« Afficher dans le dossier » des applications, dans l'explorateur d'AetherOS.
+
+Un navigateur qui vient de télécharger un fichier, une messagerie, un lecteur… demandent au bureau de
+montrer un fichier dans son dossier par le service org.freedesktop.FileManager1. Ce service-ci répond à
+la place de celui de KDE (Dolphin) : il ouvre Fichiers sur le dossier, le fichier sélectionné.
+
+Démarré à la demande par D-Bus, il s'arrête tout seul quand il n'a plus rien à faire.
+"""
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+NOM = "org.freedesktop.FileManager1"
+CHEMIN = "/org/freedesktop/FileManager1"
+FICHIERS = os.environ.get("AETHEROS_FICHIERS") or "/usr/bin/aetheros-fichiers"
+REPOS = 30      # secondes sans demande avant de s'arrêter
+MAXI = 4        # au plus quatre fenêtres pour une seule demande
+
+ARGS = '<arg type="as" name="uris" direction="in"/><arg type="s" name="startup_id" direction="in"/>'
+INTERFACE = Gio.DBusNodeInfo.new_for_xml(f"""<node>
+  <interface name="org.freedesktop.FileManager1">
+    <method name="ShowFolders">{ARGS}</method>
+    <method name="ShowItems">{ARGS}</method>
+    <method name="ShowItemProperties">{ARGS}</method>
+  </interface>
+</node>""").interfaces[0]
+
+boucle = GLib.MainLoop()
+dernier = [GLib.get_monotonic_time()]
+
+
+def chemins(uris):
+    """Les fichiers locaux désignés (adresses file:// ou chemins), sans doublon, dans l'ordre."""
+    rendus = []
+    for u in uris:
+        fichier = Gio.File.new_for_commandline_arg(str(u))
+        chemin = fichier.get_path()
+        if chemin and os.path.lexists(chemin) and chemin not in rendus:
+            rendus.append(chemin)
+    return rendus
+
+
+def commande(methode, chemin):
+    """Ce qu'il faut lancer pour une demande : un dossier s'ouvre, un fichier est montré dans le sien."""
+    if methode == "ShowFolders" and os.path.isdir(chemin):
+        return [FICHIERS, chemin]
+    return [FICHIERS, "--montrer", chemin]
+
+
+def appel(_connexion, _expediteur, _chemin, _interface, methode, parametres, reponse):
+    dernier[0] = GLib.get_monotonic_time()
+    uris, _startup = parametres.unpack()
+    for chemin in chemins(uris)[:MAXI]:
+        try:
+            Gio.Subprocess.new(commande(methode, chemin), Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            pass
+    reponse.return_value(None)
+
+
+def repos():
+    if GLib.get_monotonic_time() - dernier[0] > REPOS * 1_000_000:
+        boucle.quit()
+        return False
+    return True
+
+
+def main():
+    connexion = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    connexion.register_object(CHEMIN, INTERFACE, appel, None, None)
+    Gio.bus_own_name_on_connection(connexion, NOM, Gio.BusNameOwnerFlags.NONE, None, lambda *_: boucle.quit())
+    GLib.timeout_add_seconds(10, repos)
+    boucle.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

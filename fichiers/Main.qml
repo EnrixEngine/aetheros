@@ -32,6 +32,8 @@ ApplicationWindow {
     function valider(remplacer) { backend.valider(c.mode === "enregistrer" ? nomFichier.text : "", remplacer === true) }
     readonly property bool cepc: backend.lieu === "cepc"
     readonly property bool corbeille: backend.lieu === "corbeille"
+    readonly property bool archive: backend.lieu.indexOf("archive:") === 0     // une archive ouverte comme un dossier
+    readonly property bool ordinaire: !cepc && !corbeille && !archive            // un vrai dossier du disque
     readonly property bool occupe: backend.travail.texte !== ""
     property int renomme: -1               // rang de l'entrée dont le nom est en saisie
     property int courant: -1               // entrée où se trouve le clavier
@@ -48,6 +50,7 @@ ApplicationWindow {
         archive: "M4.500 4h11A1.500 1.500 0 0 1 17 5.500v9a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14.500v-9A1.500 1.500 0 0 1 4.500 4zM10 4v2M10 7.500v1.500M10 10.500v2",
         programme: "M4.500 4h11A1.500 1.500 0 0 1 17 5.500v9a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14.500v-9A1.500 1.500 0 0 1 4.500 4zM3 7.500h14M6.500 10.500l2 1.500-2 1.500M10.500 13.500h3",
         accueil: "M3.500 9.200L10 3.600l6.500 5.600M5.200 8v7.600a.8.8 0 0 0 .8.8h8a.8.8 0 0 0 .8-.8V8M8.300 16.400v-4.200h3.400v4.200",
+        ejecter: "M5.200 11.200L10 5l4.800 6.200zM5.200 14.600h9.600",
         disque: "M4.600 4h10.800a1.600 1.600 0 0 1 1.600 1.600v8.800a1.600 1.600 0 0 1-1.600 1.600H4.600A1.600 1.600 0 0 1 3 14.400V5.600A1.600 1.600 0 0 1 4.600 4zM3 11.500h14M13.800 13.800h.1",
         cepc: "M4.500 4.500h11A1.500 1.500 0 0 1 17 6v6.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 12.500V6a1.500 1.500 0 0 1 1.500-1.500zM7.500 16.500h5M10 14v2.500",
         corbeille: "M4.500 6h11M8 6V4.200h4V6M5.800 6l.7 9.600a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9l.7-9.600M8.500 9v4.500M11.500 9v4.500",
@@ -112,7 +115,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+V"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus; onActivated: backend.coller() }
     Shortcut { sequence: "Delete"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus; onActivated: backend.supprimer() }
     Shortcut { sequence: "Shift+Delete"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus && !confirmation.opened; onActivated: confirmation.demander("definitif") }
-    Shortcut { sequence: "F2"; enabled: win.e.seul && !win.corbeille; onActivated: win.renommerChoisi() }
+    Shortcut { sequence: "F2"; enabled: win.e.seul && win.ordinaire; onActivated: win.renommerChoisi() }
     Shortcut { sequence: "Escape"; onActivated: { if (win.renomme >= 0) win.renomme = -1; else if (saisie.visible) saisie.visible = false; else if (recherche.text !== "") recherche.text = ""; else backend.rienChoisir() } }
     function renommerChoisi() {
         var i = backend.premierChoisi()
@@ -220,7 +223,9 @@ ApplicationWindow {
         property string detail: ""         // disque : place libre
         property real ratio: -1            // disque : part occupée, -1 sans jauge
         property bool plein: false
+        property bool amovible: false      // clé ou disque externe : un bouton pour le retirer proprement
         signal active()
+        signal ejecte()
         Layout.fillWidth: true
         implicitHeight: ratio >= 0 || detail !== "" ? 52 : 34
         Rectangle {
@@ -231,7 +236,7 @@ ApplicationWindow {
         Glyph { id: pictoLieu; x: 10; y: 7; d: lieu.trace; tint: lieu.ouvert ? Theme.accentInk : win.inkSoft }
         Label {
             anchors.left: pictoLieu.right; anchors.leftMargin: 10
-            anchors.right: parent.right; anchors.rightMargin: 10
+            anchors.right: parent.right; anchors.rightMargin: lieu.amovible ? 36 : 10
             y: 8
             text: lieu.nom
             font.weight: lieu.ouvert ? Font.DemiBold : Font.Normal
@@ -244,6 +249,7 @@ ApplicationWindow {
         }
         Label { visible: lieu.detail !== ""; x: 40; y: lieu.ratio >= 0 ? 37 : 28; width: parent.width - 52; text: lieu.detail; font.pixelSize: 11; color: lieu.plein ? Theme.red : win.inkSoft }
         MouseArea { id: zoneLieu; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lieu.active() }
+        Outil { visible: lieu.amovible; objectName: "ejecter"; anchors.right: parent.right; anchors.rightMargin: 2; y: 0; trace: win.traces.ejecter; nom: "Éjecter"; enabled: !win.occupe; onActive: lieu.ejecte() }
     }
     // tuile de verre de la page « Ce PC »
     component Tuile: Rectangle {
@@ -298,10 +304,18 @@ ApplicationWindow {
             if (win.corbeille)
                 return surEntree ? [{ t: "Restaurer", a: "restaurer" }, { t: "Supprimer définitivement", a: "definitif", r: "Maj+Suppr" }] : [{ t: "Vider la corbeille", a: "vider" }]
             var liste = []
+            if (win.archive) {
+                if (surEntree && win.e.seul) liste.push({ t: "Ouvrir", a: "ouvrir" })
+                liste.push({ t: surEntree ? "Extraire la sélection" : "Extraire tout", a: "extraire" }, { t: "Extraire vers…", a: "extraireVers" },
+                           { t: "Tout sélectionner", a: "tout", r: "Ctrl+A" })
+                return liste
+            }
             if (surEntree) {
                 if (win.e.seul) liste.push({ t: "Ouvrir", a: "ouvrir" })
+                if (win.e.archives) liste.push({ t: "Extraire ici", a: "extraire", ok: backend.ecriture }, { t: "Extraire vers…", a: "extraireVers" })
                 liste.push({ t: "Couper", a: "couper", r: "Ctrl+X" }, { t: "Copier", a: "copier", r: "Ctrl+C" })
                 if (win.e.seul) liste.push({ t: "Renommer", a: "renommer", r: "F2" })
+                liste.push({ t: "Compresser en .zip", a: "compresser", ok: backend.ecriture })
                 liste.push({ t: "Supprimer", a: "supprimer", r: "Suppr" }, { t: "Supprimer définitivement", a: "definitif", r: "Maj+Suppr" })
             } else {
                 liste.push({ t: "Nouveau dossier", a: "nouveau", ok: backend.ecriture }, { t: "Coller", a: "coller", r: "Ctrl+V", ok: backend.ecriture && backend.aColler },
@@ -326,6 +340,9 @@ ApplicationWindow {
             else if (a === "restaurer") backend.restaurer()
             else if (a === "vider") confirmation.demander("vider")
             else if (a === "definitif") confirmation.demander("definitif")
+            else if (a === "extraire") backend.extraire(false)
+            else if (a === "extraireVers") backend.extraire(true)
+            else if (a === "compresser") backend.compresser()
         }
         width: 250
         padding: 6
@@ -359,9 +376,9 @@ ApplicationWindow {
         property int nombre: 0
         function demander(q) {
             if (q === "definitif") {
-                if (win.e.choisis < 1 || win.cepc || win.occupe) return
+                if (win.e.choisis < 1 || win.cepc || win.archive || win.occupe) return
                 nombre = win.e.choisis
-                nom = nombre === 1 ? backend.nomChoisi() : ""
+                nom = nombre === 1 ? backend.nomPremier() : ""
             }
             quoi = q
             open()
@@ -524,7 +541,7 @@ ApplicationWindow {
                 }
                 TextField {
                     id: saisie
-                    function ouvrir() { text = win.cepc || win.corbeille ? "" : backend.lieu; visible = true; forceActiveFocus(); selectAll() }
+                    function ouvrir() { text = win.cepc || win.corbeille ? "" : win.archive ? backend.archive.fichier : backend.lieu; visible = true; forceActiveFocus(); selectAll() }
                     visible: false
                     anchors.fill: parent
                     leftPadding: 12
@@ -619,7 +636,9 @@ ApplicationWindow {
                         ratio: modelData.mesure ? modelData.ratio : -1
                         plein: modelData.plein
                         detail: modelData.mesure ? modelData.libre + " libres sur " + modelData.total : modelData.total + " · pas encore ouvert"
+                        amovible: modelData.amovible === true
                         onActive: backend.ouvrirDisque(modelData.chemin)
+                        onEjecte: backend.ejecter(modelData.chemin)
                     }
                 }
             }
@@ -648,15 +667,17 @@ ApplicationWindow {
                 Label { text: backend.titre; font.pixelSize: 21; font.weight: Font.DemiBold; Layout.fillWidth: true }
                 Bouton { visible: win.corbeille; texte: "Restaurer"; enabled: win.e.choisis > 0; onActive: backend.restaurer() }
                 Bouton { visible: win.corbeille; texte: "Vider la corbeille"; alerte: true; enabled: win.e.compte > 0 && !win.occupe; Layout.leftMargin: 8; onActive: confirmation.demander("vider") }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.nouveau; nom: "Nouveau dossier (Ctrl+Maj+N)"; enabled: backend.ecriture; onActive: backend.nouveauDossier() }
-                Rectangle { visible: !win.cepc && !win.corbeille; Layout.leftMargin: 6; Layout.rightMargin: 6; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.couper; nom: "Couper (Ctrl+X)"; enabled: win.e.choisis > 0; onActive: backend.couper() }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.copier; nom: "Copier (Ctrl+C)"; enabled: win.e.choisis > 0; onActive: backend.copier() }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.coller; nom: "Coller (Ctrl+V)"; enabled: backend.aColler && backend.ecriture && !win.occupe; onActive: backend.coller() }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.renommer; nom: "Renommer (F2)"; enabled: win.e.seul; onActive: win.renommerChoisi() }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.corbeille; nom: "Supprimer (Suppr)"; alerte: true; enabled: win.e.choisis > 0 && !win.occupe; onActive: backend.supprimer() }
+                Bouton { visible: win.archive; objectName: "extraire"; principal: true; texte: win.e.choisis > 0 ? "Extraire la sélection" : "Extraire tout"; enabled: !win.occupe && win.e.erreur === ""; onActive: backend.extraire(false) }
+                Bouton { visible: win.archive; objectName: "extraireVers"; texte: "Extraire vers…"; enabled: !win.occupe && win.e.erreur === ""; Layout.leftMargin: 8; onActive: backend.extraire(true) }
+                Outil { visible: win.ordinaire; trace: win.traces.nouveau; nom: "Nouveau dossier (Ctrl+Maj+N)"; enabled: backend.ecriture; onActive: backend.nouveauDossier() }
+                Rectangle { visible: win.ordinaire; Layout.leftMargin: 6; Layout.rightMargin: 6; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
+                Outil { visible: win.ordinaire; trace: win.traces.couper; nom: "Couper (Ctrl+X)"; enabled: win.e.choisis > 0; onActive: backend.couper() }
+                Outil { visible: win.ordinaire; trace: win.traces.copier; nom: "Copier (Ctrl+C)"; enabled: win.e.choisis > 0; onActive: backend.copier() }
+                Outil { visible: win.ordinaire; trace: win.traces.coller; nom: "Coller (Ctrl+V)"; enabled: backend.aColler && backend.ecriture && !win.occupe; onActive: backend.coller() }
+                Outil { visible: win.ordinaire; trace: win.traces.renommer; nom: "Renommer (F2)"; enabled: win.e.seul; onActive: win.renommerChoisi() }
+                Outil { visible: win.ordinaire; trace: win.traces.corbeille; nom: "Supprimer (Suppr)"; alerte: true; enabled: win.e.choisis > 0 && !win.occupe; onActive: backend.supprimer() }
                 Rectangle { visible: !win.cepc; Layout.leftMargin: 6; Layout.rightMargin: 6; implicitWidth: 1; implicitHeight: 18; color: win.veil(0.1) }
-                Outil { visible: !win.cepc && !win.corbeille; trace: win.traces.caches; nom: "Fichiers cachés (Ctrl+H)"; actif: win.e.caches; onActive: backend.setCaches(!win.e.caches) }
+                Outil { visible: win.ordinaire; trace: win.traces.caches; nom: "Fichiers cachés (Ctrl+H)"; actif: win.e.caches; onActive: backend.setCaches(!win.e.caches) }
                 Outil { visible: !win.cepc; trace: win.traces.details; nom: "Liste détaillée"; actif: win.e.vue === "details"; onActive: backend.setVue("details") }
                 Outil { visible: !win.cepc; trace: win.traces.icones; nom: "Grandes icônes"; actif: win.e.vue === "icones"; onActive: backend.setVue("icones") }
             }
@@ -735,6 +756,7 @@ ApplicationWindow {
                                             Label { text: disque.modelData.nom; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true }
                                             Label { visible: text !== ""; text: disque.modelData.modele; color: win.inkSoft; font.pixelSize: 12; Layout.fillWidth: true }
                                         }
+                                        Bouton { visible: disque.modelData.amovible === true; texte: "Éjecter"; enabled: !win.occupe; onActive: backend.ejecter(disque.modelData.chemin) }
                                     }
                                     Item { Layout.fillHeight: true }
                                     // la jauge : cyan, rouge quand il reste moins d'un dixième
@@ -1278,7 +1300,8 @@ ApplicationWindow {
                 anchors.rightMargin: 20
                 spacing: 14
                 Label {
-                    text: win.occupe ? backend.travail.texte : backend.avis !== "" ? backend.avis : win.cepc ? "" : win.e.texte
+                    text: win.occupe ? backend.travail.texte : backend.avis !== "" ? backend.avis : win.cepc ? ""
+                        : win.archive && win.e.choisis === 0 && backend.archive.resume !== "" ? "Archive  ·  " + backend.archive.resume : win.e.texte
                     color: !win.occupe && backend.avis !== "" ? win.ink : win.inkSoft
                     font.pixelSize: 12
                     Layout.fillWidth: true

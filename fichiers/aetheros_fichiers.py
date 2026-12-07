@@ -12,12 +12,14 @@ Rien n'est jamais écrasé : une copie ou un déplacement vers un nom déjà pri
 """
 import datetime
 import fnmatch
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import unicodedata
 from urllib.parse import quote, unquote
@@ -29,6 +31,7 @@ for dossier in (os.path.join(ICI, "../parametres"), "/usr/share/aetheros/paramet
         sys.path.insert(0, os.path.normpath(dossier))
         break
 import aetheros_parametres as P  # noqa: E402
+import archives  # noqa: E402
 
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QFileSystemWatcher, QMimeData,  # noqa: E402
                             QMimeDatabase, QModelIndex, QObject, QPoint, QRectF, Qt, QTimer, QUrl, Signal, Slot)
@@ -40,6 +43,8 @@ from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 SOCKET = "aetheros-fichiers"
 HOME = P.HOME
 CEPC, CORBEILLE = "cepc", "corbeille"
+ARCHIVE = "archive:"        # une archive ouverte comme un dossier : « archive:/chemin/du/fichier.zip//dossier/dedans »
+CACHE_ARCHIVES = os.path.join(HOME, ".cache/aetheros/archives")
 CORBEILLE_FICHIERS = os.path.join(HOME, ".local/share/Trash/files")
 CORBEILLE_INFOS = os.path.join(HOME, ".local/share/Trash/info")
 DOSSIERS = [("", "Accueil", "accueil"), ("DESKTOP", "Bureau", "dossier"), ("DOWNLOAD", "Téléchargements", "dossier"),
@@ -83,11 +88,12 @@ def categorie(mime):
     return "fichier"
 
 
-def nom_libre(dossier, nom):
-    """Un nom que rien n'occupe dans ce dossier : « rapport.pdf », sinon « rapport (2).pdf »…"""
+def nom_libre(dossier, nom, est_dossier=False):
+    """Un nom que rien n'occupe dans ce dossier : « rapport.pdf », sinon « rapport (2).pdf »… Un dossier n'a pas
+    d'extension : « outil-1.0 » devient « outil-1.0 (2) »."""
     if not os.path.lexists(os.path.join(dossier, nom)):
         return nom
-    base, ext = os.path.splitext(nom)
+    base, ext = (nom, "") if est_dossier else os.path.splitext(nom)
     if base.endswith(".tar"):
         base, ext = base[:-4], ".tar" + ext
     n = 2
@@ -152,6 +158,53 @@ def lire_dossier(chemin, caches, corbeille=False):
                            "genre": genre, "famille": famille, "image": image, "cache": e.name.startswith("."),
                            "choisi": False})
     return fiches
+
+
+def lieu_archive(fichier, dedans=""):
+    return ARCHIVE + os.path.abspath(fichier) + "//" + dedans.strip("/")
+
+
+def dans_archive(lieu):
+    """(fichier de l'archive, dossier ouvert dedans) si ce lieu est une archive, sinon None. Un chemin
+    absolu remis d'aplomb ne contient jamais « // » : le premier sépare donc le fichier de l'intérieur."""
+    if not lieu.startswith(ARCHIVE):
+        return None
+    fichier, _, dedans = lieu[len(ARCHIVE):].partition("//")
+    return fichier, dedans.strip("/")
+
+
+def reel(lieu):
+    """Vrai pour un vrai dossier du disque (ni « Ce PC », ni la corbeille, ni l'intérieur d'une archive)."""
+    return lieu not in (CEPC, CORBEILLE) and not lieu.startswith(ARCHIVE)
+
+
+def fiches_archive(fichier, membres, dedans):
+    """Les entrées d'un dossier de l'archive, au format de lire_dossier."""
+    fiches = []
+    for m in archives.contenu(membres, dedans):
+        if m["dossier"]:
+            genre, famille = "Dossier", "dossier"
+        else:
+            mime = MIMES.mimeTypeForFile(m["nom"], QMimeDatabase.MatchMode.MatchExtension)
+            ext = os.path.splitext(m["nom"])[1][1:]
+            genre = ("Fichier " + ext.upper() if ext and len(ext) <= 8 and ext.isalnum() else "Fichier") if mime.isDefault() else (mime.comment() or "Fichier")
+            genre, famille = genre[0].upper() + genre[1:], categorie(mime.name())
+        fiches.append({"nom": m["nom"], "chemin": lieu_archive(fichier, m["chemin"]), "dossier": m["dossier"], "octets": m["octets"],
+                       "taille": "" if m["dossier"] else P.human(m["octets"]), "date": m["date"],
+                       "modifie": datetime.datetime.fromtimestamp(m["date"]).strftime("%d/%m/%Y %H:%M") if m["date"] else "",
+                       "genre": genre, "famille": famille, "image": False, "cache": False, "choisi": False})
+    return fiches
+
+
+def ranger_cache_archives(jours=2):
+    """Retire les fichiers ouverts depuis une archive il y a plus de deux jours (notre dossier de cache seulement)."""
+    try:
+        with os.scandir(CACHE_ARCHIVES) as it:
+            for e in it:
+                if e.is_dir(follow_symlinks=False) and e.stat(follow_symlinks=False).st_mtime < datetime.datetime.now().timestamp() - jours * 86400:
+                    shutil.rmtree(e.path, ignore_errors=True)
+    except OSError:
+        pass
 
 
 def trier(fiches, cle, inverse):
@@ -249,6 +302,8 @@ class Backend(QObject):
         self._arret = threading.Event()
         self._a_choisir = []              # noms à sélectionner après la prochaine lecture
         self._a_renommer = ""
+        self._a_montrer = ""              # nom à amener à l'écran après la prochaine lecture (« Afficher dans le dossier »)
+        self._membres = {}                # archive ouverte : {"fichier", "cle", "liste"} (son contenu, lu une fois)
         self._veille = QFileSystemWatcher()
         self._veille.directoryChanged.connect(lambda _: self._relire_bientot.start())
         self._relire_bientot = QTimer(interval=350, singleShot=True)
@@ -297,6 +352,9 @@ class Backend(QObject):
             return "Ce PC"
         if self._lieu == CORBEILLE:
             return "Corbeille"
+        a = dans_archive(self._lieu)
+        if a:
+            return os.path.basename(a[1]) or os.path.basename(a[0])
         connu = next((d["nom"] for d in self._dossiers if d["chemin"] == self._lieu), "")
         disque = next((v["nom"] for v in self._disques if v["dossier"] == self._lieu and not v["systeme"]), "")
         return connu or disque or os.path.basename(self._lieu) or "Système"
@@ -306,14 +364,35 @@ class Backend(QObject):
         """Le chemin, maillon par maillon : [{nom, chemin}] ; il part du dossier personnel ou du disque."""
         if self._lieu in (CEPC, CORBEILLE):
             return [{"nom": self.titre, "chemin": self._lieu}]
+        a = dans_archive(self._lieu)
+        lieu = os.path.dirname(a[0]) if a else self._lieu
         racines = [(HOME, "Accueil")] + [(v["dossier"], v["nom"]) for v in self._disques if v["dossier"] and not v["systeme"]]
         racines.sort(key=lambda r: -len(r[0]))
-        base, nom = next(((r, n) for r, n in racines if self._lieu == r or self._lieu.startswith(r.rstrip("/") + "/")), ("/", "Système"))
+        base, nom = next(((r, n) for r, n in racines if lieu == r or lieu.startswith(r.rstrip("/") + "/")), ("/", "Système"))
         maillons, chemin = [{"nom": nom, "chemin": base}], base
-        for part in [p for p in self._lieu[len(base):].split("/") if p]:
+        for part in [p for p in lieu[len(base):].split("/") if p]:
             chemin = os.path.join(chemin, part)
             maillons.append({"nom": part, "chemin": chemin})
+        if a:                               # l'archive, puis les dossiers ouverts dedans
+            maillons.append({"nom": os.path.basename(a[0]), "chemin": lieu_archive(a[0])})
+            dedans = ""
+            for part in [p for p in a[1].split("/") if p]:
+                dedans = (dedans + "/" + part).strip("/")
+                maillons.append({"nom": part, "chemin": lieu_archive(a[0], dedans)})
         return maillons
+
+    @Property("QVariantMap", notify=etatChanged)
+    def archive(self):
+        """L'archive ouverte comme un dossier : {"actif", "nom", "fichier", "resume"} ; {"actif": False} ailleurs."""
+        a = dans_archive(self._lieu)
+        if not a:
+            return {"actif": False, "nom": "", "fichier": "", "resume": ""}
+        liste = self._membres.get("liste") if self._membres.get("fichier") == a[0] else None
+        texte = ""
+        if liste is not None:
+            n, octets = archives.resume(liste)
+            texte = f"{n} fichier{'s' if n > 1 else ''}  ·  {P.human(octets)} une fois extraite"
+        return {"actif": True, "nom": os.path.basename(a[0]), "fichier": a[0], "resume": texte}
 
     @Property(bool, notify=lieuChanged)
     def peutReculer(self):
@@ -330,13 +409,14 @@ class Backend(QObject):
     @Property(bool, notify=lieuChanged)
     def ecriture(self):
         """Vrai si l'on peut créer et coller dans le dossier affiché."""
-        return self._lieu not in (CEPC, CORBEILLE) and os.access(self._lieu, os.W_OK)
+        return reel(self._lieu) and os.access(self._lieu, os.W_OK)
 
     @Property("QVariantMap", notify=etatChanged)
     def etat(self):
         choisis = [f for f in self._entrees.fiches if f["choisi"]]
         octets = sum(f["octets"] for f in choisis)
         n = len(self._entrees.fiches)
+        compresses = reel(self._lieu) and bool(choisis) and all(not f["dossier"] and archives.connue(f["nom"]) for f in choisis)
         texte = "Lecture…" if self._chargement and not n else f"{n} élément{'s' if n > 1 else ''}" if n else ""
         if choisis:
             texte += f"  ·  {len(choisis)} sélectionné{'s' if len(choisis) > 1 else ''}"
@@ -344,7 +424,7 @@ class Backend(QObject):
                 texte += f" ({P.human(octets)})"
         return {"compte": n, "choisis": len(choisis), "texte": texte, "tri": self._tri, "inverse": self._inverse,
                 "vue": self._vue, "caches": self._caches, "filtre": self._filtre, "erreur": self._erreur,
-                "chargement": self._chargement, "seul": len(choisis) == 1}
+                "chargement": self._chargement, "seul": len(choisis) == 1, "archives": compresses}
 
     @Property("QVariantMap", notify=disquesChanged)
     def place(self):
@@ -352,7 +432,8 @@ class Backend(QObject):
         if self._lieu in (CEPC,):
             return {}
         try:
-            du = shutil.disk_usage(HOME if self._lieu == CORBEILLE else self._lieu)
+            a = dans_archive(self._lieu)
+            du = shutil.disk_usage(HOME if self._lieu == CORBEILLE else os.path.dirname(a[0]) if a else self._lieu)
         except OSError:
             return {}
         ratio = 1 - du.free / du.total if du.total else 0
@@ -405,7 +486,7 @@ class Backend(QObject):
         threading.Thread(target=lambda: self._disques_lus.emit(P.disques()), daemon=True).start()
 
     def _dossier_reel(self):
-        return CORBEILLE_FICHIERS if self._lieu == CORBEILLE else self._lieu
+        return CORBEILLE_FICHIERS if self._lieu == CORBEILLE else self._lieu          # une archive : rien à surveiller
 
     def _lire(self):
         """Relit le dossier affiché, hors du fil de l'interface."""
@@ -421,19 +502,38 @@ class Backend(QObject):
         numero = self._lecture
         self._chargement = True
         self.etatChanged.emit()
+        a = dans_archive(lieu)
 
         def travail():
             try:
+                if a:
+                    self._lu.emit(numero, fiches_archive(a[0], self._contenu_archive(a[0]), a[1]), "")
+                    return
                 if lieu == CORBEILLE and not os.path.isdir(chemin):
                     fiches = []
                 else:
                     fiches = lire_dossier(chemin, caches, lieu == CORBEILLE)
                 self._lu.emit(numero, fiches, "")
+            except archives.Illisible as e:
+                self._lu.emit(numero, [], str(e))
             except PermissionError:
                 self._lu.emit(numero, [], "Vous n'avez pas le droit d'ouvrir ce dossier.")
             except OSError:
                 self._lu.emit(numero, [], "Ce dossier ne peut pas être lu.")
         threading.Thread(target=travail, daemon=True).start()
+
+    def _contenu_archive(self, fichier):
+        """Le contenu de l'archive, lu une fois et gardé tant qu'elle ne change pas. Lève archives.Illisible."""
+        try:
+            st = os.stat(fichier)
+            cle = (st.st_mtime_ns, st.st_size)
+        except OSError as e:
+            raise archives.Illisible("Cette archive n'existe plus.") from e
+        if self._membres.get("fichier") == fichier and self._membres.get("cle") == cle:
+            return self._membres["liste"]
+        liste = archives.lire(fichier)
+        self._membres = {"fichier": fichier, "cle": cle, "liste": liste}
+        return liste
 
     def _on_lu(self, numero, fiches, erreur):
         if numero != self._lecture:
@@ -446,6 +546,11 @@ class Backend(QObject):
         self._toutes = fiches
         self._erreur = erreur
         self._montrer()
+        if self._a_montrer:
+            rang = next((i for i, f in enumerate(self._entrees.fiches) if f["nom"] == self._a_montrer), -1)
+            self._a_montrer = ""
+            if rang >= 0:
+                self.montrer.emit(rang)
         if self._a_renommer:
             rang = next((i for i, f in enumerate(self._entrees.fiches) if f["nom"] == self._a_renommer), -1)
             self._a_renommer = ""
@@ -472,9 +577,17 @@ class Backend(QObject):
         self.etatChanged.emit()
 
     def _ouvrir_lieu(self, lieu, historique=True):
-        if lieu not in (CEPC, CORBEILLE):
+        a = dans_archive(lieu)
+        if a:
+            if not os.path.isfile(a[0]):
+                self._on_dit("Cette archive n'existe plus.")
+                return
+            lieu = lieu_archive(*a)
+        elif lieu not in (CEPC, CORBEILLE):
             lieu = os.path.abspath(lieu)
-            if not os.path.isdir(lieu):
+            if os.path.isfile(lieu) and archives.connue(os.path.basename(lieu)) and not self._choix:
+                lieu = lieu_archive(lieu)       # une archive s'ouvre comme un dossier
+            elif not os.path.isdir(lieu):
                 self._on_dit("Ce dossier n'existe plus.")
                 return
         if lieu == self._lieu:
@@ -489,9 +602,9 @@ class Backend(QObject):
         if self._veille.directories():
             self._veille.removePaths(self._veille.directories())
         if lieu != CEPC:
-            reel = self._dossier_reel()
-            if os.path.isdir(reel):
-                self._veille.addPath(reel)
+            dossier = self._dossier_reel()
+            if os.path.isdir(dossier):
+                self._veille.addPath(dossier)
         self.lieuChanged.emit()
         self.etatChanged.emit()
         self._lire()
@@ -507,9 +620,9 @@ class Backend(QObject):
     def allerSaisi(self, texte):
         """Chemin tapé à la main : « ~ », un chemin complet ou un nom de dossier d'ici."""
         texte = os.path.expanduser(texte.strip())
-        if texte and not os.path.isabs(texte) and self._lieu not in (CEPC, CORBEILLE):
+        if texte and not os.path.isabs(texte) and reel(self._lieu):
             texte = os.path.join(self._lieu, texte)
-        if os.path.isdir(texte):
+        if os.path.isdir(texte) or (os.path.isfile(texte) and archives.connue(os.path.basename(texte)) and not self._choix):
             self._ouvrir_lieu(texte)
         elif os.path.isfile(texte):
             self._ouvrir_lieu(os.path.dirname(texte))
@@ -532,6 +645,14 @@ class Backend(QObject):
     def monter(self):
         if self._lieu in (CEPC, CORBEILLE):
             return
+        a = dans_archive(self._lieu)
+        if a:                               # dans l'archive : le dossier du dessus, puis celui où elle se trouve
+            if a[1]:
+                self._ouvrir_lieu(lieu_archive(a[0], os.path.dirname(a[1])))
+            else:
+                self._a_choisir, self._a_montrer = [os.path.basename(a[0])], os.path.basename(a[0])
+                self._ouvrir_lieu(os.path.dirname(a[0]))
+            return
         parent = os.path.dirname(self._lieu)
         racine = any(v["dossier"] == self._lieu for v in self._disques if not v["systeme"])
         self._ouvrir_lieu(CEPC if racine or parent == self._lieu else parent)
@@ -552,6 +673,10 @@ class Backend(QObject):
         elif self._choix:
             self.choisir(rang, False, False)
             self.valider(f["nom"], False)
+        elif dans_archive(self._lieu):
+            self._ouvrir_membre(f)
+        elif archives.connue(f["nom"]):
+            self._ouvrir_lieu(f["chemin"])      # une archive s'ouvre ici, comme un dossier
         else:
             lancer(["xdg-open", f["chemin"]])
 
@@ -680,7 +805,7 @@ class Backend(QObject):
         return next((i for i, f in enumerate(self._entrees.fiches) if f["choisi"]), -1)
 
     @Slot(result=str)
-    def nomChoisi(self):
+    def nomPremier(self):
         """Le nom du premier élément choisi (pour le dire dans une demande de confirmation)."""
         return next((f["nom"] for f in self._entrees.fiches if f["choisi"]), "")
 
@@ -793,7 +918,7 @@ class Backend(QObject):
         la liste a pu être relue pendant la saisie, et le même rang désigner alors un autre fichier."""
         nom = nom.strip()
         f = next((x for x in self._toutes if x["nom"] == ancien), None)
-        if f is None or self._lieu in (CEPC, CORBEILLE):
+        if f is None or not reel(self._lieu):
             return
         if not nom or nom == f["nom"]:
             return
@@ -815,6 +940,9 @@ class Backend(QObject):
     def _vers_presse_papiers(self, couper):
         chemins = self._choisis()
         if not chemins or self._lieu == CORBEILLE:
+            return
+        if dans_archive(self._lieu):
+            self._on_dit("Dans une archive, on extrait : choisissez « Extraire la sélection ».")
             return
         donnees = QMimeData()
         donnees.setUrls([QUrl.fromLocalFile(c) for c in chemins])
@@ -852,7 +980,7 @@ class Backend(QObject):
         messagerie…) ou vers un autre dossier. Rend la main quand le geste est fini."""
         chemins = self._choisis()
         fenetre = QGuiApplication.focusWindow() or next(iter(QGuiApplication.topLevelWindows()), None)
-        if not chemins or fenetre is None or self._lieu in (CEPC, CORBEILLE) or self._glisse:
+        if not chemins or fenetre is None or not reel(self._lieu) or self._glisse:
             return
         donnees = QMimeData()
         donnees.setUrls([QUrl.fromLocalFile(c) for c in chemins])
@@ -873,7 +1001,7 @@ class Backend(QObject):
         Venus d'ici, ils sont déplacés, comme dans tout explorateur ; venus d'une autre application,
         ils sont copiés. Rien n'est jamais écrasé (« nom (2) »)."""
         cible = cible or self._lieu
-        if cible in (CEPC, CORBEILLE) or not os.path.isdir(cible) or not os.access(cible, os.W_OK):
+        if not reel(cible) or not os.path.isdir(cible) or not os.access(cible, os.W_OK):
             self._on_dit("On ne peut pas déposer de fichiers ici.")
             return
         if self._travail["texte"]:
@@ -910,7 +1038,7 @@ class Backend(QObject):
                         break
                     if deplacer and os.path.dirname(s) == cible:
                         continue            # déjà à sa place
-                    nom = nom_libre(cible, os.path.basename(s.rstrip("/")))
+                    nom = nom_libre(cible, os.path.basename(s.rstrip("/")), os.path.isdir(s) and not os.path.islink(s))
                     arrivee = os.path.join(cible, nom)
                     if directs:
                         os.rename(s, arrivee)
@@ -979,7 +1107,7 @@ class Backend(QObject):
     def supprimer(self):
         """Envoie la sélection à la corbeille."""
         chemins = self._choisis()
-        if not chemins or self._lieu in (CEPC, CORBEILLE) or self._travail["texte"]:
+        if not chemins or not reel(self._lieu) or self._travail["texte"]:
             return
         self._on_avance("Envoi à la corbeille…", -1)
 
@@ -994,7 +1122,7 @@ class Backend(QObject):
     def supprimerDefinitivement(self):
         """Supprime la sélection pour de bon, sans passer par la corbeille (Maj+Suppr ; la fenêtre le demande
         d'abord). Dans la corbeille : supprime les éléments choisis."""
-        if self._lieu == CEPC or self._travail["texte"]:
+        if self._lieu == CEPC or dans_archive(self._lieu) or self._travail["texte"]:
             return
         dans_corbeille = self._lieu == CORBEILLE
         fiches = [f for f in self._entrees.fiches if f["choisi"]]
@@ -1074,10 +1202,215 @@ class Backend(QObject):
             self._fini.emit("Tout n'a pas pu être supprimé de la corbeille." if rates else "Corbeille vidée.")
         threading.Thread(target=travail, daemon=True).start()
 
+    # ---- archives : ouvrir un fichier qui s'y trouve, extraire, compresser
+    def _ouvrir_membre(self, f):
+        """Double-clic sur un fichier de l'archive : il est extrait dans notre cache, puis ouvert par son application."""
+        fichier, _ = dans_archive(self._lieu)
+        chemin = dans_archive(f["chemin"])[1]
+        if self._travail["texte"]:
+            return
+        self._arret.clear()
+        self._on_avance("Ouverture de « " + f["nom"] + " »…", -1)
+
+        def travail():
+            try:
+                membres = self._contenu_archive(fichier)
+                st = os.stat(fichier)
+                marque = hashlib.sha1(f"{fichier}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:16]
+                dossier = os.path.join(CACHE_ARCHIVES, marque)
+                cible = os.path.join(dossier, *chemin.split("/"))
+                if not (os.path.isfile(cible) and os.path.getsize(cible) == f["octets"]):
+                    os.makedirs(dossier, exist_ok=True)
+                    neuf = tempfile.mkdtemp(prefix=".extraction-", dir=dossier)
+                    try:
+                        archives.extraire(fichier, neuf, [chemin], lambda nom, part: self._avance.emit("Ouverture de « " + f["nom"] + " »…", part),
+                                          self._arret, membres)
+                        if self._arret.is_set():
+                            self._fini.emit("")
+                            return
+                        os.makedirs(os.path.dirname(cible), exist_ok=True)
+                        os.replace(os.path.join(neuf, *chemin.split("/")), cible)
+                    finally:
+                        shutil.rmtree(neuf, ignore_errors=True)
+                lancer(["xdg-open", cible])
+                self._fini.emit("")
+            except archives.Illisible as e:
+                self._fini.emit(str(e))
+            except OSError:
+                self._fini.emit("Ce fichier n'a pas pu être sorti de l'archive.")
+        threading.Thread(target=travail, daemon=True).start()
+
+    @Slot(bool)
+    def extraire(self, ailleurs):
+        """Extrait. Dans une archive ouverte : la sélection, ou tout si rien n'est choisi. Dans un dossier : les
+        archives choisies. `ailleurs` : demander d'abord le dossier d'arrivée (sinon, à côté de l'archive).
+
+        Rien n'est écrasé ni mélangé : une archive qui ne contient qu'un dossier (ou un fichier) le pose tel quel,
+        sous un nom libre ; sinon son contenu va dans un dossier neuf à son nom."""
+        if self._travail["texte"] or self._choix:
+            return
+        a = dans_archive(self._lieu)
+        if a:
+            choisis = [dans_archive(f["chemin"])[1] for f in self._entrees.fiches if f["choisi"]]
+            taches = [(a[0], choisis or None)]
+        else:
+            taches = [(f["chemin"], None) for f in self._entrees.fiches if f["choisi"] and not f["dossier"] and archives.connue(f["nom"])]
+        if not taches:
+            return
+        depart = os.path.dirname(taches[0][0])
+        self._arret.clear()
+        self._on_avance("Extraction…", -1)
+
+        def travail():
+            arrivee = depart
+            if ailleurs:
+                arrivee = choisir_dossier("Extraire vers", depart)
+                if not arrivee:
+                    self._fini.emit("")
+                    return
+            if not os.path.isdir(arrivee) or not os.access(arrivee, os.W_OK):
+                self._fini.emit("On ne peut pas écrire dans ce dossier : choisissez « Extraire vers… » pour en désigner un autre.")
+                return
+            poses, erreur = [], ""
+            for fichier, voulus in taches:
+                if self._arret.is_set():
+                    break
+                nom = os.path.basename(fichier)
+                neuf = ""
+                try:
+                    membres = self._contenu_archive(fichier) if a else archives.lire(fichier)
+                    neuf = tempfile.mkdtemp(prefix=".extraction-", dir=arrivee)
+                    archives.extraire(fichier, neuf, voulus,
+                                      lambda n, part, nom=nom: self._avance.emit(f"Extraction de « {nom} »" + (f"  ·  {n}" if n else "…"), part),
+                                      self._arret, membres)
+                    if self._arret.is_set():
+                        break
+                    # une sélection faite dans un sous-dossier arrive avec ses dossiers parents : on ne pose que ce qui a été choisi
+                    racine = neuf
+                    if voulus:
+                        dedans = os.path.join(neuf, *a[1].split("/")) if a[1] else neuf
+                        racine = dedans if os.path.isdir(dedans) else neuf
+                    restes = sorted(os.listdir(racine))
+                    if not restes:
+                        erreur = "Cette archive est vide."
+                    elif len(restes) == 1:
+                        pose = nom_libre(arrivee, restes[0], os.path.isdir(os.path.join(racine, restes[0])))
+                        os.rename(os.path.join(racine, restes[0]), os.path.join(arrivee, pose))
+                        poses.append(pose)
+                    else:
+                        pose = nom_libre(arrivee, archives.sans_suffixe(nom), True)
+                        if racine == neuf:
+                            os.rename(neuf, os.path.join(arrivee, pose))
+                            os.chmod(os.path.join(arrivee, pose), 0o755)
+                            neuf = ""
+                        else:
+                            os.rename(racine, os.path.join(arrivee, pose))
+                        poses.append(pose)
+                except archives.Illisible as e:
+                    erreur = str(e)
+                except PermissionError:
+                    erreur = "On ne peut pas écrire dans ce dossier."
+                except OSError as e:
+                    erreur = archives.PLEIN if getattr(e, "errno", 0) == 28 else "L'extraction a échoué."
+                finally:
+                    if neuf:
+                        shutil.rmtree(neuf, ignore_errors=True)      # notre dossier de travail, et lui seul
+            if poses:
+                self._a_choisir, self._a_montrer = list(poses), poses[0]
+                self._aller.emit(arrivee)
+            if self._arret.is_set():
+                self._fini.emit("Extraction arrêtée : rien n'a été laissé à moitié.")
+            elif erreur:
+                self._fini.emit(erreur)
+            else:
+                self._fini.emit(f"Extrait : « {poses[0]} »." if len(poses) == 1 else f"{len(poses)} archives extraites.")
+        threading.Thread(target=travail, daemon=True).start()
+
+    @Slot()
+    def compresser(self):
+        """Range la sélection dans une archive .zip neuve, à côté d'elle (jamais par-dessus une autre)."""
+        chemins = self._choisis()
+        if not chemins or not reel(self._lieu) or not self.ecriture or self._travail["texte"] or self._choix:
+            return
+        lieu = self._lieu
+        base = os.path.basename(chemins[0].rstrip("/")) if len(chemins) == 1 else os.path.basename(lieu) or "Archive"
+        if len(chemins) == 1 and not os.path.isdir(chemins[0]):
+            base = os.path.splitext(base)[0] or base
+        nom = nom_libre(lieu, base + ".zip")
+        partiel = os.path.join(lieu, "." + nom + ".partiel")
+        self._arret.clear()
+        self._on_avance("Compression…", 0.0)
+
+        def travail():
+            try:
+                if os.path.lexists(partiel):
+                    os.unlink(partiel)          # reste d'une compression interrompue, à notre nom
+                n, liens = archives.compresser(chemins, partiel, lambda f, part: self._avance.emit(f"Compression de « {f} »", part), self._arret)
+                if self._arret.is_set():
+                    os.unlink(partiel)
+                    self._fini.emit("Compression arrêtée.")
+                    return
+                os.rename(partiel, os.path.join(lieu, nom))
+                self._a_choisir, self._a_montrer = [nom], nom
+                self._fini.emit(f"Archive créée : « {nom} »." + (f" {liens} lien{'s' if liens > 1 else ''} laissé{'s' if liens > 1 else ''} de côté." if liens else ""))
+            except archives.Illisible as e:
+                try:
+                    os.unlink(partiel)
+                except OSError:
+                    pass
+                self._fini.emit(str(e))
+            except OSError:
+                self._fini.emit("L'archive n'a pas pu être créée ici.")
+        threading.Thread(target=travail, daemon=True).start()
+
+    # ---- clé ou disque externe : le retirer proprement
+    @Slot(str)
+    def ejecter(self, chemin):
+        """Ferme toutes les partitions du disque amovible puis coupe son alimentation : il peut être débranché."""
+        volume = next((v for v in self._disques if v["chemin"] == chemin), None)
+        if not volume or not volume.get("amovible") or self._travail["texte"]:
+            return
+        freres = [v for v in self._disques if v.get("disque") == volume.get("disque")]
+        if any(v["dossier"] and (self._lieu == v["dossier"] or self._lieu.startswith(v["dossier"].rstrip("/") + "/")
+                                 or self._lieu.startswith(ARCHIVE + v["dossier"].rstrip("/") + "/")) for v in freres):
+            self._ouvrir_lieu(CEPC)             # on ne reste pas dans un dossier qui va disparaître
+        self._on_avance("Fermeture de " + volume["nom"] + "…", -1)
+
+        def travail():
+            for v in freres:
+                if not v["dossier"]:
+                    continue
+                code, sortie, erreur = P.sh(["udisksctl", "unmount", "--no-user-interaction", "-b", v["chemin"]], 120)
+                if code != 0:
+                    occupe = "busy" in (sortie + erreur).lower()
+                    self._fini.emit("Ce disque est encore utilisé : fermez les fichiers ouverts dessus, puis réessayez." if occupe
+                                    else "Ce disque n'a pas pu être fermé.")
+                    return
+            if volume.get("disque"):
+                P.sh(["udisksctl", "power-off", "--no-user-interaction", "-b", volume["disque"]], 60)
+            self._fini.emit("« " + volume["nom"] + " » peut être débranché.")
+        threading.Thread(target=travail, daemon=True).start()
+
     @Slot()
     def nouvelleFenetre(self):
-        lieu = self._lieu if self._lieu not in (CEPC, CORBEILLE) else ""
+        a = dans_archive(self._lieu)
+        lieu = a[0] if a else self._lieu if reel(self._lieu) else ""
         lancer([sys.executable, os.path.abspath(__file__), "--nouvelle"] + ([lieu] if lieu else []))
+
+
+def choisir_dossier(titre, depart):
+    """Demande un dossier par notre propre fenêtre de choix (une seconde fenêtre de l'explorateur) : son chemin,
+    ou '' si la personne renonce."""
+    demande = {"mode": "dossier", "titre": titre, "dossier": depart or HOME, "accepter": "Extraire ici"}
+    programme = os.environ.get("AETHEROS_FICHIERS") or ""
+    cmd = [programme] if programme else [sys.executable, os.path.abspath(__file__)]
+    try:
+        sortie = subprocess.run(cmd + ["--choisir", json.dumps(demande)], capture_output=True, text=True, timeout=1800,
+                                stdin=subprocess.DEVNULL).stdout
+        uris = json.loads(sortie.splitlines()[-1]).get("uris") or [] if sortie.strip() else []
+        return QUrl(uris[0]).toLocalFile() if uris else ""
+    except (OSError, ValueError, AttributeError, IndexError, subprocess.SubprocessError):
+        return ""
 
 
 def convient(nom, motifs, mimes):
@@ -1143,8 +1476,21 @@ def lieu_demande(arguments):
         chemin = QUrl(a).toLocalFile() if a.startswith("file:") else os.path.abspath(os.path.expanduser(a))
         if os.path.isdir(chemin):
             return chemin
+        if os.path.isfile(chemin) and archives.connue(os.path.basename(chemin)) and "--montrer" not in arguments and "--choisir" not in arguments:
+            return lieu_archive(chemin)         # une archive ouverte depuis le navigateur : son contenu
         if os.path.exists(chemin):
             return os.path.dirname(chemin)
+    return ""
+
+
+def a_montrer(arguments):
+    """« --montrer fichier » (le « Afficher dans le dossier » des navigateurs) : le nom à sélectionner dans son dossier."""
+    if "--montrer" not in arguments:
+        return ""
+    for a in arguments:
+        if not a.startswith("--"):
+            chemin = QUrl(a).toLocalFile() if a.startswith("file:") else os.path.abspath(os.path.expanduser(a))
+            return os.path.basename(chemin.rstrip("/")) if os.path.lexists(chemin) and not os.path.isdir(chemin) else ""
     return ""
 
 
@@ -1173,6 +1519,7 @@ def main():
         voulu = str(choix.get("dossier") or "")
         sys.argv = [sys.argv[0], "--nouvelle", voulu if os.path.isdir(voulu) else HOME]
     depart = lieu_demande(sys.argv[1:])
+    vise = a_montrer(sys.argv[1:])
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Fichiers")
     app.setDesktopFileName("aetheros-fichiers")
@@ -1185,7 +1532,7 @@ def main():
         sonde = QLocalSocket()
         sonde.connectToServer(SOCKET)
         if sonde.waitForConnected(300):
-            sonde.write((depart or "-").encode())
+            sonde.write(((depart or "-") + ("\n" + vise if vise else "")).encode())
             sonde.waitForBytesWritten(500)
             return 0
         QLocalServer.removeServer(SOCKET)
@@ -1193,11 +1540,17 @@ def main():
         serveur.listen(SOCKET)
 
     backend = Backend(depart, choix)
+    if vise:
+        backend._a_choisir, backend._a_montrer = [vise], vise
+    if choix is None:
+        threading.Thread(target=ranger_cache_archives, daemon=True).start()
 
     def reveil():
         conn = serveur.nextPendingConnection()
         if conn and conn.waitForReadyRead(500):
-            voulu = bytes(conn.readAll()).decode("utf-8", "replace")
+            voulu, _, nom = bytes(conn.readAll()).decode("utf-8", "replace").partition("\n")
+            if nom:
+                backend._a_choisir, backend._a_montrer = [nom], nom
             if voulu != "-":
                 backend.aller(voulu)
             backend.relireDisques()
@@ -1214,9 +1567,9 @@ def main():
         return 1
     backend.relireDisques()
     if depart and depart != CEPC:
-        reel = backend._dossier_reel()
-        if os.path.isdir(reel):
-            backend._veille.addPath(reel)
+        dossier = backend._dossier_reel()
+        if os.path.isdir(dossier):
+            backend._veille.addPath(dossier)
         backend._lire()
     code = app.exec()
     if choix is not None:
