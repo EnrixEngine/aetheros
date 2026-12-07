@@ -542,9 +542,45 @@ def calibrage_hdr(texte, nom):
         "pic": pic, "picAnnonce": a["pic"], "picRegle": e["pic"] is not None,
         "moyenne": e["moyenne"] or a["moyenne"] or pic, "moyenneAnnonce": a["moyenne"], "moyenneRegle": e["moyenne"] is not None,
         "noir": e["noir"] if e["noir"] is not None else a["noir"], "noirAnnonce": a["noir"], "noirRegle": e["noir"] is not None,
-        "sdr": e["sdr"], "couleurs": e["couleurs"],
+        "sdr": e["sdr"], "couleurs": e["couleurs"], "luminosite": e.get("luminosite", 100),
         "corrige": e["pic"] is not None or e["moyenne"] is not None or e["noir"] is not None,
     }
+
+
+# La mire (mire.py) a besoin que KWin laisse passer toute la lumière : le temps qu'elle est ouverte, la
+# luminosité maximale de l'écran est portée à 10 000 nits. Ce fichier retient la valeur d'avant, pour la
+# remettre même si Paramètres est fermé de force pendant la mire.
+MIRE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "aetheros", "mire-hdr.json")
+MIRE_PROGRAMME = os.environ.get("AETHEROS_MIRE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "mire.py")
+
+
+def mire_retenir(nom, avant):
+    os.makedirs(os.path.dirname(MIRE), exist_ok=True)
+    with open(MIRE, "w", encoding="utf-8") as f:
+        json.dump({"ecran": nom, "avant": avant}, f)
+
+
+def mire_rendre(choisi=None):
+    """Pose la valeur choisie à la mire, ou remet celle d'avant ; rend True si KWin l'a prise.
+    Sans mire en cours (pas de fichier), ne fait rien."""
+    try:
+        with open(MIRE, encoding="utf-8") as f:
+            lu = json.load(f)
+        nom, avant = str(lu["ecran"]), lu.get("avant")
+        if not re.fullmatch(r"[\w.-]{1,40}", nom) or not (avant is None or isinstance(avant, int)):
+            raise ValueError
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, KeyError, TypeError):
+        nom = None
+    pris = False
+    if nom:
+        pris = sh(["kscreen-doctor"] + hdr.commandes(nom, {"pic": choisi or avant}), 30)[0] == 0
+    try:
+        os.unlink(MIRE)
+    except OSError:
+        pass
+    return pris
 
 
 PASSAGE = "/usr/share/kwin/scripts/aetheros-passage/metadata.json"
@@ -1977,6 +2013,44 @@ class Backend(QObject):
             self._load("affichage")
         self._thread(job)
 
+    @Slot(str)
+    def mireHdr(self, nom):
+        """Ouvre la mire sur cet écran, puis pose la valeur qui y a été gardée (ou remet celle d'avant)."""
+        ecran = self._ecran_nomme(nom)
+        c = (ecran or {}).get("calibrage")
+        if not c or getattr(self, "_mire", False):
+            return
+        self._mire = True
+
+        def job():
+            try:
+                try:
+                    mire_retenir(nom, c["pic"] if c["picRegle"] else None)
+                except OSError:
+                    self._said.emit("La mire n'a pas pu s'ouvrir. Rien n'a été changé.", "bad")
+                    return
+                if sh(["kscreen-doctor", f"output.{nom}.maxBrightnessOverride.{hdr.PLEIN}"], 30)[0] != 0:
+                    mire_rendre()
+                    self._said.emit("La mire n'a pas pu s'ouvrir. Rien n'a été changé.", "bad")
+                    return
+                code, sortie, _ = sh([sys.executable, MIRE_PROGRAMME, nom, str(c["pic"]), str(c["sdr"]),
+                                      str(c.get("luminosite", 100))], 1800)
+                trouve = re.search(r"^pic (\d+)$", sortie, re.M) if code == 0 else None
+                choisi = int(trouve.group(1)) if trouve else 0
+                if not hdr.BORNES["pic"][0] <= choisi <= hdr.BORNES["pic"][1]:
+                    choisi = 0
+                pris = mire_rendre(choisi)
+                if choisi and pris:
+                    self._said.emit(f"Luminosité maximale réglée à {choisi} nits.", "ok")
+                elif choisi:
+                    self._said.emit("La valeur de la mire n'a pas pu être appliquée.", "bad")
+                elif code != 0:
+                    self._said.emit("La mire n'a pas pu s'ouvrir sur cet écran. Rien n'a été changé.", "bad")
+            finally:
+                self._mire = False
+                self._load("affichage")
+        self._thread(job)
+
     @Slot(str, bool)
     def setEcranActif(self, nom, actif):
         branches = ecrans_branches()
@@ -3010,6 +3084,7 @@ def main():
     server.listen(SOCKET)
 
     backend = Backend(page, rubrique)
+    mire_rendre()                # une mire interrompue de force : on remet la valeur d'avant
 
     def incoming():
         conn = server.nextPendingConnection()

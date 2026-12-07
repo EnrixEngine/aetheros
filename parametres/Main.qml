@@ -1668,8 +1668,9 @@ ApplicationWindow {
                             visible: !!modelData.calibrage
                             last: ecrans.length < 2
                             title: "Calibrage HDR"
-                            sub: "Fichier AetherOS ou profil de Windows (.icm)"
+                            sub: "La mire trouve la luminosité maximale à l'œil"
                             Pill { visible: !!modelData.calibrage && modelData.calibrage.corrige; text: "Valeurs de l'écran"; onClicked: backend.reinitCalibrageHdr(modelData.name) }
+                            Pill { objectName: "mireHdr"; text: "Mire"; onClicked: backend.mireHdr(modelData.name) }
                             Pill { text: "Importer"; onClicked: backend.importerCalibrageHdr(modelData.name) }
                             Pill { text: "Exporter"; onClicked: backend.exporterCalibrageHdr(modelData.name) }
                         }
