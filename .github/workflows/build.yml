@@ -11,6 +11,7 @@ on:
       - "commun/**"
       - "magasin/**"
       - "fichiers/**"
+      - "notes/**"
       - "branding/*.svg"
       - ".github/workflows/build.yml"
   schedule:

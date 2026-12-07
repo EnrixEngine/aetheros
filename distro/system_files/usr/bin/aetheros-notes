@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ouvre le Bloc-notes d'AetherOS (un ou plusieurs fichiers peuvent être donnés : une fenêtre chacun).
+exec /usr/libexec/aetheros-a-part /usr/bin/python3 /usr/share/aetheros/notes/aetheros_notes.py "$@"

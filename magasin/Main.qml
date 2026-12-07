@@ -505,7 +505,9 @@ ApplicationWindow {
                     primary: !card.modelData.installe && (card.eveil || hovered)
                     text: card.modelData.installe ? "Ouvrir" : card.modelData.type === "web" ? "Ajouter au menu" : "Installer"
                     onClicked: {
-                        if (card.modelData.type === "web")
+                        if (card.modelData.type === "systeme")
+                            backend.openSystem(card.modelData.id)
+                        else if (card.modelData.type === "web")
                             card.modelData.installe ? backend.openWeb(card.modelData.id) : backend.addWeb(card.modelData.id)
                         else if (card.modelData.installe)
                             card.modelData.type === "flatpak" && !card.modelData.flatpak ? backend.openFlatpak(card.modelData.id) : backend.openLauncher(card.modelData.id)

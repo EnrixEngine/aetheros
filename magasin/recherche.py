@@ -23,7 +23,8 @@ _tables = {}
 
 
 def tables():
-    """Synonymes, catégories dites en français, équivalents des logiciels Windows (recherche.json)."""
+    """Synonymes, catégories dites en français, applications déjà dans AetherOS, équivalents des logiciels
+    Windows (recherche.json)."""
     if not _tables:
         try:
             with open(os.path.join(ICI, "recherche.json"), encoding="utf-8") as f:
@@ -34,6 +35,7 @@ def tables():
         _tables["synonymes"] = {str(k): [str(x) for x in v] for k, v in (lu.get("synonymes") or {}).items() if isinstance(v, list)}
         _tables["categories"] = {str(k): str(v) for k, v in (lu.get("categories") or {}).items()}
         _tables["expressions"] = sorted(((str(k), str(v)) for k, v in (lu.get("expressions") or {}).items()), key=lambda e: -len(e[0]))
+        _tables["systeme"] = [e for e in lu.get("systeme") or [] if isinstance(e, dict) and e.get("id") and e.get("nom")]
         _tables["equivalents"] = [e for e in lu.get("equivalents") or [] if isinstance(e, dict) and isinstance(e.get("noms"), list) and e["noms"]]
     return _tables
 

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Bloc-notes
+Name[en]=Notepad
+GenericName=Éditeur de texte
+Comment=Écrire, lire et corriger un texte simple
+Exec=aetheros-notes %F
+Icon=accessories-text-editor
+Terminal=false
+StartupWMClass=aetheros-notes
+MimeType=text/plain;text/x-log;text/markdown;text/csv;text/x-ini;application/json;application/xml;application/x-shellscript;application/x-zerosize;
+Categories=Utility;TextEditor;
+Keywords=bloc-notes;bloc notes;bloc note;blocnote;notepad;texte;txt;éditeur;editeur;notes;écrire;

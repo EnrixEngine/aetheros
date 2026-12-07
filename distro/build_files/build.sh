@@ -37,6 +37,10 @@ python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr
 install -d /usr/share/aetheros/fichiers
 install -m644 /ctx/fichiers/*.py /ctx/fichiers/*.qml /usr/share/aetheros/fichiers/
 python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py
+# Bloc-notes : notre éditeur de texte simple (ne dépend que du module commun, pour s'ouvrir vite)
+install -d /usr/share/aetheros/notes
+install -m644 /ctx/notes/*.py /ctx/notes/*.qml /usr/share/aetheros/notes/
+python3 -m py_compile /usr/share/aetheros/notes/aetheros_notes.py
 
 # Magasin (lanceurs, applications Flathub, programmes Windows)
 install -d /usr/share/aetheros/magasin/logos
@@ -73,6 +77,12 @@ grep -q '^\[Default Applications\]$' /etc/xdg/mimeapps.list || printf '[Default 
 sed -i '/^inode\/directory=/d' /etc/xdg/mimeapps.list
 sed -i '0,/^\[Default Applications\]$/s//[Default Applications]\ninode\/directory=aetheros-fichiers.desktop;org.kde.dolphin.desktop;/' /etc/xdg/mimeapps.list
 grep -q '^inode/directory=aetheros-fichiers.desktop' /etc/xdg/mimeapps.list
+# --- Un texte (.txt, journal, fichier vide) s'ouvre dans le Bloc-notes ; les éditeurs de KDE restent en second choix.
+for genre in text/plain text/x-log application/x-zerosize; do
+    sed -i "\\#^$genre=#d" /etc/xdg/mimeapps.list
+    sed -i "0,/^\\[Default Applications\\]\$/s##[Default Applications]\\n$genre=aetheros-notes.desktop;org.kde.kwrite.desktop;org.kde.kate.desktop;#" /etc/xdg/mimeapps.list
+done
+grep -q '^text/plain=aetheros-notes.desktop' /etc/xdg/mimeapps.list
 chmod 755 /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur

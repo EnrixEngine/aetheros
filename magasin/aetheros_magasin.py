@@ -440,6 +440,21 @@ def fiche_web(s):
             "installe": os.path.isfile(raccourci_web(s["id"]))}
 
 
+APPLICATIONS_SYSTEME = "/usr/share/applications"
+
+
+def fiche_systeme(a):
+    """Une application qui fait partie d'AetherOS (Bloc-notes, Fichiers…) : rien à installer, on l'ouvre."""
+    return {"id": a["id"], "nom": a["nom"], "resume": a.get("resume", ""), "type": "systeme", "icone": "",
+            "lettre": a["nom"][0], "badge": "natif", "badgeTexte": "Déjà là",
+            "raison": "Fait partie d'AetherOS : rien à installer.", "installe": True}
+
+
+def applications_systeme():
+    """Celles de la table (recherche.json) qui sont bien dans ce système."""
+    return [a for a in recherche_mod.tables()["systeme"] if os.path.isfile(os.path.join(APPLICATIONS_SYSTEME, a["id"] + ".desktop"))]
+
+
 def sans_accents(texte):
     import unicodedata
     return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
@@ -467,6 +482,11 @@ def chercher_applications(texte, deja):
     if not _choisies:
         _choisies.update(i.lower() for _, ids in SELECTION for i, _ in ids)
     sections, tape = [], texte
+    # ce qui est déjà dans AetherOS : inutile d'aller le chercher ailleurs
+    systeme, _ = recherche_mod.chercher(texte, [(recherche_mod.preparer(a["nom"], (a["id"],), a.get("mots") or (), a.get("resume", "")), 0, a)
+                                                for a in applications_systeme()], flou=False)
+    if systeme:
+        sections.append({"titre": "Déjà dans AetherOS", "fiches": [fiche_systeme(a) for a in systeme]})
     # un logiciel Windows qui n'existe pas pour Linux : ce qui le remplace, d'abord
     remplace, pris = recherche_mod.equivalent(texte), set()
     if remplace:
@@ -500,7 +520,7 @@ def chercher_applications(texte, deja):
                      "vide": "Rien à ce nom dans le catalogue. Pour un programme Windows, téléchargez son "
                              "installateur (.exe) et ouvrez-le : AetherOS s'occupe du reste."
                              if cat else "Le catalogue n'est pas encore arrivé : réessayez dans un instant."}]
-    elif len(sections) == 1 and not remplace and not proches:
+    elif len(sections) == 1 and not remplace and not proches and not systeme:
         sections[0]["titre"] = f"Résultats pour « {tape} »"
     return {"sections": sections, "catalogue": bool(cat)}
 
@@ -911,6 +931,13 @@ class Backend(QObject):
         if s:
             subprocess.Popen(["xdg-open", s["url"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
+
+    @Slot(str)
+    def openSystem(self, ident):
+        """Ouvre une application d'AetherOS trouvée par la recherche."""
+        if any(a["id"] == ident for a in applications_systeme()):
+            subprocess.Popen(["gio", "launch", os.path.join(APPLICATIONS_SYSTEME, ident + ".desktop")], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
     @Slot()
     def clearNotice(self):
