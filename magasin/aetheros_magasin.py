@@ -62,9 +62,11 @@ import jeux_web  # noqa: E402
 import manette  # noqa: E402
 import perso  # noqa: E402
 import recherche as recherche_mod  # noqa: E402
+import windows as windows_mod  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 TELECHARGEMENTS = os.path.join(HOME, ".cache/aetheros/magasin")
+WINDOWS_FAITS = os.path.join(HOME, ".local/share/aetheros/magasin-windows.json")     # logiciel Windows -> son installateur
 SOCKET = "aetheros-magasin"
 RAYONS = ["bibliotheque", "lanceurs", "applications", "programmes"]
 RAYONS_MAGASIN = ["lanceurs", "applications", "programmes"]
@@ -459,6 +461,88 @@ def applications_systeme():
     return [a for a in recherche_mod.tables()["systeme"] if os.path.isfile(os.path.join(APPLICATIONS_SYSTEME, a["id"] + ".desktop"))]
 
 
+# ------------------------------------------------------------------ logiciels Windows (catalogue winget)
+_windows_bruts, _windows_pretes = [], {}
+WINDOWS_MAXI = 6
+
+
+def windows_faits():
+    try:
+        with open(WINDOWS_FAITS, encoding="utf-8") as f:
+            faits = json.load(f)
+        return faits if isinstance(faits, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def noter_windows(ident, fichier):
+    faits = windows_faits()
+    faits[ident] = os.path.basename(fichier)
+    os.makedirs(os.path.dirname(WINDOWS_FAITS), exist_ok=True)
+    with open(WINDOWS_FAITS + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(faits, f, ensure_ascii=False, indent=1)
+    os.replace(WINDOWS_FAITS + ".tmp", WINDOWS_FAITS)
+
+
+def fiche_windows(l, faits=None):
+    """Un logiciel Windows du catalogue : rien n'est promis, l'outil de compatibilité dira ce qu'il en pense."""
+    faits = windows_faits() if faits is None else faits
+    return {"id": windows_mod.PREFIXE + l["id"], "nom": l["nom"], "resume": "Logiciel Windows", "type": "winget",
+            "icone": "", "lettre": l["nom"][:1] or "?", "badge": "windows", "badgeTexte": "Windows",
+            "methode": "version " + l["version"] if l["version"] else "",
+            "raison": "Sans garantie : l'outil de compatibilité l'analyse et donne son estimation avant d'installer.",
+            "installe": bool(programme_windows(faits.get(l["id"], "")))}
+
+
+def chercher_windows(texte, deja_montres=()):
+    """(logiciels Windows qui portent ce nom, [(nom, raison)] de ceux qui ne peuvent pas marcher sous Linux).
+    Un mot-clé seul (« navigateur ») ne suffit pas : la recherche doit viser le nom du logiciel. Quand des
+    applications Linux répondent déjà, seul le logiciel qui porte exactement ce nom est proposé ; et jamais
+    celui qui existe déjà en version Linux dans les résultats (Firefox pour Windows à côté de Firefox)."""
+    voulus = recherche_mod.demande(texte)
+    if not voulus or max(len(v) for v in voulus) < 3:
+        return [], []
+    phrase = " ".join(recherche_mod.mots(texte))
+    pris = {" ".join(recherche_mod.mots(n)) for n in deja_montres}
+    if phrase in pris:
+        return [], []                                  # ce nom-là existe déjà pour Linux : rien à aller chercher chez Windows
+    if not _windows_bruts:
+        _windows_bruts.extend((" ".join((l["nom"], l["court"], l["id"])).lower(), l) for l in windows_mod.liste())
+    candidats = []
+    for brut, l in _windows_bruts:
+        if not any(v in brut for v in voulus):
+            continue
+        prete = _windows_pretes.get(l["id"])
+        if prete is None:
+            # le nom court (« firefox ») et l'identifiant comptent comme d'autres noms ; un nom simple passe devant
+            nom = recherche_mod.mots(l["nom"])
+            editeur = "".join(recherche_mod.mots(l["editeur"]))
+            noms = {" ".join(nom), " ".join(recherche_mod.mots(l["court"])), " ".join(recherche_mod.mots(recherche_mod.designe(l["nom"])))}
+            if len(nom) > 1 and editeur == nom[0]:
+                noms.add(" ".join(nom[1:]))            # « Mozilla Firefox » se dit aussi « firefox »
+            poids = 60 - min(60, 6 * l["id"].count(".") + 2 * len(nom))
+            prete = _windows_pretes[l["id"]] = (recherche_mod.preparer(l["nom"], (l["court"], l["id"]), l["mots"], editeur=l["editeur"]),
+                                                poids, dict(l, _noms=noms, _mots=nom + recherche_mod.mots(l["court"])))
+        candidats.append(prete)
+    trouves, _ = recherche_mod.chercher(texte, candidats, limite=60, flou=False)
+    trouves.sort(key=lambda l: phrase not in l["_noms"])           # celui qui porte exactement ce nom, d'abord
+    gardes, bloques, vus = [], [], set()
+    for l in trouves:
+        exact = phrase in l["_noms"]
+        if l["nom"].lower() in vus or l["id"] in windows_mod.A_NOUS or l["_noms"] & pris:
+            continue
+        if (deja_montres and not exact) or not any(m.startswith(v) for v in voulus for m in l["_mots"]):
+            continue
+        raison = windows_mod.bloque(l["id"])
+        if raison:
+            bloques.append((re.sub(r"\s*(\(.*\)|PBE)$", "", l["nom"]).strip(), raison))
+            continue
+        vus.add(l["nom"].lower())
+        if len(gardes) < WINDOWS_MAXI:
+            gardes.append({c: val for c, val in l.items() if not c.startswith("_")})
+    return gardes, bloques
+
+
 def sans_accents(texte):
     import unicodedata
     return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
@@ -521,12 +605,25 @@ def chercher_applications(texte, deja):
                          "fiches": [fiche_app(a["id"], deja) for a in apps]})
     if web:
         sections.append({"titre": "Sur le web", "fiches": [fiche_web(s) for s in web]})
+    # logiciels Windows : en dernier, et pas quand on vient de dire que ce logiciel-là ne marche pas sous Linux
+    if not recherche_mod.equivalent(tape):
+        montres = [f["nom"] for s in sections for f in s["fiches"]]
+        de_windows, bloques = chercher_windows(texte, montres)
+        refus = "{} ne peut pas marcher sous Linux : {} Aucun réglage d'AetherOS n'y change rien.".format(
+            *min(bloques, key=lambda b: len(b[0]))) if bloques else ""
+        if de_windows:
+            faits = windows_faits()
+            sections.append({"titre": "Logiciels Windows", "fiches": [fiche_windows(l, faits) for l in de_windows],
+                             "sous": refus or "Faits pour Windows. AetherOS peut en lancer beaucoup, pas tous : l'outil de "
+                                              "compatibilité donne son estimation avant l'installation."})
+        elif refus and not sections:
+            sections.append({"titre": "Logiciels Windows", "fiches": [], "vide": refus})
     if not sections:
         sections = [{"titre": f"Résultats pour « {tape} »", "fiches": [],
                      "vide": "Rien à ce nom dans le catalogue. Pour un programme Windows, téléchargez son "
                              "installateur (.exe) et ouvrez-le : AetherOS s'occupe du reste."
                              if cat else "Le catalogue n'est pas encore arrivé : réessayez dans un instant."}]
-    elif len(sections) == 1 and not remplace and not proches and not systeme:
+    elif len(sections) == 1 and not remplace and not proches and not systeme and sections[0]["titre"] != "Logiciels Windows":
         sections[0]["titre"] = f"Résultats pour « {tape} »"
     return {"sections": sections, "catalogue": bool(cat)}
 
@@ -1051,6 +1148,35 @@ class Backend(QObject):
             # L'outil de compatibilité prend la suite : analyse, sécurité, Proton, dépendances, raccourcis.
             subprocess.Popen(["exedoctor", "gui", cible], stdin=subprocess.DEVNULL, start_new_session=True)
             self._said.emit(f"Installation de {lanceur['nom']} : suivez la fenêtre de compatibilité.", "info")
+        self._thread(job)
+
+    @Slot(str)
+    def installWindows(self, ident):
+        """Un logiciel Windows du catalogue : sa fiche donne l'installateur officiel et son empreinte ; une fois
+        téléchargé et vérifié, l'outil de compatibilité prend la suite."""
+        fiche = windows_mod.connu(ident)
+        if not fiche or ident in self._prog:
+            return
+
+        def job():
+            self._progress.emit(ident, "Recherche de l'installateur…", 0)
+            try:
+                choix = windows_mod.installateur(ident)
+                self._progress.emit(ident, "Téléchargement…", 0)
+                cible = windows_mod.telecharger(choix, TELECHARGEMENTS,
+                                                lambda p: self._progress.emit(ident, "Téléchargement…", p))
+                noter_windows(fiche["id"], cible)
+            except windows_mod.Refus as refus:
+                self._progress.emit(ident, "", -1)
+                self._said.emit(f"{fiche['nom']} n'a pas été installé : {refus}", "bad")
+                return
+            except OSError as erreur:
+                self._progress.emit(ident, "", -1)
+                self._said.emit(f"{fiche['nom']} n'a pas été installé : {erreur.strerror or erreur}.", "bad")
+                return
+            self._progress.emit(ident, "", -1)
+            subprocess.Popen(["exedoctor", "gui", cible], stdin=subprocess.DEVNULL, start_new_session=True)
+            self._said.emit(f"Installation de {fiche['nom']} : suivez la fenêtre de compatibilité.", "info")
         self._thread(job)
 
     @Slot(str)

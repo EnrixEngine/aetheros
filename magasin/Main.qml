@@ -507,6 +507,8 @@ ApplicationWindow {
                     onClicked: {
                         if (card.modelData.type === "systeme")
                             backend.openSystem(card.modelData.id)
+                        else if (card.modelData.type === "winget")
+                            card.modelData.installe ? backend.open("programmes") : backend.installWindows(card.modelData.id)
                         else if (card.modelData.type === "web")
                             card.modelData.installe ? backend.openWeb(card.modelData.id) : backend.addWeb(card.modelData.id)
                         else if (card.modelData.installe)
