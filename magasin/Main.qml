@@ -823,6 +823,8 @@ ApplicationWindow {
         property int steam: 0                   // jeu de la boutique associé (0 : aucun)
         property string steamNom: ""
         property int attendu: 0                 // jeu de la boutique dont la fiche est en route
+        property string attenduRef: ""          // jeu trouvé hors de Steam dont la fiche est en route
+        property string prisRef: ""             // … et celui dont la fiche vient de remplir le formulaire
         property var apercus: ({})              // images du jeu qu'on vient d'associer, pour les montrer
         property var choix: ({})                // type d'image -> fichier choisi, ou "" : rendre celle trouvée
         property bool cherche: false            // la liste des jeux trouvés est montrée
@@ -846,7 +848,7 @@ ApplicationWindow {
             rempli = !j || (dit.description !== undefined && !dit.attente)
             verser(dit, true)
             steam = j ? (j.steamChoisi || 0) : 0
-            steamNom = ""; attendu = 0; apercus = ({}); choix = ({}); cherche = false; remarque = ""
+            steamNom = ""; attendu = 0; attenduRef = ""; prisRef = ""; apercus = ({}); choix = ({}); cherche = false; remarque = ""
             backend.chercherJeu("")
             backend.clearNotice()
             if (j) { backend.demanderFiche(j.cle); backend.demanderVisuel(j.cle, "banniere"); backend.demanderVisuel(j.cle, "fond") }
@@ -908,6 +910,21 @@ ApplicationWindow {
                 editeur.cherche = false
                 editeur.rempli = true
             }
+            function onApercuWebArrive(ref, dit) {
+                if (ref !== editeur.attenduRef) return
+                editeur.attenduRef = ""
+                if (!dit.trouve) return                    // la source n'a pas répondu : rien ne change
+                editeur.steam = 0
+                editeur.apercus = ({})
+                editeur.verser(dit, true)
+                if (dit.nom && editeur.nouveau) nomChamp.text = dit.nom
+                var vues = dit.images || ({})
+                for (var g in vues) editeur.choisir(g, vues[g])
+                editeur.prisRef = ref
+                editeur.cherche = false
+                editeur.rempli = true
+                editeur.remarque = "Fiche reprise de " + (dit.source || "la recherche") + " : vérifiez-la, complétez les images, puis enregistrez."
+            }
             function onFichierChoisi(quoi, c) {
                 if (c === "") return
                 if (quoi === "exe") {
@@ -954,7 +971,7 @@ ApplicationWindow {
                             onClicked: { rechercheNom.stop(); editeur.cherche = true; backend.chercherJeu(nomChamp.text) }
                         }
                     }
-                    // les jeux de la boutique qui portent ce nom : on désigne le bon, sa fiche et ses images arrivent
+                    // les jeux qui portent ce nom, où qu'ils soient vendus : on choisit le bon, sa fiche et ses images arrivent
                     Column {
                         visible: editeur.cherche && editeur.associable && backend.candidats.etat !== ""
                         width: parent.width
@@ -966,16 +983,18 @@ ApplicationWindow {
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
                             elide: Text.ElideNone
-                            text: backend.candidats.etat === "cherche" ? "Recherche de « " + backend.candidats.texte + " » dans la boutique Steam…"
-                                : backend.candidats.etat === "panne" ? "La boutique Steam n'a pas répondu. Vous pouvez remplir la fiche manuellement, ou réessayer."
-                                : "Aucun jeu de ce nom dans la boutique Steam. Essayez un nom plus court, ou remplissez la fiche manuellement."
+                            text: backend.candidats.etat === "cherche" ? "Recherche de « " + backend.candidats.texte + " »…"
+                                : backend.candidats.etat === "panne" ? "La recherche n'a pas répondu. Vous pouvez remplir la fiche manuellement, ou réessayer."
+                                : "Aucun jeu trouvé sous ce nom. Essayez un nom plus court, ou remplissez la fiche manuellement."
                         }
                         Repeater {
                             model: backend.candidats.etat === "pret" ? backend.candidats.jeux : []
                             delegate: Rectangle {
                                 id: candidat
                                 required property var modelData
-                                readonly property bool pris: editeur.steam === modelData.id || editeur.attendu === modelData.id
+                                readonly property bool deSteam: modelData.id > 0
+                                readonly property bool enRoute: deSteam ? editeur.attendu === modelData.id : editeur.attenduRef === modelData.ref
+                                readonly property bool pris: enRoute || (deSteam ? editeur.steam === modelData.id : editeur.prisRef === modelData.ref)
                                 width: parent.width
                                 height: 46
                                 radius: Theme.rayonDedans(Theme.rayonPanneau, 22)
@@ -983,11 +1002,20 @@ ApplicationWindow {
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Button
                                 Accessible.name: "Associer à " + modelData.nom
-                                function prendre() { editeur.attendu = modelData.id; editeur.steamNom = modelData.nom; backend.apercuJeu(modelData.id) }
+                                function prendre() {
+                                    if (deSteam) { editeur.attenduRef = ""; editeur.prisRef = ""; editeur.attendu = modelData.id; editeur.steamNom = modelData.nom; backend.apercuJeu(modelData.id) }
+                                    else { editeur.attendu = 0; editeur.attenduRef = modelData.ref; backend.apercuWeb(modelData.ref) }
+                                }
                                 Keys.onReturnPressed: prendre()
                                 Image { id: vignette; x: 6; anchors.verticalCenter: parent.verticalCenter; width: 92; height: 35; source: candidat.modelData.image; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 184 }
-                                Label { anchors.left: vignette.right; anchors.leftMargin: 12; anchors.right: marque.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: candidat.modelData.nom; font.pixelSize: 13 }
-                                Label { id: marque; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: candidat.pris; text: editeur.attendu === candidat.modelData.id ? "lecture…" : "associé"; color: win.accentInk; font.pixelSize: 12 }
+                                Rectangle { anchors.fill: vignette; visible: vignette.status !== Image.Ready; radius: 4; color: win.veil(0.06) }
+                                Column {
+                                    anchors.left: vignette.right; anchors.leftMargin: 12; anchors.right: marque.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 1
+                                    Label { width: parent.width; text: candidat.modelData.nom; font.pixelSize: 13 }
+                                    Label { width: parent.width; text: candidat.modelData.source + (candidat.modelData.detail ? " · " + candidat.modelData.detail : ""); color: win.inkFaint; font.pixelSize: 11 }
+                                }
+                                Label { id: marque; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; visible: candidat.pris; text: candidat.enRoute ? "lecture…" : candidat.deSteam ? "associé" : "repris"; color: win.accentInk; font.pixelSize: 12 }
                                 MouseArea { id: zoneCandidat; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: candidat.prendre() }
                             }
                         }

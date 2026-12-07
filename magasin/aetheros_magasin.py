@@ -58,6 +58,7 @@ import comptes  # noqa: E402
 import fiches  # noqa: E402
 import images  # noqa: E402
 import images_web  # noqa: E402
+import jeux_web  # noqa: E402
 import manette  # noqa: E402
 import perso  # noqa: E402
 import recherche as recherche_mod  # noqa: E402
@@ -658,6 +659,7 @@ class Backend(QObject):
     _candidats_arrives = Signal(int, str, "QVariantList", bool)    # recherche n°, texte, jeux trouvés, panne ?
     _apercu = Signal(int, "QVariantMap", bool)                     # jeu de la boutique, sa fiche, panne ?
     apercuArrive = Signal(int, "QVariantMap")   # la fiche d'un jeu de la boutique, pour remplir le formulaire
+    apercuWebArrive = Signal(str, "QVariantMap")    # la fiche d'un jeu trouvé hors de Steam (référence, fiche)
     fichierChoisi = Signal(str, str)            # ce qu'on choisissait (exe, affiche…), chemin ('' : renoncé)
     imagesWebChanged = Signal()
     _images_web_arrivees = Signal(int, "QVariantList", bool, bool)   # recherche n°, images, panne ?, la suite ?
@@ -1245,8 +1247,8 @@ class Backend(QObject):
 
     @Slot(str)
     def chercherJeu(self, texte):
-        """Cherche ce nom dans la boutique Steam (la même qui donne déjà les fiches et les images) : la liste
-        arrive dans `candidats`. Un texte vide efface la liste."""
+        """Cherche ce nom partout où un jeu peut se trouver (boutique Steam, Battle.net, GOG, Wikipédia : voir
+        jeux_web.py) : la liste arrive dans `candidats`. Un texte vide efface la liste."""
         texte = texte.strip()[:120]
         self._recherche_jeu += 1
         numero = self._recherche_jeu
@@ -1257,10 +1259,35 @@ class Backend(QObject):
 
         def job():
             try:
-                trouves = images.steam_candidats(texte)
+                trouves = jeux_web.candidats(texte)
             except Exception:
                 trouves = None
             self._candidats_arrives.emit(numero, texte, trouves or [], trouves is None)
+        self._thread(job)
+
+    @Slot(str)
+    def apercuWeb(self, ref):
+        """La fiche et les images d'un jeu trouvé hors de Steam, pour remplir le formulaire : arrive par
+        `apercuWebArrive`. Les images sont téléchargées en attente ; rien n'est gardé avant l'enregistrement."""
+        def job():
+            try:
+                fiche = jeux_web.fiche(ref)
+            except Exception:
+                fiche = False
+            if not fiche:
+                self._said.emit("La fiche de ce jeu n'a pas pu être lue. Réessayez dans un instant, ou remplissez-la manuellement.", "bad")
+                self.apercuWebArrive.emit(ref, {})
+                return
+            vues = {}
+            for genre, adresse in (fiche.get("images") or {}).items():
+                if genre in images.GENRES:
+                    try:
+                        chemin, _ = images_web.prendre(adresse)
+                    except Exception:
+                        chemin = ""
+                    if chemin:
+                        vues[genre] = chemin
+            self.apercuWebArrive.emit(ref, dict(fiche, images=vues, trouve=True, source=jeux_web.SOURCES.get(ref.split(":", 1)[0], "")))
         self._thread(job)
 
     def _on_apercu(self, ident, fiche, panne):
