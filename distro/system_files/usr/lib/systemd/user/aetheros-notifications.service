@@ -1,0 +1,19 @@
+# Les notifications d'AetherOS : nos bulles et notre centre, à la place de ceux de KDE.
+# Démarré avec la session, après le gestionnaire de fenêtres et avant la barre de Plasma : le nom du service
+# de notifications (org.freedesktop.Notifications) est ainsi pris par nous avant que Plasma ne le demande.
+[Unit]
+Description=Notifications d'AetherOS
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+Before=plasma-plasmashell.service
+StartLimitIntervalSec=60s
+StartLimitBurst=4
+
+[Service]
+ExecStart=/usr/libexec/aetheros-notifications
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=plasma-core.target

@@ -46,20 +46,19 @@ tray.currentConfigGroup = ["General"]
 tray.writeConfig("shownItems", [
     "org.kde.plasma.networkmanagement",
     "org.kde.plasma.volume",
-    "org.kde.plasma.battery",
-    "org.kde.plasma.notifications"
+    "org.kde.plasma.battery"
 ])
 // Seuls ces éléments existent dans la zone : pas d'entrées de KDE derrière la flèche (météo, coffres-forts,
 // KDE Connect, écrans, luminosité…), tout cela se règle dans nos Paramètres. Le presse-papiers reste, caché :
 // c'est lui qui garde ce qu'on a copié (Windows+V). Les icônes des applications (Steam, Discord…) restent.
-// Pour un compte déjà créé : /usr/libexec/aetheros-bureau-maj (changement n° 3).
+// Les notifications sont les nôtres (service aetheros-notifications, sa cloche vient se poser ici d'elle-même) et
+// les clés USB s'éjectent depuis Fichiers : ni l'élément « Notifications » ni « Disques et périphériques » de KDE.
+// Pour un compte déjà créé : /usr/libexec/aetheros-bureau-maj (changements n° 3 et 4).
 tray.writeConfig("extraItems", [
     "org.kde.plasma.networkmanagement",
     "org.kde.plasma.volume",
     "org.kde.plasma.battery",
-    "org.kde.plasma.notifications",
     "org.kde.plasma.clipboard",
-    "org.kde.plasma.devicenotifier",
     "org.kde.plasma.cameraindicator"
 ])
 // connus : Plasma n'ajoute de lui-même que les éléments qu'il ne connaît pas encore
@@ -87,7 +86,6 @@ tray.writeConfig("knownItems", [
 ])
 tray.writeConfig("hiddenItems", [
     "org.kde.plasma.clipboard",
-    "org.kde.plasma.devicenotifier",
     "org.kde.plasma.cameraindicator",
     "steam"
 ])

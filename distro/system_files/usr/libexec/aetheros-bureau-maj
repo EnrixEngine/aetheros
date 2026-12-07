@@ -14,6 +14,10 @@ n'est fait qu'une fois, pour ne pas revenir sur un réglage que l'utilisateur a 
    les clés et disques branchés et le témoin de la caméra : les autres entrées de KDE (météo, coffres-forts,
    KDE Connect, écrans, luminosité, Bluetooth, imprimantes…) en sortent, tout cela se règle dans nos
    Paramètres. Les icônes des applications ne sont pas touchées.
+4. Les notifications sont celles d'AetherOS (service aetheros-notifications) et les clés USB s'éjectent depuis
+   Fichiers : les éléments « Notifications » et « Disques et périphériques » de KDE quittent la zone. Fait
+   seulement si notre service répond bien : sinon rien ne change, les notifications de KDE restent, et on
+   réessaie à la prochaine ouverture de session.
 """
 import os
 import subprocess
@@ -43,11 +47,26 @@ ZONE = """panels().forEach(function (p) { p.widgetIds.forEach(function (i) {
         "org.kde.plasma.notifications", "org.kde.plasma.clipboard", "org.kde.plasma.devicenotifier", "org.kde.plasma.cameraindicator"])
     t.reloadConfig()
 }) })"""
+ZONE_4 = ZONE.replace('"org.kde.plasma.notifications", ', "").replace('"org.kde.plasma.devicenotifier", ', "")
 CHANGEMENTS = {
     1: 'panels().forEach(function (p) { if (p.hiding === "none" && %s) p.hiding = "dodgewindows" })' % BARRE,
     2: JEUX,
     3: ZONE,
+    4: ZONE_4,
 }
+
+
+def notre_service():
+    """Vrai si les notifications sont bien tenues par le service d'AetherOS (la question le réveille au besoin)."""
+    try:
+        r = subprocess.run(["busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                            "org.freedesktop.Notifications", "GetServerInformation"], capture_output=True, text=True, timeout=15)
+        return r.returncode == 0 and '"AetherOS"' in r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+CONDITIONS = {4: notre_service}
 
 
 def bureau(script):
@@ -66,6 +85,9 @@ def main():
     a_faire = [n for n in sorted(CHANGEMENTS) if not os.path.exists(os.path.join(MARQUES, str(n)))]
     for n in a_faire:
         for _ in range(20):             # à l'ouverture de session, la barre met quelques secondes à arriver
+            if n in CONDITIONS and not CONDITIONS[n]():
+                time.sleep(3)
+                continue
             if bureau(CHANGEMENTS[n]):
                 open(os.path.join(MARQUES, str(n)), "w").close()
                 break

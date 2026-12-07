@@ -1,0 +1,4 @@
+#!/bin/sh
+# Le service de notifications d'AetherOS (bulles, centre de notifications). Lancé par la session
+# (aetheros-notifications.service) ; voir /usr/share/aetheros/notifications/aetheros_notifications.py.
+exec /usr/bin/python3 /usr/share/aetheros/notifications/aetheros_notifications.py "$@"

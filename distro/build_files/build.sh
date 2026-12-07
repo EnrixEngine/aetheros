@@ -42,6 +42,20 @@ python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py /usr/sha
 install -d /usr/share/aetheros/notes
 install -m644 /ctx/notes/*.py /ctx/notes/*.qml /usr/share/aetheros/notes/
 python3 -m py_compile /usr/share/aetheros/notes/aetheros_notes.py
+# Notifications : nos bulles et notre centre de notifications, à la place de ceux de KDE
+install -d /usr/share/aetheros/notifications
+install -m644 /ctx/notifications/*.py /ctx/notifications/*.qml /usr/share/aetheros/notifications/
+python3 -m py_compile /usr/share/aetheros/notifications/aetheros_notifications.py /usr/share/aetheros/notifications/aetheros_notifications_bus.py
+python3 -c "import PySide6.QtWidgets"
+# le service démarre avec la session, avant la barre de Plasma (voir l'unité), et aussi à la demande par D-Bus
+install -d /usr/lib/systemd/user/plasma-core.target.wants
+ln -sf ../aetheros-notifications.service /usr/lib/systemd/user/plasma-core.target.wants/aetheros-notifications.service
+# un seul fichier d'activation pour org.freedesktop.Notifications : le nôtre (celui de KDE ne faisait qu'attendre Plasma)
+for f in /usr/share/dbus-1/services/*.service; do
+    [ "$f" = /usr/share/dbus-1/services/org.aetheros.Notifications.service ] && continue
+    if grep -q '^Name=org.freedesktop.Notifications$' "$f"; then rm -f "$f"; fi
+done
+[ -f /usr/lib64/qt6/qml/org/kde/layershell/qmldir ] || echo "ATTENTION : module org.kde.layershell absent, les bulles passeront par X11"
 # Mots de passe : notre coffre local, sur un fichier KeePass tenu par KeePassXC
 install -d /usr/share/aetheros/coffre
 install -m644 /ctx/coffre/*.py /ctx/coffre/*.qml /usr/share/aetheros/coffre/
@@ -114,7 +128,7 @@ grep -q '^text/plain=aetheros-notes.desktop' /etc/xdg/mimeapps.list
 sed -i '\#^application/x-keepass2=#d' /etc/xdg/mimeapps.list
 sed -i '0,/^\[Default Applications\]$/s##[Default Applications]\napplication/x-keepass2=aetheros-coffre.desktop;org.keepassxc.KeePassXC.desktop;#' /etc/xdg/mimeapps.list
 grep -q '^application/x-keepass2=aetheros-coffre.desktop' /etc/xdg/mimeapps.list
-chmod 755 /usr/libexec/aetheros-gestionnaire /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
+chmod 755 /usr/libexec/aetheros-notifications /usr/libexec/aetheros-gestionnaire /usr/libexec/aetheros-bureau-maj /usr/libexec/aetheros-a-part /usr/libexec/aetheros-run-exe /usr/libexec/aetheros-places /usr/libexec/aetheros-appels /usr/libexec/aetheros-windows /usr/libexec/aetheros-applications /usr/libexec/aetheros-lancer /usr/libexec/aetheros-essai /usr/bin/aetheros-parametres /usr/bin/aetheros-rapport /usr/bin/aetheros-magasin /usr/bin/aetheros-fichiers
 # --- Pare-feu : invisible sur tout réseau non reconnu, ouvert comme la base sur un réseau de confiance.
 # La zone par défaut devient AetherPublic (rien n'entre, pas de réponse au ping) ; l'utilisateur
 # marque son réseau de la maison comme réseau de confiance (zone AetherMaison). Les refus sont

@@ -12,6 +12,7 @@ on:
       - "magasin/**"
       - "fichiers/**"
       - "notes/**"
+      - "notifications/**"
       - "coffre/**"
       - "branding/*.svg"
       - ".github/workflows/build.yml"
