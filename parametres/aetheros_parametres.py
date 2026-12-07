@@ -51,6 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hdr  # noqa: E402
 import maj  # noqa: E402
+import raccourcis  # noqa: E402
 import reseau  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
@@ -1274,6 +1275,14 @@ def imprimantes():
     return liste
 
 
+def load_raccourcis():
+    """Raccourcis clavier du bureau, prêts à montrer (voir raccourcis.py)."""
+    try:
+        return raccourcis.montrer(raccourcis.lire())
+    except Exception:              # un fichier de Plasma inattendu ne doit pas emporter la page
+        return []
+
+
 def load_peripheriques():
     poses = flatpaks_installes()
     appareils = []
@@ -1296,6 +1305,7 @@ def load_peripheriques():
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
             "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],
             "clavier": clavier(vm), "clavierPossible": bool(shutil.which("kwriteconfig6")), "verrMaj": vm,
+            "raccourcis": load_raccourcis(), "touches": [{"label": nom, "cle": cle} for cle, nom, _ in raccourcis.TOUCHES],
             "imprimantes": imprimantes()}
 
 
@@ -2593,6 +2603,34 @@ class Backend(QObject):
     # ---- imprimantes
     def _imprimante(self, nom):
         return any(i["id"] == nom for i in self._data["peripheriques"].get("imprimantes") or [])
+
+    # ---- raccourcis clavier
+    def _raccourci(self, ident, faire, dit):
+        """Change un raccourci hors du fil de la fenêtre, dit le résultat, puis relit la page."""
+        def job():
+            try:
+                tous = raccourcis.lire()
+                faire(tous)
+                self._said.emit(dit, "ok")
+            except raccourcis.Refus as refus:
+                self._said.emit(str(refus), "bad")
+            time.sleep(0.4)          # le bureau récrit son fichier juste après avoir accepté
+            self._load("peripheriques")
+        self._thread(job)
+
+    @Slot(str, "QVariantList", str)
+    def setRaccourci(self, ident, mods, touche):
+        mods = [str(m) for m in mods]
+        self._raccourci(ident, lambda tous: raccourcis.regler(tous, ident, mods, touche),
+                        "Raccourci changé : " + raccourcis.dire(raccourcis.ecrire(mods, touche)) + ".")
+
+    @Slot(str)
+    def raccourciAucun(self, ident):
+        self._raccourci(ident, lambda tous: raccourcis.retirer(tous, ident), "Ce raccourci n'a plus de touche.")
+
+    @Slot(str)
+    def raccourciOrigine(self, ident):
+        self._raccourci(ident, lambda tous: raccourcis.remettre(tous, ident), "Raccourci remis comme à l'origine.")
 
     @Slot(str)
     def setImprimanteDefaut(self, nom):

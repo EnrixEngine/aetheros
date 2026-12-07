@@ -335,6 +335,35 @@ ApplicationWindow {
         }
     }
 
+    // Touche de clavier à tenir (Ctrl, Alt, Maj, Windows) : dessinée comme une touche, éclairée quand elle est tenue
+    component Touche: Button {
+        id: tc
+        property bool tenue: false
+        implicitHeight: 36
+        leftPadding: 12
+        rightPadding: 12
+        font.family: win.face
+        font.pixelSize: 13
+        font.weight: tenue ? Font.DemiBold : Font.Normal
+        Accessible.checkable: true
+        Accessible.checked: tenue
+        contentItem: Text {
+            text: tc.text
+            font: tc.font
+            color: tc.tenue ? win.accentInk : win.inkSoft
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: 7
+            color: tc.tenue ? Theme.teinte(Theme.accent, win.dark ? 0.14 : 0.12) : (tc.hovered ? win.veil(0.08) : win.veil(0.045))
+            border.width: 1
+            border.color: tc.activeFocus ? win.ink : (tc.tenue ? Theme.teinte(Theme.accent, 0.5) : win.hairline)
+            // le dessous de la touche, plus sombre : elle a une épaisseur
+            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 1; height: 3; radius: 2; color: win.veil(tc.tenue ? 0 : 0.06) }
+        }
+    }
+
     component IconButton: Item {
         id: ib
         property string glyph: ""
@@ -2858,6 +2887,107 @@ ApplicationWindow {
                     glyph: "M10 3.500l5.500 6h-3v4h-5v-4h-3zM7.500 16.500h5"
                     Toggle { on: verrMajLigne.v.actif === true; onToggled: value => backend.setVerrMaj(value) }
                 }
+            }
+
+            // Raccourcis du bureau : une combinaison se compose (touches à cocher + une touche dans la liste),
+            // elle n'est pas « écoutée » au clavier : rien ne peut donc bloquer les raccourcis pendant le réglage.
+            Caption { visible: raccCarte.visible; text: "Raccourcis"; Layout.leftMargin: 4 }
+            Card {
+                id: raccCarte
+                readonly property var tous: p.raccourcis || []
+                readonly property var touches: p.touches || []
+                property string cherche: ""
+                property int groupe: 0
+                property string ouvert: ""           // la ligne en cours de changement
+                property var mods: []
+                property int touche: -1
+                readonly property var groupes: {
+                    var vus = [], g = [{ label: "Tous" }]
+                    for (var i = 0; i < tous.length; i++) if (vus.indexOf(tous[i].groupe) < 0) { vus.push(tous[i].groupe); g.push({ label: tous[i].groupe }) }
+                    return g
+                }
+                readonly property var lignes: {
+                    var mot = win.plain(cherche.trim()), rendu = []
+                    for (var i = 0; i < tous.length; i++) {
+                        var l = tous[i]
+                        if (groupe > 0 && groupes[groupe] && l.groupe !== groupes[groupe].label) continue
+                        if (mot !== "" && win.plain(l.nom + " " + l.touches).indexOf(mot) < 0) continue
+                        rendu.push(l)
+                    }
+                    return rendu
+                }
+                function ouvrir(l) {
+                    if (ouvert === l.id) { ouvert = ""; return }
+                    mods = l.mods.slice()
+                    touche = -1
+                    for (var i = 0; i < touches.length; i++) if (touches[i].cle === l.touche) touche = i
+                    ouvert = l.id
+                }
+                function bascule(m) {
+                    var k = mods.slice(), i = k.indexOf(m)
+                    if (i >= 0) k.splice(i, 1); else k.push(m)
+                    mods = k
+                }
+                visible: tous.length > 0
+                SettingRow {
+                    title: "Raccourcis du bureau"
+                    sub: raccCarte.lignes.length + (raccCarte.lignes.length > 1 ? " raccourcis" : " raccourci")
+                    glyph: "M4 6h12a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H4a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 4 6zM5.500 9h.2M8.400 9h.2M11.400 9h.2M14.300 9h.2M7 11.500h6"
+                    Field { implicitWidth: 200; placeholderText: "Chercher (fenêtre, capture…)"; onTextChanged: { raccCarte.cherche = text; raccCarte.ouvert = "" } }
+                    Choice { implicitWidth: 190; model: raccCarte.groupes; current: raccCarte.groupe; onPicked: index => { raccCarte.groupe = index; raccCarte.ouvert = "" } }
+                }
+                Repeater {
+                    model: raccCarte.lignes
+                    delegate: ColumnLayout {
+                        id: racc
+                        required property var modelData
+                        required property int index
+                        readonly property bool ouvert: raccCarte.ouvert === modelData.id
+                        readonly property bool dernier: index === raccCarte.lignes.length - 1
+                        Layout.fillWidth: true
+                        spacing: 0
+                        SettingRow {
+                            last: racc.dernier && !racc.ouvert
+                            implicitHeight: 54
+                            title: racc.modelData.nom
+                            sub: raccCarte.groupe === 0 ? racc.modelData.groupe : ""
+                            Label { text: racc.modelData.touches; color: racc.modelData.touches === "Aucun" ? win.inkFaint : win.accentInk; font.pixelSize: 13; font.weight: Font.DemiBold }
+                            Pill { text: racc.ouvert ? "Fermer" : "Changer"; onClicked: raccCarte.ouvrir(racc.modelData) }
+                        }
+                        // créée seulement pour la ligne ouverte : des dizaines de raccourcis n'ont pas chacun leur liste de touches
+                        Loader {
+                            Layout.fillWidth: true
+                            active: racc.ouvert
+                            visible: active
+                            sourceComponent: Component {
+                                SettingRow {
+                                    last: racc.dernier
+                                    title: "Combinaison"
+                                    sub: "Touches à tenir, puis la touche"
+                                    Repeater {
+                                        model: [{ cle: "Ctrl", nom: "Ctrl" }, { cle: "Alt", nom: "Alt" }, { cle: "Shift", nom: "Maj" }, { cle: "Meta", nom: "Windows" }]
+                                        delegate: Touche {
+                                            required property var modelData
+                                            text: modelData.nom
+                                            tenue: raccCarte.mods.indexOf(modelData.cle) >= 0
+                                            onClicked: raccCarte.bascule(modelData.cle)
+                                        }
+                                    }
+                                    Choice { implicitWidth: 150; model: raccCarte.touches; current: raccCarte.touche; invite: "Touche"; onPicked: index => raccCarte.touche = index }
+                                    Pill { visible: racc.modelData.touches !== "Aucun"; text: "Aucun"; onClicked: { raccCarte.ouvert = ""; backend.raccourciAucun(racc.modelData.id) } }
+                                    Pill { visible: racc.modelData.aDefaut === true && racc.modelData.parDefaut !== true; text: "D'origine"; onClicked: { raccCarte.ouvert = ""; backend.raccourciOrigine(racc.modelData.id) } }
+                                    Pill {
+                                        primary: true
+                                        enabled: raccCarte.touche >= 0
+                                        text: "Appliquer"
+                                        onClicked: { var id = racc.modelData.id, t = raccCarte.touches[raccCarte.touche].cle; raccCarte.ouvert = ""; backend.setRaccourci(id, raccCarte.mods, t) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Empty { visible: raccCarte.lignes.length === 0; text: "Aucun raccourci ne correspond." }
             }
             Caption { visible: imprimantesCarte.visible; text: "Imprimantes"; Layout.leftMargin: 4 }
             Card {
