@@ -3004,11 +3004,19 @@ class Backend(QObject):
             if not chemin:
                 return
             self._said.emit("Windows démarre pour l'installation…", "info")
-            code, _, err = sh(["aetheros-mode-windows", "installer-logiciel", chemin], 7200)
+            code, out, err = sh(["aetheros-mode-windows", "installer-logiciel", chemin], 7200)
             if code != 0:
                 self._said.emit(err.splitlines()[-1] if err else "L'installation n'a pas pu être lancée dans Windows.", "bad")
             else:
-                self._said.emit("Installation terminée : activez le logiciel dans la liste pour le mettre au menu.", "ok")
+                try:
+                    neufs = [str(n) for n in json.loads(out.splitlines()[-1])["ajoutes"]]
+                except (ValueError, KeyError, IndexError, TypeError):
+                    neufs = []
+                if neufs:
+                    self._said.emit(" et ".join(neufs[:3]) + (" est" if len(neufs) == 1 else " sont")
+                                    + " dans le menu d'AetherOS.", "ok")
+                else:
+                    self._said.emit("Installation terminée. Si le logiciel n'est pas au menu, activez-le dans la liste.", "ok")
             self._load("windows")
         self._thread(job)
 

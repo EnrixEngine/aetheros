@@ -90,6 +90,37 @@ reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects" 
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v OneDrive /f
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$g='Xbox|Bing|Zune|Solitaire|Clipchamp|Teams|OutlookForWindows|Copilot|Todos|FeedbackHub|GetHelp|Getstarted|People|YourPhone|WindowsMaps|PowerAutomate|QuickAssist|StickyNotes|DevHome|Family|GamingApp|549981C3F5F10|WindowsAlarms|SoundRecorder|Paint|ScreenSketch|Photos|WindowsCamera|MicrosoftOfficeHub|LinkedIn|Widgets|WebExperience'; Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -match $g } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue; Get-AppxPackage -AllUsers | Where-Object { $_.Name -match $g } | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue"
 """
+# L'installation laisse une session ouverte sur l'écran de Windows : la première fenêtre ouvrirait alors sur
+# un grand écran d'attente (« Attendez la réponse de… », vu au premier essai réel, connu de WinBoat). Windows
+# s'éteint donc lui-même une fois notre script fini ; il redémarre proprement à l'ouverture d'un logiciel.
+OEM_FIN = r"""
+rem AetherOS : installation finie, Windows s'eteint jusqu'au premier logiciel
+shutdown /s /t 5
+"""
+# Un installateur a souvent besoin des fichiers posés à côté de lui (Setup.dat, dossier files…) et ne les
+# retrouve pas sur un partage réseau : on le copie dans Windows, avec son dossier, puis on le lance de là.
+INSTALLE_PS1 = r"""$ErrorActionPreference = 'Stop'
+$Host.UI.RawUI.WindowTitle = 'AetherOS - installation'
+$nom = '@NOM@'
+$tout = @TOUT@
+$source = '\\tsclient\aetheros'
+$ici = Join-Path $env:SystemDrive 'AetherOS\Installation'
+try {
+    Write-Host 'Copie de l''installateur dans Windows...'
+    if (Test-Path -LiteralPath $ici) { Remove-Item -LiteralPath $ici -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $ici | Out-Null
+    if ($tout) { Copy-Item -Path (Join-Path $source '*') -Destination $ici -Recurse -Force }
+    else { Copy-Item -LiteralPath (Join-Path $source $nom) -Destination $ici -Force }
+    $cible = Join-Path $ici $nom
+    Write-Host 'Installation en cours. Cette fenetre se ferme toute seule a la fin.'
+    if ($nom -like '*.msi') { Start-Process -FilePath 'msiexec.exe' -ArgumentList ('/i "' + $cible + '"') -WorkingDirectory $ici -Wait }
+    else { Start-Process -FilePath $cible -WorkingDirectory $ici -Wait }
+} catch {
+    Write-Host ('Echec : ' + $_.Exception.Message) -ForegroundColor Red
+    try { $_.Exception.Message | Set-Content -LiteralPath '\\tsclient\outil\erreur.txt' -Encoding UTF8 } catch {}
+    Start-Sleep -Seconds 8
+}
+"""
 # L'antivirus de Windows examine chaque fichier ouvert : c'est ce qui pèse le plus. Windows peut refuser de
 # le couper (protection contre les falsifications) ; on le demande par les voies prévues, sans forcer.
 OEM_SANS_ANTIVIRUS = r"""
@@ -124,6 +155,8 @@ PARTAGE = os.path.join(DOSSIER, "partage")                 # dossier vu par Wind
 LOGOS = os.path.join(DOSSIER, "logos")
 LANCEURS = os.path.expanduser("~/.local/share/applications")
 JOURNAL = os.path.expanduser("~/.cache/aetheros/mode-windows.log")
+JOURNAL_RDP = os.path.expanduser("~/.cache/aetheros/mode-windows-freerdp.log")   # ce que FreeRDP a dit, dernière fenêtre
+OUTIL = os.path.join(DOSSIER, "installation")              # dossier vu par Windows le temps d'une installation
 SUIVI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "aetheros-windows")
 ID_LOGICIEL = re.compile(r"^[0-9a-f]{12}$")
 # Lancé dans Windows (PowerShell) : les logiciels du menu Démarrer, leur chemin et leur logo.
@@ -299,14 +332,19 @@ def appareils_usb(c=None):
             continue
         marque, produit = _lu(base, "manufacturer"), _lu(base, "product")
         nom = produit if not marque or produit.lower().startswith(marque.lower()) else f"{marque} {produit}".strip()
-        saisie = False
+        # Un clavier ou une souris : une interface de saisie (classe 03, protocole 01 clavier ou 02 souris)
+        # et rien d'autre. Une table de mixage qui sait aussi envoyer des touches (Roland BRIDGE CAST : son
+        # et touches) n'en est pas un : elle a d'autres interfaces, et la confier ne prive pas de clavier.
+        classes, touches = set(), False
         try:
             for sous in os.listdir(base):
-                # interface de saisie : classe 03 (HID), protocole 01 (clavier) ou 02 (souris)
-                if _lu(base, sous, "bInterfaceClass") == "03" and _lu(base, sous, "bInterfaceProtocol") in ("01", "02"):
-                    saisie = True
+                classe = _lu(base, sous, "bInterfaceClass")
+                if classe:
+                    classes.add(classe)
+                    touches = touches or (classe == "03" and _lu(base, sous, "bInterfaceProtocol") in ("01", "02"))
         except OSError:
             pass
+        saisie = touches and classes == {"03"}
         a = vus.setdefault(ident, {"id": ident, "nom": nom or ident, "confie": ident in confies, "branche": True,
                                    "saisie": False, "noeuds": []})
         a["saisie"] = a["saisie"] or saisie
@@ -527,7 +565,7 @@ def etat():
     if not c and not statut:
         e = "absent"
     elif statut == "running":
-        e = "pret" if windows_pret() and port_ouvert(RDP) else "installation"
+        e = "pret" if windows_pret() and port_ouvert(RDP) and not _marques("installation") else "installation"
     else:
         e = "arrete" if c.get("installe") else ("installation" if statut else "absent")
     m, a = machine(), actuel(c)
@@ -705,7 +743,7 @@ def installer(ram, disque, processeurs, antivirus=False):
     for sous in ("disque", "oem"):
         os.makedirs(os.path.join(DOSSIER, sous), exist_ok=True)
     with open(os.path.join(DOSSIER, "oem", "install.bat"), "w", encoding="utf-8", newline="\r\n") as f:
-        f.write(OEM + OEM_LEGER + ("" if antivirus else OEM_SANS_ANTIVIRUS))
+        f.write(OEM + OEM_LEGER + ("" if antivirus else OEM_SANS_ANTIVIRUS) + OEM_FIN)
     if conteneur():
         return demarrer()
     print("Téléchargement de l'outil de machine virtuelle…", flush=True)
@@ -715,7 +753,61 @@ def installer(ram, disque, processeurs, antivirus=False):
     if subprocess.call(commande_conteneur(c)) != 0:
         print("La machine virtuelle n'a pas pu être créée.", file=sys.stderr)
         return 1
+    journal("installation lancée")
+    guetter()
     print(f"Windows s'installe en arrière-plan (30 à 60 minutes). Écran : http://127.0.0.1:{WEB}/")
+    return 0
+
+
+def guetter():
+    """Fait attendre, à part, la fin de l'installation."""
+    try:
+        subprocess.Popen([MOI, "guet"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def guet(pas=None, limite=4 * 3600, patience=300):
+    """L'installation dure une demi-heure et personne ne regarde la page tout ce temps : on la suit jusqu'au
+    bout pour le dire. Elle est finie quand Windows, arrivé sur son bureau, s'est éteint (dernière ligne de
+    notre script) ; s'il ne s'éteint pas, on le tient pour prêt au bout de quelques minutes."""
+    pas = float(os.environ.get("AETHEROS_GUET_PAS", "5")) if pas is None else pas
+    os.makedirs(SUIVI, mode=0o700, exist_ok=True)
+    marque = os.path.join(SUIVI, f"installation.{os.getpid()}")
+    open(marque, "w").close()
+    fin, vu, eteint = time.monotonic() + limite, None, None
+    try:
+        while True:
+            if time.monotonic() >= fin:
+                return 0
+            statut = conteneur()
+            if not statut:
+                return 0                     # l'installation a été annulée
+            if statut == "running":
+                eteint = None
+                if vu is None:
+                    if windows_pret() and port_ouvert(RDP):
+                        vu = time.monotonic()
+                        journal("installation : Windows est arrivé sur son bureau")
+                elif time.monotonic() - vu > patience:
+                    journal("installation : Windows ne s'est pas éteint de lui-même, il est prêt quand même")
+                    break
+            elif vu is not None:
+                break                        # éteint par notre script : c'est fini
+            else:
+                eteint = eteint or time.monotonic()
+                if time.monotonic() - eteint > 90:
+                    return 0                 # arrêté en cours d'installation
+            time.sleep(pas)
+    finally:
+        try:
+            os.remove(marque)
+        except OSError:
+            pass
+    journal("installation finie")
+    avertir("Windows est installé. Confiez-lui vos appareils et installez vos logiciels depuis "
+            "Paramètres > Programmes Windows.")
     return 0
 
 
@@ -788,8 +880,20 @@ def rdp(extra, appareils=(), accueil=True):
     open(marque, "w").close()
     fini = threading.Event()
     threading.Thread(target=veiller_place, args=(c, fini), daemon=True).start()
+    debut = time.monotonic()
     try:
-        return subprocess.call(commande_rdp(c, extra, accueil))
+        os.makedirs(os.path.dirname(JOURNAL_RDP), exist_ok=True)
+        with open(os.open(JOURNAL_RDP, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as sortie:
+            code = subprocess.call(commande_rdp(c, extra, accueil), stdin=subprocess.DEVNULL, stdout=sortie,
+                                   stderr=subprocess.STDOUT)
+        duree = time.monotonic() - debut
+        journal(f"fenêtre de Windows fermée après {duree:.0f} s (FreeRDP : code {code})")
+        # FreeRDP rend souvent un code non nul pour une fermeture ordinaire : seule une fenêtre qui n'a pas
+        # tenu quelques secondes est un échec
+        if code != 0 and duree < float(os.environ.get("AETHEROS_RDP_COURT", "8")):
+            print("Windows n'a pas ouvert la fenêtre (connexion refusée ou interrompue).", file=sys.stderr)
+            return 1
+        return 0
     finally:
         fini.set()
         rendre(pris)
@@ -907,7 +1011,7 @@ def redescendre():
         recreer(c, avant, statut)
 
 
-def programmes(actualiser=False):
+def programmes(actualiser=False, delai=None):
     """Les logiciels installés dans Windows : [{"id", "nom", "programme", "arguments", "logo", "menu",
     "appareils"}]. La liste est demandée à Windows (il doit tourner) si `actualiser`, sinon relue."""
     c = config()
@@ -927,7 +1031,7 @@ def programmes(actualiser=False):
         p = subprocess.Popen(commande_rdp(c, accueil=False, extra=[f"/drive:aetheros,{PARTAGE}", "/app:program:powershell.exe,cmd:-NoProfile "
                                               "-WindowStyle Hidden -ExecutionPolicy Bypass -File \\\\tsclient\\aetheros\\liste.ps1"]),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        fin = time.time() + float(os.environ.get("AETHEROS_LISTE_DELAI", "90"))
+        fin = time.time() + (delai or float(os.environ.get("AETHEROS_LISTE_DELAI", "90")))
         while time.time() < fin and not os.path.exists(fichier) and p.poll() is None:
             time.sleep(0.3)
         time.sleep(0.2)
@@ -1083,11 +1187,74 @@ def lancer(fichier, installation=False):
     journal(f"installation de {nom} dans Windows")
     if actif() and conteneur() != "running":
         avertir(f"Windows démarre pour installer {nom}…")
-    code = rdp([f"/drive:aetheros,{dossier}", f"/app:program:{programme},name:{nom}"], config().get("usb") or [], accueil=False)
-    if code == 0:
+    tout = dossier_a_emporter(fichier)
+    shutil.rmtree(OUTIL, ignore_errors=True)
+    os.makedirs(OUTIL, exist_ok=True)
+    with open(os.path.join(OUTIL, "installe.ps1"), "w", encoding="utf-8-sig", newline="\r\n") as f:
+        f.write(INSTALLE_PS1.replace("@NOM@", nom.replace("'", "''")).replace("@TOUT@", "$true" if tout else "$false"))
+    # sans liste d'avant, tout ce que Windows contient déjà passerait pour nouveau : on la lui demande d'abord
+    connu = os.path.exists(os.path.join(PARTAGE, "programmes.json"))
+    if not connu:
         with open(os.devnull, "w") as rien, contextlib.redirect_stdout(rien), contextlib.redirect_stderr(rien):
-            programmes(True)
-    return code
+            connu = programmes(True, 40) is not None
+    avant = {e["id"] for e in programmes() or []}
+    code = rdp([f"/drive:aetheros,{dossier}", f"/drive:outil,{OUTIL}",
+                "/app:program:powershell.exe,cmd:-NoProfile -ExecutionPolicy Bypass -File \\\\tsclient\\outil\\installe.ps1"],
+               config().get("usb") or [], accueil=False)
+    if code != 0:
+        return code
+    try:
+        with open(os.path.join(OUTIL, "erreur.txt"), encoding="utf-8-sig") as f:
+            motif = " ".join(f.read().split())[:300]
+        journal(f"installation de {nom} : {motif}")
+        print(f"L'installation n'a pas pu se lancer dans Windows : {motif}", file=sys.stderr)
+        return 1
+    except OSError:
+        pass
+    with open(os.devnull, "w") as rien, contextlib.redirect_stdout(rien), contextlib.redirect_stderr(rien):
+        apres = programmes(True) or []
+        # ce que l'installation a ajouté va tout de suite au menu, avec les appareils confiés
+        neufs = [e for e in apres if connu and e["id"] not in avant and not e["menu"]]
+        for e in neufs:
+            logiciel(e["id"], config().get("usb") or [])
+    if neufs:
+        avertir(" et ".join(e["nom"] for e in neufs[:3]) + (" est" if len(neufs) == 1 else " sont")
+                + " dans le menu d'AetherOS.")
+        journal("mis au menu après installation : " + ", ".join(e["nom"] for e in neufs))
+    print(json.dumps({"ajoutes": [e["nom"] for e in neufs]}, ensure_ascii=False))
+    return 0
+
+
+def dossier_a_emporter(fichier):
+    """Faut-il copier dans Windows tout le dossier de l'installateur ? Oui quand c'est visiblement le sien :
+    ni un dossier personnel (Téléchargements, Bureau…), ni trop gros."""
+    dossier = os.path.realpath(os.path.dirname(fichier))
+    maison = os.path.realpath(os.path.expanduser("~"))
+    communs = {maison, "/", os.path.realpath("/tmp")}
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(maison, ".config"), "user-dirs.dirs"),
+                  encoding="utf-8") as f:
+            for ligne in f:
+                m = re.match(r'\s*XDG_\w+_DIR="(.*)"', ligne)
+                if m:
+                    communs.add(os.path.realpath(m.group(1).replace("$HOME", maison)))
+    except OSError:
+        pass
+    for nom in ("Téléchargements", "Downloads", "Bureau", "Desktop", "Documents"):
+        communs.add(os.path.realpath(os.path.join(maison, nom)))
+    if dossier in communs or os.path.ismount(dossier):
+        return False
+    poids = nombre = 0
+    for racine, _, fichiers in os.walk(dossier):
+        for f in fichiers:
+            nombre += 1
+            try:
+                poids += os.lstat(os.path.join(racine, f)).st_size
+            except OSError:
+                pass
+            if nombre > 5000 or poids > 4 * GO:
+                return False
+    return True
 
 
 def usb():
@@ -1113,7 +1280,7 @@ def supprimer():
 def main():
     p = argparse.ArgumentParser(description="Mode Windows intégré d'AetherOS")
     sous = p.add_subparsers(dest="action", required=True)
-    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer", "veille", "repos"):
+    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer", "veille", "repos", "guet"):
         sous.add_parser(nom)
     g = sous.add_parser("programmes")
     g.add_argument("--actualiser", action="store_true")
@@ -1174,6 +1341,8 @@ def main():
         return fond(a.choix == "oui")
     if a.action == "activer":
         return activer(a.choix == "oui")
+    if a.action == "guet":
+        return guet()
     if a.action == "repos":
         return repos()
     return {"demarrer": demarrer, "arreter": arreter, "usb": usb, "supprimer": supprimer, "veille": veille}[a.action]()

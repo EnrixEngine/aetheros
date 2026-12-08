@@ -3048,6 +3048,13 @@ ApplicationWindow {
             readonly property var items: win.d.windows.items || []
             readonly property var mode: win.d.windows.mode || {}
             property string asking: ""
+            // l'installation dure une demi-heure : la page se relit toute seule pour dire quand Windows est prêt
+            Timer {
+                objectName: "windowsSuiviInstallation"
+                interval: 8000; repeat: true
+                running: win.visible && mode.etat === "installation"
+                onTriggered: backend.refresh("windows")
+            }
             Card {
                 SettingRow {
                     last: true

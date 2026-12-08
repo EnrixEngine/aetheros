@@ -1316,9 +1316,10 @@ ApplicationWindow {
                     id: cadre
                     readonly property Item v: win.e.vue === "icones" ? grille : liste
                     visible: backend.plusieurs && !win.e.chargement
-                    x: v.x
+                    // il déborde sur les marges du volet : on peut partir du bord, à gauche des pictogrammes comme à droite
+                    x: -dossierVue.anchors.leftMargin
                     y: v.y
-                    width: v.width - 14                       // la barre de défilement reste libre
+                    width: parent.width + dossierVue.anchors.leftMargin + dossierVue.anchors.rightMargin
                     height: parent.height - v.y
                     acceptedButtons: Qt.LeftButton
                     preventStealing: true
@@ -1352,6 +1353,9 @@ ApplicationWindow {
                         return pris
                     }
                     onPressed: (mouse) => {
+                        // la barre de défilement, quand il y en a une, reste à elle
+                        var bord = cadre.mapToItem(v, mouse.x, mouse.y).x
+                        if (v.interactive && bord > v.width - 14 && bord <= v.width) { mouse.accepted = false; return }
                         var i = rangEn(mouse.x, mouse.y)
                         var item = i >= 0 ? v.itemAtIndex(i) : null
                         if (item) {
