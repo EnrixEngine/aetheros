@@ -3063,7 +3063,7 @@ ApplicationWindow {
                                                    : mode.fond === true ? "Il démarre en arrière-plan à l'ouverture de session"
                                                    : "Il démarre quand on ouvre un de ses logiciels, et s'éteint tout seul à la fermeture")
                        : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
-                       : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire et 64 Go de disque au départ, réglables ensuite)")
+                       : (mode.manque ? mode.manque : "Logiciels de périphériques, pilotes, anti-triche : un Windows 11 allégé dans une machine virtuelle, éteint tant qu'il ne sert pas (4 Go de mémoire et 64 Go de disque au départ, réglables ensuite)")
                     glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
                     glyphTint: mode.etat === "pret" ? win.good : win.inkSoft
                     Pill { visible: mode.etat === "absent" && !mode.manque; text: "Installer"; primary: true; onClicked: asking = "mode" }
@@ -3216,7 +3216,7 @@ ApplicationWindow {
                     visible: ligneUsb.visible
                     title: "Logiciels et jeux de Windows"
                     sub: auMenu.length ? auMenu.map(function (l) { return l.nom }).join(", ") + " : dans le menu d'AetherOS"
-                                       : "Aucun. Installez le logiciel dans le bureau Windows, puis ajoutez-le ici : il s'ouvrira depuis le menu d'AetherOS"
+                                       : "Aucun. Installez un logiciel d'ici, sans voir Windows : il s'ouvrira ensuite depuis le menu d'AetherOS"
                     Pill { objectName: "windowsLogicielsChoisir"; visible: asking !== "logiciels"; text: "Choisir"; onClicked: asking = "logiciels" }
                 }
                 ColumnLayout {
@@ -3231,7 +3231,7 @@ ApplicationWindow {
                     SettingRow {
                         visible: ligneLogiciels.liste.length === 0
                         title: "Aucun logiciel trouvé dans Windows"
-                        sub: "Installez-le dans le bureau Windows : il apparaîtra ici à sa fermeture"
+                        sub: "« Installer un logiciel… » ci-dessous : il apparaîtra ici une fois installé"
                     }
                     Repeater {
                         model: ligneLogiciels.liste
@@ -3291,9 +3291,10 @@ ApplicationWindow {
                     }
                     SettingRow {
                         title: ""
-                        sub: "La liste vient du menu Démarrer de Windows. Elle se met à jour quand vous fermez le bureau Windows"
+                        sub: "Choisissez l'installateur du logiciel (.exe ou .msi) : il s'ouvre seul, sans le bureau de Windows, et le logiciel apparaît ici ensuite"
                         Pill { text: "Fermer"; onClicked: asking = "" }
-                        Pill { objectName: "windowsLogicielsActualiser"; text: "Actualiser"; primary: true; onClicked: backend.windowsPrograms() }
+                        Pill { objectName: "windowsLogicielsActualiser"; text: "Actualiser"; onClicked: backend.windowsPrograms() }
+                        Pill { objectName: "windowsLogicielInstaller"; text: "Installer un logiciel…"; primary: true; onClicked: backend.windowsInstallSoftware() }
                     }
                 }
                 SettingRow {
@@ -3306,12 +3307,22 @@ ApplicationWindow {
                     Toggle { objectName: "windowsActif"; on: mode.actif !== false; onToggled: value => backend.windowsEnabled(value) }
                 }
                 SettingRow {
+                    id: ligneAntivirus
+                    objectName: "windowsAntivirusLigne"
+                    property bool garde: false
+                    visible: asking === "mode"
+                    title: "Antivirus de Windows"
+                    sub: garde ? "Gardé : Windows est plus lourd, mais il examine ce que vous y installez"
+                               : "Coupé : Windows est plus léger. À garder si vous y installez des logiciels dont vous n'êtes pas sûr"
+                    Toggle { objectName: "windowsAntivirus"; on: ligneAntivirus.garde; onToggled: value => ligneAntivirus.garde = value }
+                }
+                SettingRow {
                     visible: asking === "mode"
                     last: true
                     title: "Licence et conditions de Microsoft"
                     sub: "Windows 11 est téléchargé depuis Microsoft. Son activation (clé de licence) et l'acceptation de ses conditions sont à votre charge."
                     Pill { text: "Annuler"; onClicked: asking = "" }
-                    Pill { text: "J'accepte, installer"; primary: true; onClicked: { asking = ""; backend.windowsMode("installer") } }
+                    Pill { objectName: "windowsInstaller"; text: "J'accepte, installer"; primary: true; onClicked: { asking = ""; backend.windowsInstall(ligneAntivirus.garde) } }
                 }
             }
             Caption { text: "Programmes préparés"; Layout.leftMargin: 4 }

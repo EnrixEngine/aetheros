@@ -2972,6 +2972,30 @@ class Backend(QObject):
                   fail="Le réglage n'a pas pu être changé.")
 
     @Slot(bool)
+    def windowsInstall(self, antivirus):
+        """Installe le mode Windows : un Windows allégé, avec ou sans son antivirus."""
+        self._on_said("Préparation du mode Windows…", "info")
+        self._act("windows", ["aetheros-mode-windows", "installer", "--antivirus", "oui" if antivirus else "non"],
+                  ok="Windows s'installe en arrière-plan (30 à 60 minutes).", fail="Le mode Windows n'a pas pu être préparé.", timeout=3600)
+
+    @Slot()
+    def windowsInstallSoftware(self):
+        """Choisit l'installateur d'un logiciel et le lance dans Windows, dans sa seule fenêtre."""
+        def job():
+            chemin = choisir_fichier("ouvrir", "Choisir l'installateur du logiciel", sh(["xdg-user-dir", "DOWNLOAD"])[1] or HOME, "",
+                                     [("Installateurs Windows", ["*.exe", "*.msi"])])
+            if not chemin:
+                return
+            self._said.emit("Windows démarre pour l'installation…", "info")
+            code, _, err = sh(["aetheros-mode-windows", "installer-logiciel", chemin], 7200)
+            if code != 0:
+                self._said.emit(err.splitlines()[-1] if err else "L'installation n'a pas pu être lancée dans Windows.", "bad")
+            else:
+                self._said.emit("Installation terminée : activez le logiciel dans la liste pour le mettre au menu.", "ok")
+            self._load("windows")
+        self._thread(job)
+
+    @Slot(bool)
     def windowsEnabled(self, oui):
         """Désactivé, le mode Windows s'arrête et ne démarre plus du tout (rien n'est effacé)."""
         self._act("windows", ["aetheros-mode-windows", "activer", "oui" if oui else "non"], timeout=200,

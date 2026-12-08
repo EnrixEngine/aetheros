@@ -10,7 +10,13 @@ FreeRDP), et le dossier personnel est accessible depuis Windows.
 Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, identifiants en 0600).
 
     aetheros-mode-windows etat                 état (JSON) : absent, installation, pret, arrete
-    aetheros-mode-windows installer [--ram 4G] [--disque 64G] [--processeurs 2]
+    aetheros-mode-windows installer [--ram 4G] [--disque 64G] [--processeurs 2] [--antivirus oui|non]
+                                               un Windows allégé (ni applications fournies, ni indexation, ni
+                                               mises à jour automatiques) ; sans son antivirus, sauf demande
+    aetheros-mode-windows installer-logiciel <fichier.exe>
+                                               lance l'installateur d'un logiciel dans Windows, dans sa seule
+                                               fenêtre, avec les appareils confiés ; la liste des logiciels
+                                               est relue à la fin
     aetheros-mode-windows regler [--ram 8G] [--processeurs 4] [--disque 128G] [--garde oui|non]
                                                change les ressources données à Windows (il redémarre)
     aetheros-mode-windows demarrer | arreter
@@ -62,6 +68,35 @@ reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services" /v 
 reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp" /v UserAuthentication /t REG_DWORD /d 0 /f
 """
 
+# Un Windows qui ne sert qu'à quelques logiciels, en arrière-plan : on lui retire ce qui pèse. Chaque ligne
+# est sans effet si Windows la refuse ; rien ici ne touche à la licence ni à l'activation.
+OEM_LEGER = r"""
+rem AetherOS : un Windows au plus leger
+sc config WSearch start= disabled
+sc stop WSearch
+sc config SysMain start= disabled
+sc stop SysMain
+sc config DiagTrack start= disabled
+sc stop DiagTrack
+powercfg /h off
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" /v NoAutoUpdate /t REG_DWORD /d 1 /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection" /v AllowTelemetry /t REG_DWORD /d 0 /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent" /v DisableWindowsConsumerFeatures /t REG_DWORD /d 1 /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\OneDrive" /v DisableFileSyncNGSC /t REG_DWORD /d 1 /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Dsh" /v AllowNewsAndInterests /t REG_DWORD /d 0 /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search" /v AllowCortana /t REG_DWORD /d 0 /f
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects" /v VisualFXSetting /t REG_DWORD /d 2 /f
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v OneDrive /f
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$g='Xbox|Bing|Zune|Solitaire|Clipchamp|Teams|OutlookForWindows|Copilot|Todos|FeedbackHub|GetHelp|Getstarted|People|YourPhone|WindowsMaps|PowerAutomate|QuickAssist|StickyNotes|DevHome|Family|GamingApp|549981C3F5F10|WindowsAlarms|SoundRecorder|Paint|ScreenSketch|Photos|WindowsCamera|MicrosoftOfficeHub|LinkedIn|Widgets|WebExperience'; Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -match $g } | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue; Get-AppxPackage -AllUsers | Where-Object { $_.Name -match $g } | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue"
+"""
+# L'antivirus de Windows examine chaque fichier ouvert : c'est ce qui pèse le plus. Windows peut refuser de
+# le couper (protection contre les falsifications) ; on le demande par les voies prévues, sans forcer.
+OEM_SANS_ANTIVIRUS = r"""
+rem AetherOS : antivirus de Windows coupe (choix de l'utilisateur)
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /v DisableAntiSpyware /t REG_DWORD /d 1 /f
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection" /v DisableRealtimeMonitoring /t REG_DWORD /d 1 /f
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue"
+"""
 
 GO = 1024 ** 3
 RESERVE_MEMOIRE = 4         # sécurité : ce qui reste toujours à AetherOS, en Go (ou un quart de la mémoire, si c'est plus)
@@ -628,18 +663,18 @@ def regler(ram, processeurs, disque, garde):
     return 0
 
 
-def installer(ram, disque, processeurs):
+def installer(ram, disque, processeurs, antivirus=False):
     manque = prerequis()
     if manque:
         print(manque, file=sys.stderr)
         return 2
     c = config() or {"utilisateur": "aether", "mot_de_passe": secrets.token_urlsafe(12)}
-    c.update(ram=ram, disque=disque, processeurs=processeurs)
+    c.update(ram=ram, disque=disque, processeurs=processeurs, antivirus=bool(antivirus))
     ecrire_config(c)
     for sous in ("disque", "oem"):
         os.makedirs(os.path.join(DOSSIER, sous), exist_ok=True)
     with open(os.path.join(DOSSIER, "oem", "install.bat"), "w", encoding="utf-8", newline="\r\n") as f:
-        f.write(OEM)
+        f.write(OEM + OEM_LEGER + ("" if antivirus else OEM_SANS_ANTIVIRUS))
     if conteneur():
         return demarrer()
     print("Téléchargement de l'outil de machine virtuelle…", flush=True)
@@ -691,14 +726,15 @@ def arreter():
     return subprocess.call(["podman", "stop", "-t", "120", NOM])
 
 
-def commande_rdp(c, extra):
+def commande_rdp(c, extra, accueil=True):
     return [freerdp(), f"/v:127.0.0.1:{RDP}", f"/u:{c['utilisateur']}", f"/p:{c['mot_de_passe']}",
             "/cert:ignore", "+clipboard", "/sound:sys:pulse", "/microphone:sys:pulse", "/dynamic-resolution",
-            "/wm-class:aetheros-windows", f"/drive:Accueil,{os.path.expanduser('~')}"] + extra
+            "/wm-class:aetheros-windows"] + ([f"/drive:Accueil,{os.path.expanduser('~')}"] if accueil else []) + extra
 
 
-def rdp(extra, appareils=()):
-    """Ouvre une fenêtre de Windows. Les appareils nommés lui sont donnés le temps qu'elle est ouverte."""
+def rdp(extra, appareils=(), accueil=True):
+    """Ouvre une fenêtre de Windows. Les appareils nommés lui sont donnés le temps qu'elle est ouverte.
+    Sans `accueil`, Windows ne voit pas le dossier personnel pendant ce temps."""
     c = config()
     if not c.get("installe") and not windows_pret():
         print("Windows n'est pas encore installé.", file=sys.stderr)
@@ -713,7 +749,7 @@ def rdp(extra, appareils=()):
     marque = os.path.join(SUIVI, f"fenetre.{os.getpid()}")
     open(marque, "w").close()
     try:
-        return subprocess.call(commande_rdp(c, extra))
+        return subprocess.call(commande_rdp(c, extra, accueil))
     finally:
         rendre(pris)
         try:
@@ -826,7 +862,7 @@ def programmes(actualiser=False):
         except OSError:
             pass
         # un PowerShell sans fenêtre, dans une session à part ; on n'attend pas que Windows la referme
-        p = subprocess.Popen(commande_rdp(c, [f"/drive:aetheros,{PARTAGE}", "/app:program:powershell.exe,cmd:-NoProfile "
+        p = subprocess.Popen(commande_rdp(c, accueil=False, extra=[f"/drive:aetheros,{PARTAGE}", "/app:program:powershell.exe,cmd:-NoProfile "
                                               "-WindowStyle Hidden -ExecutionPolicy Bypass -File \\\\tsclient\\aetheros\\liste.ps1"]),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         fin = time.time() + float(os.environ.get("AETHEROS_LISTE_DELAI", "90"))
@@ -931,7 +967,8 @@ def ouvrir(ident):
     app = f"/app:program:{e['programme']},name:{e['nom'].replace(',', ' ')}"
     if e.get("arguments"):
         app += f",cmd:{e['arguments']}"
-    code = rdp([app], e.get("appareils") or [])
+    # le logiciel d'un périphérique n'a pas besoin des fichiers personnels : Windows ne les voit pas ici
+    code = rdp([app], e.get("appareils") or [], accueil=False)
     journal(f"fermeture de {e['nom']}, code {code}")
     return code
 
@@ -970,14 +1007,25 @@ def veille():
     return demarrer()
 
 
-def lancer(fichier):
+def lancer(fichier, installation=False):
+    """Ouvre un programme Windows (un fichier d'ici) dans sa fenêtre. `installation` : c'est l'installateur
+    d'un logiciel, qui peut avoir besoin des appareils confiés ; la liste des logiciels est relue ensuite."""
     fichier = os.path.abspath(fichier)
     if not os.path.isfile(fichier):
         print("Fichier introuvable.", file=sys.stderr)
         return 2
     dossier, nom = os.path.split(fichier)
     programme = f"\\\\tsclient\\aetheros\\{nom}"
-    return rdp([f"/drive:aetheros,{dossier}", f"/app:program:{programme},name:{nom}"])
+    if not installation:
+        return rdp([f"/drive:aetheros,{dossier}", f"/app:program:{programme},name:{nom}"])
+    journal(f"installation de {nom} dans Windows")
+    if actif() and conteneur() != "running":
+        avertir(f"Windows démarre pour installer {nom}…")
+    code = rdp([f"/drive:aetheros,{dossier}", f"/app:program:{programme},name:{nom}"], config().get("usb") or [], accueil=False)
+    if code == 0:
+        with open(os.devnull, "w") as rien, contextlib.redirect_stdout(rien), contextlib.redirect_stderr(rien):
+            programmes(True)
+    return code
 
 
 def usb():
@@ -1019,6 +1067,8 @@ def main():
     i.add_argument("--ram", default="4G")
     i.add_argument("--disque", default="64G")
     i.add_argument("--processeurs", default=str(max(2, min(4, (os.cpu_count() or 4) // 2))))
+    i.add_argument("--antivirus", choices=["oui", "non"], default="non")
+    sous.add_parser("installer-logiciel").add_argument("fichier")
     r = sous.add_parser("regler")
     r.add_argument("--ram")
     r.add_argument("--processeurs")
@@ -1033,7 +1083,9 @@ def main():
         print(json.dumps(etat(), ensure_ascii=False))
         return 0
     if a.action == "installer":
-        return installer(a.ram, a.disque, a.processeurs)
+        return installer(a.ram, a.disque, a.processeurs, a.antivirus == "oui")
+    if a.action == "installer-logiciel":
+        return lancer(a.fichier, True)
     if a.action == "regler":
         return regler(a.ram, a.processeurs, a.disque, None if a.garde is None else a.garde == "oui")
     if a.action == "confier":

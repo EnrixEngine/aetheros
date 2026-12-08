@@ -106,10 +106,16 @@ grep -q '^\[Default Applications\]$' /etc/xdg/mimeapps.list || printf '[Default 
 sed -i '/^inode\/directory=/d' /etc/xdg/mimeapps.list
 sed -i '0,/^\[Default Applications\]$/s//[Default Applications]\ninode\/directory=aetheros-fichiers.desktop;org.kde.dolphin.desktop;/' /etc/xdg/mimeapps.list
 grep -q '^inode/directory=aetheros-fichiers.desktop' /etc/xdg/mimeapps.list
-# --- Une archive (.zip, .tar.gz, .7z, .rar) s'ouvre dans Fichiers comme un dossier ; Ark reste en second choix.
+# --- Une archive (.zip, .tar.gz, .7z, .rar) s'ouvre dans Fichiers comme un dossier. Ark, l'outil de KDE, ne
+# se montre plus nulle part (ni menu, ni « Ouvrir avec », ni choix laissé dans les réglages d'un compte).
+for f in /usr/share/applications/org.kde.ark*.desktop; do
+    [ -f "$f" ] || continue
+    sed -i '/^NoDisplay=/d; /^Hidden=/d; 0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nHidden=true/' "$f"
+    grep -q '^Hidden=true$' "$f"
+done
 for genre in application/zip application/x-zip-compressed application/x-tar application/x-compressed-tar application/x-xz-compressed-tar application/x-bzip2-compressed-tar application/x-bzip-compressed-tar application/x-zstd-compressed-tar application/x-7z-compressed application/vnd.rar application/x-rar application/x-rar-compressed; do
     sed -i "\\#^$genre=#d" /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list 2>/dev/null || true
-    sed -i "0,/^\\[Default Applications\\]\$/s##[Default Applications]\\n$genre=aetheros-fichiers.desktop;org.kde.ark.desktop;#" /etc/xdg/mimeapps.list
+    sed -i "0,/^\\[Default Applications\\]\$/s##[Default Applications]\\n$genre=aetheros-fichiers.desktop;#" /etc/xdg/mimeapps.list
 done
 grep -q '^application/zip=aetheros-fichiers.desktop' /etc/xdg/mimeapps.list
 command -v bsdtar >/dev/null || echo "ATTENTION : bsdtar absent, les .7z et .rar ne s'ouvriront pas dans Fichiers"
