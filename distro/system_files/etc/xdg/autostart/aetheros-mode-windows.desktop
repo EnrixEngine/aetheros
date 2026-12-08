@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - Windows prêt en arrière-plan
+Exec=/usr/bin/aetheros-mode-windows veille
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2

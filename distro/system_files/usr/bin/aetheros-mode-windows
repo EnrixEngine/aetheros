@@ -17,9 +17,18 @@ Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, ident
     aetheros-mode-windows bureau               le bureau Windows dans une fenêtre
     aetheros-mode-windows lancer <fichier.exe>  un programme Windows dans sa propre fenêtre
     aetheros-mode-windows usb                  liste les appareils USB branchés et ceux confiés à Windows
-    aetheros-mode-windows confier [vvvv:pppp …] la liste complète des appareils confiés à Windows (aucun : tout
-                                               reprendre). Windows redémarre ; un appareil confié quitte
-                                               AetherOS tant que Windows tourne et lui revient à son arrêt.
+    aetheros-mode-windows confier [vvvv:pppp …] la liste complète des appareils que Windows a le droit de prendre
+                                               (aucun : tout reprendre). Windows redémarre. Un appareil confié
+                                               reste à AetherOS ; il passe à Windows le temps qu'un logiciel
+                                               qui en a besoin (ou le bureau Windows) est ouvert.
+    aetheros-mode-windows programmes [--actualiser]   les logiciels installés dans Windows (JSON)
+    aetheros-mode-windows logiciel <id> [--appareil vvvv:pppp …] [--retirer]
+                                               met un logiciel de Windows dans le menu d'AetherOS, avec les
+                                               appareils qu'il lui faut
+    aetheros-mode-windows ouvrir <id>          ouvre ce logiciel dans sa fenêtre ; ses appareils passent à
+                                               Windows et reviennent à AetherOS à sa fermeture
+    aetheros-mode-windows fond oui|non         Windows prêt en arrière-plan dès l'ouverture de session
+    aetheros-mode-windows veille               (ouverture de session) démarre Windows en arrière-plan s'il le faut
     aetheros-mode-windows supprimer            efface la machine virtuelle et son disque
 """
 import argparse
@@ -60,6 +69,41 @@ USB_REGLES = os.environ.get("AETHEROS_USB_REGLES", "/etc/udev/rules.d/70-aethero
 USB_ADMIN = os.environ.get("AETHEROS_USB_ADMIN", "/usr/libexec/aetheros-usb-windows")
 USB_ID = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
 USB_MAXI = 8
+QMP = int(os.environ.get("AETHEROS_QMP_PORT", "7149"))     # moniteur de la machine virtuelle, sur cet ordinateur seulement
+PARTAGE = os.path.join(DOSSIER, "partage")                 # dossier vu par Windows le temps de lister ses logiciels
+LOGOS = os.path.join(DOSSIER, "logos")
+LANCEURS = os.path.expanduser("~/.local/share/applications")
+JOURNAL = os.path.expanduser("~/.cache/aetheros/mode-windows.log")
+SUIVI = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "aetheros-windows")
+ID_LOGICIEL = re.compile(r"^[0-9a-f]{12}$")
+# Lancé dans Windows (PowerShell) : les logiciels du menu Démarrer, leur chemin et leur logo.
+LISTE_PS1 = r"""$ErrorActionPreference = 'SilentlyContinue'
+$sortie = '\\tsclient\aetheros'
+Add-Type -AssemblyName System.Drawing
+New-Item -ItemType Directory -Force -Path "$sortie\logos" | Out-Null
+$shell = New-Object -ComObject WScript.Shell
+$sha = New-Object System.Security.Cryptography.SHA1Managed
+$vus = @{}
+$liste = @()
+$dossiers = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
+foreach ($d in $dossiers) {
+  Get-ChildItem -Path $d -Recurse -Filter *.lnk | ForEach-Object {
+    $l = $shell.CreateShortcut($_.FullName)
+    $cible = $l.TargetPath
+    if (-not $cible -or -not $cible.ToLower().EndsWith('.exe') -or -not (Test-Path $cible)) { return }
+    $cle = $cible.ToLower()
+    if ($vus.ContainsKey($cle) -or $cle.StartsWith($env:windir.ToLower())) { return }
+    if ($_.BaseName -match 'uninstall|desinstall|d.sinstall') { return }
+    $vus[$cle] = $true
+    $id = [System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($cle))).Replace('-', '').Substring(0, 12).ToLower()
+    try { [System.Drawing.Icon]::ExtractAssociatedIcon($cible).ToBitmap().Save("$sortie\logos\$id.png", [System.Drawing.Imaging.ImageFormat]::Png) } catch {}
+    $liste += [pscustomobject]@{ id = $id; nom = $_.BaseName; programme = $cible; arguments = $l.Arguments }
+  }
+}
+$json = ConvertTo-Json -InputObject @($liste) -Compress
+[System.IO.File]::WriteAllText("$sortie\programmes.tmp", $json, (New-Object System.Text.UTF8Encoding($false)))
+Move-Item -Force "$sortie\programmes.tmp" "$sortie\programmes.json"
+"""
 
 
 def sh(cmd, timeout=60):
@@ -219,6 +263,154 @@ def appareils_usb(c=None):
     return sorted(vus.values(), key=lambda a: (not a["confie"], a["nom"].lower()))
 
 
+def journal(texte):
+    """Ce qui se passe avec la machine virtuelle et ses appareils, pour comprendre un essai raté.
+    Jamais d'identifiants ni de mot de passe ici."""
+    try:
+        os.makedirs(os.path.dirname(JOURNAL), exist_ok=True)
+        if os.path.exists(JOURNAL) and os.path.getsize(JOURNAL) > 400000:
+            os.replace(JOURNAL, JOURNAL + ".1")
+        with open(JOURNAL, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + texte + "\n")
+    except OSError:
+        pass
+
+
+def qmp(commandes, delai=5):
+    """Parle au moniteur de la machine virtuelle (QMP). Rend une réponse par commande, ou None s'il ne
+    répond pas (machine arrêtée, ou créée sans appareil confié)."""
+    try:
+        with socket.create_connection(("127.0.0.1", QMP), timeout=delai) as s:
+            f = s.makefile("rwb")
+
+            def reponse():
+                while True:
+                    ligne = f.readline()
+                    if not ligne:
+                        raise OSError("moniteur fermé")
+                    message = json.loads(ligne)
+                    if "event" not in message:          # les événements arrivent n'importe quand
+                        return message
+            reponse()                                   # le mot d'accueil
+            rendues = []
+            for commande in [{"execute": "qmp_capabilities"}] + list(commandes):
+                f.write(json.dumps(commande).encode() + b"\r\n")
+                f.flush()
+                rendues.append(reponse())
+            return rendues[1:]
+    except (OSError, ValueError):
+        return None
+
+
+def nom_qmp(ident):
+    return "aetheros-" + ident.replace(":", "-")
+
+
+def chez_windows():
+    """Les appareils que Windows tient en ce moment."""
+    r = qmp([{"execute": "qom-list", "arguments": {"path": "/machine/peripheral"}}])
+    if not r or "return" not in r[0]:
+        return []
+    noms = {e.get("name") for e in r[0]["return"]}
+    return [i for i in ((config().get("usb")) or []) if nom_qmp(i) in noms]
+
+
+def donner(ident):
+    """L'appareil passe à Windows (il quitte AetherOS). Vrai si Windows l'a."""
+    if ident in chez_windows():
+        return True
+    fabricant, produit = (int(x, 16) for x in ident.split(":"))
+    r = qmp([{"execute": "device_add", "arguments": {"driver": "usb-host", "id": nom_qmp(ident),
+                                                      "vendorid": fabricant, "productid": produit}}])
+    fait = bool(r) and "return" in r[0]
+    journal(f"appareil {ident} donné à Windows" if fait else
+            f"appareil {ident} : Windows ne l'a pas pris ({'moniteur muet' if not r else r[0].get('error', {}).get('desc', '?')})")
+    return fait
+
+
+def reprendre(ident):
+    """L'appareil revient à AetherOS."""
+    r = qmp([{"execute": "device_del", "arguments": {"id": nom_qmp(ident)}}])
+    fait = bool(r) and "return" in r[0]
+    journal(f"appareil {ident} rendu à AetherOS" if fait else
+            f"appareil {ident} : pas rendu ({'moniteur muet' if not r else r[0].get('error', {}).get('desc', '?')})")
+    return fait
+
+
+def _marques(ident):
+    """Les fenêtres Windows encore ouvertes qui se servent de cet appareil (une marque par fenêtre)."""
+    vivantes = []
+    try:
+        noms = os.listdir(SUIVI)
+    except OSError:
+        noms = []
+    for nom in noms:
+        qui, _, pid = nom.rpartition(".")
+        if qui != ident.replace(":", "-") or not pid.isdigit():
+            continue
+        try:
+            os.kill(int(pid), 0)
+            vivantes.append(nom)
+        except ProcessLookupError:
+            try:
+                os.remove(os.path.join(SUIVI, nom))
+            except OSError:
+                pass
+        except PermissionError:
+            vivantes.append(nom)
+    return vivantes
+
+
+def prendre(idents):
+    """Avant d'ouvrir une fenêtre Windows : lui donne ses appareils. Rend ceux qu'il faudra rendre."""
+    c = config()
+    connus = {u["id"]: u for u in appareils_usb(c)}
+    voulus = [i for i in idents if i in (c.get("usb") or []) and connus.get(i, {}).get("noeuds")]
+    if not voulus:
+        return []
+    if any(n not in (c.get("usb_noeuds") or []) for i in voulus for n in connus[i]["noeuds"]):
+        # rebranché depuis le démarrage de Windows : sa place sur le bus a changé, la machine ne le voit pas
+        journal("appareil rebranché : la machine virtuelle est recréée")
+        avertir("Windows redémarre pour retrouver " + connus[voulus[0]]["nom"] + "…")
+        if recreer(c, dict(c), "running") != 0 or not attendre_windows():
+            return []
+    pris = []
+    os.makedirs(SUIVI, mode=0o700, exist_ok=True)
+    for i in voulus:
+        if donner(i):
+            open(os.path.join(SUIVI, f"{i.replace(':', '-')}.{os.getpid()}"), "w").close()
+            pris.append(i)
+    return pris
+
+
+def rendre(idents):
+    """À la fermeture d'une fenêtre Windows : ses appareils reviennent à AetherOS, sauf si une autre
+    fenêtre s'en sert encore."""
+    for i in idents:
+        try:
+            os.remove(os.path.join(SUIVI, f"{i.replace(':', '-')}.{os.getpid()}"))
+        except OSError:
+            pass
+        if not _marques(i):
+            reprendre(i)
+
+
+def avertir(texte):
+    try:
+        subprocess.Popen(["notify-send", "-a", "Windows", "-i", "application-x-ms-dos-executable", "Mode Windows", texte],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def attendre_windows(essais=90):
+    for _ in range(essais):                  # Windows met un moment à accepter les connexions
+        if port_ouvert(RDP):
+            return True
+        time.sleep(2)
+    return False
+
+
 def regles_usb():
     """Les appareils auxquels la règle d'accès du système donne déjà droit."""
     return sorted(set(f"{v}:{p}" for v, p in re.findall(
@@ -257,10 +449,13 @@ def etat():
     else:
         e = "arrete" if c.get("installe") else ("installation" if statut else "absent")
     m, a = machine(), actuel(c)
+    tenus = chez_windows() if statut == "running" and c.get("usb") else []
     return {"etat": e, "manque": prerequis() if e == "absent" else "", "conteneur": statut,
             "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/",
             "ressources": a, "machine": m, "mini": MINI, "profils": profils(m),
-            "usb": [{k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")} for u in appareils_usb(c)],
+            "usb": [dict({k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")}, windows=u["id"] in tenus)
+                    for u in appareils_usb(c)],
+            "logiciels": programmes() or [], "fond": c.get("fond") is not False,
             "limites": {"avec": limites(True, m, a["disque"]), "sans": limites(False, m, a["disque"])}}
 
 
@@ -277,19 +472,31 @@ def commande_conteneur(c, lancee=True):
            "-e", f"USERNAME={c['utilisateur']}", "-e", f"PASSWORD={c['mot_de_passe']}"]
     if langue.startswith("fr"):
         cmd += ["-e", "LANGUAGE=French", "-e", "REGION=fr-FR", "-e", "KEYBOARD=fr-FR"]
-    # Appareils USB confiés : ceux qui sont branchés sont remis à la machine virtuelle. Leur place sur le
-    # bus change à chaque branchement, d'où une machine recréée à chaque démarrage (voir demarrer).
-    presents = [u for u in appareils_usb(c) if u["confie"] and u["noeuds"]]
-    if presents:
+    # Appareils USB confiés : la machine virtuelle voit ceux qui sont branchés, sans les prendre. Ils lui
+    # sont donnés et repris à la demande par son moniteur (donner, reprendre). Leur place sur le bus change
+    # à chaque branchement, d'où une machine recréée à chaque démarrage (voir demarrer).
+    if c.get("usb"):
         # sans cela, la protection SELinux des conteneurs leur interdit les appareils USB
-        cmd += ["--security-opt", "label=disable"]
-        for u in presents:
-            for noeud in u["noeuds"]:
-                cmd += ["--device", noeud]
-        cmd += ["-e", "ARGUMENTS=" + " ".join(
-            "-device usb-host,vendorid=0x{},productid=0x{}".format(*u["id"].split(":")) for u in presents)]
+        cmd += ["--security-opt", "label=disable", "-p", f"127.0.0.1:{QMP}:{QMP}", "-e", f"HOST_PORTS={QMP}",
+                "-e", f"ARGUMENTS=-qmp tcp:0.0.0.0:{QMP},server,wait=off"]
+        for noeud in noeuds_confies(c):
+            cmd += ["--device", noeud]
     cmd.append(IMAGE)
     return cmd
+
+
+def noeuds_confies(c):
+    return [n for u in appareils_usb(c) if u["confie"] for n in u["noeuds"]]
+
+
+def creer(c, lancee=True):
+    """Crée la machine virtuelle et retient les appareils qu'elle voit. Rend le code de podman."""
+    code = subprocess.call(commande_conteneur(c, lancee), stdout=subprocess.DEVNULL)
+    if code == 0 and (c.get("usb") or c.get("usb_noeuds")):
+        c = dict(config() or c, usb_noeuds=noeuds_confies(c))
+        ecrire_config(c)
+    journal(f"machine virtuelle créée ({'lancée' if lancee else 'arrêtée'}), code {code}, appareils visibles : {noeuds_confies(c)}")
+    return code
 
 
 def recreer(c, avant, statut):
@@ -305,7 +512,7 @@ def recreer(c, avant, statut):
         ecrire_config(avant)
         print(err or "La machine virtuelle n'a pas pu être recréée : rien n'a été changé.", file=sys.stderr)
         return 1
-    if subprocess.call(commande_conteneur(c, tournait), stdout=subprocess.DEVNULL) != 0:
+    if creer(c, tournait) != 0:
         print("La machine virtuelle n'a pas pu être recréée.", file=sys.stderr)
         return 1
     return 0
@@ -353,8 +560,8 @@ def confier(idents):
         if code != 0:
             return code
     if voulus:
-        print("Tant que Windows tourne, " + (connus[voulus[0]]["nom"] + " quitte" if len(voulus) == 1 else "ces appareils quittent")
-              + " AetherOS ; à l'arrêt de Windows, " + ("il lui revient." if len(voulus) == 1 else "ils lui reviennent."))
+        print((connus[voulus[0]]["nom"] + " reste" if len(voulus) == 1 else "Ces appareils restent") + " à AetherOS et "
+              + ("passe" if len(voulus) == 1 else "passent") + " à Windows le temps qu'un logiciel qui en a besoin est ouvert.")
     else:
         print("Plus aucun appareil n'est confié à Windows.")
     return 0
@@ -439,14 +646,11 @@ def demarrer():
         # lui sont confiés (leur place sur le bus a pu changer) : on la recrée
         if statut and sh(["podman", "rm", NOM], 120)[0] != 0:
             return 1
-        if subprocess.call(commande_conteneur(c), stdout=subprocess.DEVNULL) != 0:
+        if creer(c) != 0:
             return 1
     elif subprocess.call(["podman", "start", NOM]) != 0:
         return 1
-    for _ in range(90):                      # Windows met un moment à accepter les connexions
-        if port_ouvert(RDP):
-            return 0
-        time.sleep(2)
+    attendre_windows()
     return 0
 
 
@@ -454,17 +658,164 @@ def arreter():
     return subprocess.call(["podman", "stop", "-t", "120", NOM])
 
 
-def rdp(extra):
+def commande_rdp(c, extra):
+    return [freerdp(), f"/v:127.0.0.1:{RDP}", f"/u:{c['utilisateur']}", f"/p:{c['mot_de_passe']}",
+            "/cert:ignore", "+clipboard", "/sound:sys:pulse", "/microphone:sys:pulse", "/dynamic-resolution",
+            "/wm-class:aetheros-windows", f"/drive:Accueil,{os.path.expanduser('~')}"] + extra
+
+
+def rdp(extra, appareils=()):
+    """Ouvre une fenêtre de Windows. Les appareils nommés lui sont donnés le temps qu'elle est ouverte."""
     c = config()
     if not c.get("installe") and not windows_pret():
         print("Windows n'est pas encore installé.", file=sys.stderr)
         return 2
     if demarrer() != 0:
         return 1
-    cmd = [freerdp(), f"/v:127.0.0.1:{RDP}", f"/u:{c['utilisateur']}", f"/p:{c['mot_de_passe']}",
-           "/cert:ignore", "+clipboard", "/sound:sys:pulse", "/microphone:sys:pulse", "/dynamic-resolution",
-           "/wm-class:aetheros-windows", f"/drive:Accueil,{os.path.expanduser('~')}"] + extra
-    return subprocess.call(cmd)
+    pris = prendre(appareils)
+    try:
+        return subprocess.call(commande_rdp(c, extra))
+    finally:
+        rendre(pris)
+
+
+def programmes(actualiser=False):
+    """Les logiciels installés dans Windows : [{"id", "nom", "programme", "arguments", "logo", "menu",
+    "appareils"}]. La liste est demandée à Windows (il doit tourner) si `actualiser`, sinon relue."""
+    c = config()
+    fichier = os.path.join(PARTAGE, "programmes.json")
+    if actualiser:
+        if conteneur() != "running" or not port_ouvert(RDP):
+            print("Windows doit être démarré pour lister ses logiciels.", file=sys.stderr)
+            return None
+        os.makedirs(os.path.join(PARTAGE, "logos"), exist_ok=True)
+        with open(os.path.join(PARTAGE, "liste.ps1"), "w", encoding="utf-8-sig", newline="\r\n") as f:
+            f.write(LISTE_PS1)
+        try:
+            os.remove(fichier)
+        except OSError:
+            pass
+        # un PowerShell sans fenêtre, dans une session à part ; on n'attend pas que Windows la referme
+        p = subprocess.Popen(commande_rdp(c, [f"/drive:aetheros,{PARTAGE}", "/app:program:powershell.exe,cmd:-NoProfile "
+                                              "-WindowStyle Hidden -ExecutionPolicy Bypass -File \\\\tsclient\\aetheros\\liste.ps1"]),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        fin = time.time() + float(os.environ.get("AETHEROS_LISTE_DELAI", "90"))
+        while time.time() < fin and not os.path.exists(fichier) and p.poll() is None:
+            time.sleep(0.3)
+        time.sleep(0.2)
+        if p.poll() is None:
+            p.terminate()
+        if not os.path.exists(fichier):
+            journal("liste des logiciels de Windows : pas de réponse")
+            print("Windows n'a pas donné la liste de ses logiciels.", file=sys.stderr)
+            return None
+    try:
+        with open(fichier, encoding="utf-8-sig") as f:
+            lus = json.load(f)
+    except (OSError, ValueError):
+        lus = []
+    choisis = c.get("logiciels") or {}
+    liste, vus = [], set()
+    for e in (lus if isinstance(lus, list) else []):
+        ident = str(e.get("id", "")) if isinstance(e, dict) else ""
+        if not ID_LOGICIEL.match(ident) or ident in vus or not str(e.get("programme", "")).strip():
+            continue
+        vus.add(ident)
+        logo = os.path.join(PARTAGE, "logos", ident + ".png")
+        liste.append({"id": ident, "nom": " ".join(str(e.get("nom") or "").split())[:80] or ident,
+                      "programme": str(e["programme"]), "arguments": str(e.get("arguments") or ""),
+                      "logo": logo if os.path.isfile(logo) else "", "menu": ident in choisis,
+                      "appareils": list((choisis.get(ident) or {}).get("appareils") or [])})
+    for ident, e in choisis.items():                    # déjà au menu, même si la liste n'a pas été relue
+        if ident not in vus:
+            logo = os.path.join(LOGOS, ident + ".png")
+            liste.append({"id": ident, "nom": e.get("nom", ident), "programme": e.get("programme", ""),
+                          "arguments": e.get("arguments", ""), "logo": logo if os.path.isfile(logo) else "",
+                          "menu": True, "appareils": list(e.get("appareils") or [])})
+    return sorted(liste, key=lambda e: (not e["menu"], e["nom"].lower()))
+
+
+def lanceur(ident):
+    return os.path.join(LANCEURS, f"aetheros-windows-{ident}.desktop")
+
+
+def logiciel(ident, appareils, retirer=False):
+    """Met un logiciel de Windows dans le menu d'AetherOS (ou l'en retire), avec ses appareils."""
+    c = config()
+    if not c or not ID_LOGICIEL.match(ident):
+        print("Logiciel inconnu.", file=sys.stderr)
+        return 2
+    choisis = dict(c.get("logiciels") or {})
+    if retirer:
+        choisis.pop(ident, None)
+        for chemin in (lanceur(ident), os.path.join(LOGOS, ident + ".png")):
+            try:
+                os.remove(chemin)
+            except OSError:
+                pass
+        c["logiciels"] = choisis
+        ecrire_config(c)
+        return 0
+    trouve = next((e for e in programmes() or [] if e["id"] == ident), None)
+    if not trouve:
+        print("Logiciel inconnu : actualisez la liste des logiciels de Windows.", file=sys.stderr)
+        return 2
+    appareils = sorted(set(a.lower() for a in appareils))
+    if any(a not in (c.get("usb") or []) for a in appareils):
+        print("Cet appareil n'est pas confié à Windows.", file=sys.stderr)
+        return 2
+    logo = ""
+    if trouve["logo"]:
+        os.makedirs(LOGOS, exist_ok=True)
+        logo = os.path.join(LOGOS, ident + ".png")
+        if os.path.abspath(trouve["logo"]) != logo:
+            shutil.copyfile(trouve["logo"], logo)
+    choisis[ident] = {"nom": trouve["nom"], "programme": trouve["programme"], "arguments": trouve["arguments"],
+                      "appareils": appareils}
+    c["logiciels"] = choisis
+    ecrire_config(c)
+    os.makedirs(LANCEURS, exist_ok=True)
+    with open(lanceur(ident), "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nType=Application\n"
+                f"Name={trouve['nom']}\nComment=Logiciel Windows\nExec=aetheros-mode-windows ouvrir {ident}\n"
+                f"Icon={logo or 'application-x-ms-dos-executable'}\nCategories=Utility;\nStartupWMClass=aetheros-windows\n"
+                "X-AetherOS-Windows=true\n")
+    return 0
+
+
+def ouvrir(ident):
+    """Ouvre un logiciel de Windows dans sa fenêtre, avec ses appareils."""
+    e = (config().get("logiciels") or {}).get(ident)
+    if not e:
+        print("Logiciel inconnu.", file=sys.stderr)
+        return 2
+    journal(f"ouverture de {e['nom']}")
+    app = f"/app:program:{e['programme']},name:{e['nom'].replace(',', ' ')}"
+    if e.get("arguments"):
+        app += f",cmd:{e['arguments']}"
+    code = rdp([app], e.get("appareils") or [])
+    journal(f"fermeture de {e['nom']}, code {code}")
+    return code
+
+
+def fond(oui):
+    c = config()
+    if not c:
+        print("Le mode Windows n'est pas installé.", file=sys.stderr)
+        return 2
+    c["fond"] = bool(oui)
+    ecrire_config(c)
+    return 0
+
+
+def veille():
+    """À l'ouverture de session : Windows démarre en arrière-plan, sans fenêtre, si un logiciel du menu
+    en dépend et que ce n'est pas désactivé."""
+    c = config()
+    if not c.get("installe") or not c.get("logiciels") or c.get("fond") is False:
+        return 0
+    journal("ouverture de session : Windows démarre en arrière-plan")
+    return demarrer()
 
 
 def lancer(fichier):
@@ -487,6 +838,11 @@ def usb():
 
 
 def supprimer():
+    for ident in list(config().get("logiciels") or {}):
+        try:
+            os.remove(lanceur(ident))
+        except OSError:
+            pass
     sh(["podman", "rm", "-f", "-t", "30", NOM], 180)
     shutil.rmtree(DOSSIER, ignore_errors=True)
     return 0
@@ -495,8 +851,16 @@ def supprimer():
 def main():
     p = argparse.ArgumentParser(description="Mode Windows intégré d'AetherOS")
     sous = p.add_subparsers(dest="action", required=True)
-    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer"):
+    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer", "veille"):
         sous.add_parser(nom)
+    g = sous.add_parser("programmes")
+    g.add_argument("--actualiser", action="store_true")
+    o = sous.add_parser("logiciel")
+    o.add_argument("id")
+    o.add_argument("--appareil", nargs="*")
+    o.add_argument("--retirer", action="store_true")
+    sous.add_parser("ouvrir").add_argument("id")
+    sous.add_parser("fond").add_argument("choix", choices=["oui", "non"])
     i = sous.add_parser("installer")
     i.add_argument("--ram", default="4G")
     i.add_argument("--disque", default="64G")
@@ -523,8 +887,19 @@ def main():
     if a.action == "lancer":
         return lancer(a.fichier)
     if a.action == "bureau":
-        return rdp(["/size:85%"])
-    return {"demarrer": demarrer, "arreter": arreter, "usb": usb, "supprimer": supprimer}[a.action]()
+        # le bureau sert à installer les logiciels et leurs pilotes : tous les appareils confiés y passent
+        return rdp(["/size:85%"], config().get("usb") or [])
+    if a.action == "programmes":
+        liste = programmes(a.actualiser)
+        print(json.dumps(liste or [], ensure_ascii=False))
+        return 0 if liste is not None else 1
+    if a.action == "logiciel":
+        return logiciel(a.id, a.appareil or [], a.retirer)
+    if a.action == "ouvrir":
+        return ouvrir(a.id)
+    if a.action == "fond":
+        return fond(a.choix == "oui")
+    return {"demarrer": demarrer, "arreter": arreter, "usb": usb, "supprimer": supprimer, "veille": veille}[a.action]()
 
 
 if __name__ == "__main__":

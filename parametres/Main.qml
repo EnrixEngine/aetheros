@@ -3155,9 +3155,9 @@ ApplicationWindow {
                     readonly property var liste: mode.usb || []
                     readonly property var confies: liste.filter(function (u) { return u.confie })
                     visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.usb !== undefined
-                    last: asking !== "usb"
+                    last: false
                     title: "Appareils USB pour Windows"
-                    sub: confies.length ? confies.map(function (u) { return u.nom + (u.branche ? "" : " (débranché)") }).join(", ")
+                    sub: confies.length ? confies.map(function (u) { return u.nom + (!u.branche ? " (débranché)" : u.windows ? " (chez Windows en ce moment)" : "") }).join(", ")
                                         : "Aucun. À confier pour le logiciel d'un périphérique (table de mixage, souris, volant…)"
                     Pill {
                         objectName: "windowsUsbChoisir"
@@ -3190,7 +3190,7 @@ ApplicationWindow {
                             title: modelData.nom
                             sub: !modelData.branche ? "Débranché"
                                : bloque ? "Clavier ou souris : désactivez la sécurité, dans les ressources de Windows, pour le confier"
-                               : modelData.saisie ? "Clavier ou souris : il ne répondra plus dans AetherOS tant que Windows tourne" : "Branché"
+                               : modelData.saisie ? "Clavier ou souris : il ne répondra plus dans AetherOS tant que son logiciel Windows est ouvert" : "Branché"
                             Toggle {
                                 objectName: "windowsUsb-" + modelData.id
                                 enabled: !bloque
@@ -3201,11 +3201,84 @@ ApplicationWindow {
                         }
                     }
                     SettingRow {
-                        last: true
                         title: ""
-                        sub: (mode.etat === "pret" ? "Windows redémarre : enregistrez ce qui y est ouvert. " : "") + "Un appareil confié quitte AetherOS tant que Windows tourne, et lui revient à son arrêt"
+                        sub: (mode.etat === "pret" ? "Windows redémarre : enregistrez ce qui y est ouvert. " : "") + "Un appareil confié reste à AetherOS ; il passe à Windows le temps que son logiciel est ouvert"
                         Pill { text: "Annuler"; onClicked: asking = "" }
                         Pill { objectName: "windowsUsbAppliquer"; text: "Appliquer"; primary: true; enabled: appareils.change; onClicked: { asking = ""; backend.windowsUsb(appareils.choisis) } }
+                    }
+                }
+                SettingRow {
+                    id: ligneLogiciels
+                    objectName: "windowsLogiciels"
+                    readonly property var liste: mode.logiciels || []
+                    readonly property var auMenu: liste.filter(function (l) { return l.menu })
+                    visible: ligneUsb.visible
+                    last: asking !== "logiciels"
+                    title: "Logiciels de périphériques"
+                    sub: auMenu.length ? auMenu.map(function (l) { return l.nom }).join(", ") + " : dans le menu d'AetherOS"
+                                       : "Aucun. Installez le logiciel dans le bureau Windows, puis ajoutez-le ici : il s'ouvrira depuis le menu d'AetherOS"
+                    Pill { objectName: "windowsLogicielsChoisir"; visible: asking !== "logiciels"; text: "Choisir"; onClicked: asking = "logiciels" }
+                }
+                ColumnLayout {
+                    id: logiciels
+                    objectName: "windowsLogicielsListe"
+                    visible: asking === "logiciels" && ligneLogiciels.visible
+                    spacing: 0
+                    Layout.fillWidth: true
+                    // les appareils qu'un logiciel peut recevoir : ceux qui sont confiés à Windows
+                    readonly property var appareils: ligneUsb.confies
+                    SettingRow {
+                        visible: ligneLogiciels.liste.length === 0
+                        title: "Aucun logiciel trouvé dans Windows"
+                        sub: mode.etat === "pret" ? "Installez-le dans le bureau Windows, puis actualisez la liste" : "Démarrez Windows, puis actualisez la liste"
+                    }
+                    Repeater {
+                        model: ligneLogiciels.liste
+                        delegate: SettingRow {
+                            id: ligneLogiciel
+                            required property var modelData
+                            // un appareil par logiciel suffit ici ; « Sans appareil » pour un logiciel qui n'en a pas besoin
+                            property string appareil: (modelData.appareils || [])[0] || ""
+                            readonly property int rang: { for (var i = 0; i < logiciels.appareils.length; i++) if (logiciels.appareils[i].id === appareil) return i + 1; return 0 }
+                            title: modelData.nom
+                            sub: modelData.menu ? (rang > 0 ? "Dans le menu. " + logiciels.appareils[rang - 1].nom + " passe à Windows quand il est ouvert" : "Dans le menu, sans appareil")
+                                                : "Pas dans le menu"
+                            Image {
+                                visible: modelData.logo !== ""
+                                source: modelData.logo !== "" ? "file://" + modelData.logo : ""
+                                sourceSize.width: 48; sourceSize.height: 48
+                                Layout.preferredWidth: 24; Layout.preferredHeight: 24
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            Choice {
+                                objectName: "windowsLogicielAppareil-" + modelData.id
+                                visible: logiciels.appareils.length > 0
+                                implicitWidth: 200
+                                model: [{ label: "Sans appareil" }].concat(logiciels.appareils.map(function (u) { return { label: u.nom } }))
+                                current: ligneLogiciel.rang
+                                onPicked: index => {
+                                    ligneLogiciel.appareil = index > 0 ? logiciels.appareils[index - 1].id : ""
+                                    if (modelData.menu) backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, true)
+                                }
+                            }
+                            Toggle {
+                                objectName: "windowsLogiciel-" + modelData.id
+                                on: modelData.menu
+                                onToggled: value => backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, value)
+                            }
+                        }
+                    }
+                    SettingRow {
+                        title: "Garder Windows prêt en arrière-plan"
+                        sub: "Il démarre sans fenêtre à l'ouverture de session et ses logiciels s'ouvrent tout de suite. Il garde sa mémoire (" + ((mode.ressources || ({})).ram || 4) + " Go) pendant ce temps"
+                        Toggle { objectName: "windowsFond"; on: mode.fond !== false; onToggled: value => backend.windowsBackground(value) }
+                    }
+                    SettingRow {
+                        last: true
+                        title: ""
+                        sub: "La liste vient du menu Démarrer de Windows"
+                        Pill { text: "Fermer"; onClicked: asking = "" }
+                        Pill { objectName: "windowsLogicielsActualiser"; text: "Actualiser"; primary: true; enabled: mode.etat === "pret"; onClicked: backend.windowsPrograms() }
                     }
                 }
                 SettingRow {

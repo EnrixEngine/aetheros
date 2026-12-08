@@ -2935,6 +2935,40 @@ class Backend(QObject):
             self._load("windows")
         self._thread(job)
 
+    @Slot(str, str, bool)
+    def windowsSoftware(self, ident, appareil, menu):
+        """Met un logiciel de Windows dans le menu d'AetherOS (ou l'en retire), avec l'appareil qu'il lui faut."""
+        if not re.fullmatch(r"[0-9a-f]{12}", ident) or (appareil and not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", appareil)):
+            return
+        cmd = ["aetheros-mode-windows", "logiciel", ident]
+        cmd += (["--appareil", appareil] if appareil else []) if menu else ["--retirer"]
+        self._act("windows", cmd, ok="Le logiciel est dans le menu d'AetherOS." if menu else "Le logiciel est retiré du menu.",
+                  fail="Le logiciel n'a pas pu être ajouté au menu.")
+
+    @Slot()
+    def windowsPrograms(self):
+        """Redemande à Windows la liste de ses logiciels (menu Démarrer)."""
+        def job():
+            self._said.emit("Lecture des logiciels de Windows…", "info")
+            code, out, err = sh(["aetheros-mode-windows", "programmes", "--actualiser"], 150)
+            if code != 0:
+                self._said.emit(err.splitlines()[-1] if err else "Windows n'a pas donné la liste de ses logiciels.", "bad")
+            else:
+                try:
+                    nombre = len(json.loads(out))
+                except ValueError:
+                    nombre = 0
+                self._said.emit("Aucun logiciel trouvé dans Windows." if nombre == 0 else
+                                f"{nombre} logiciel{'s' if nombre > 1 else ''} trouvé{'s' if nombre > 1 else ''} dans Windows.", "ok")
+            self._load("windows")
+        self._thread(job)
+
+    @Slot(bool)
+    def windowsBackground(self, oui):
+        self._act("windows", ["aetheros-mode-windows", "fond", "oui" if oui else "non"],
+                  ok="Windows démarrera en arrière-plan à l'ouverture de session." if oui else "Windows ne démarrera plus tout seul.",
+                  fail="Le réglage n'a pas pu être changé.")
+
     # ---- Windows en double démarrage
     @Slot()
     def restartToWindows(self):
