@@ -3055,13 +3055,13 @@ ApplicationWindow {
             Card {
                 visible: mode.etat !== undefined
                 SettingRow {
-                    last: asking !== "mode"
+                    last: asking !== "mode" && !ligneRessources.visible
                     title: mode.etat === "pret" ? "Windows est prêt" : mode.etat === "arrete" ? "Windows est arrêté"
                          : mode.etat === "installation" ? "Windows s'installe" : "Pour ce qui refuse Linux"
                     sub: mode.etat === "pret" ? "Ses programmes s'ouvrent en fenêtres, avec vos fichiers"
                        : mode.etat === "arrete" ? "Il démarre automatiquement quand on ouvre un programme en mode Windows"
                        : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
-                       : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire, 64 Go de disque)")
+                       : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire et 64 Go de disque au départ, réglables ensuite)")
                     glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
                     glyphTint: mode.etat === "pret" ? win.good : win.inkSoft
                     Pill { visible: mode.etat === "absent" && !mode.manque; text: "Installer"; primary: true; onClicked: asking = "mode" }
@@ -3069,6 +3069,84 @@ ApplicationWindow {
                     Pill { visible: mode.etat === "pret" || mode.etat === "arrete"; text: "Bureau Windows"; onClicked: backend.windowsMode("bureau") }
                     Pill { visible: mode.etat === "pret"; text: "Arrêter"; onClicked: backend.windowsMode("arreter") }
                     IconButton { visible: mode.etat === "arrete"; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer le mode Windows"; onClicked: backend.windowsMode("supprimer") }
+                }
+                SettingRow {
+                    id: ligneRessources
+                    objectName: "windowsRessources"
+                    readonly property var r: mode.ressources || ({})
+                    visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.ressources !== undefined
+                    last: asking !== "ressources"
+                    title: "Ressources de Windows"
+                    sub: r.ram + " Go de mémoire · " + r.processeurs + " cœurs · " + r.disque + " Go de disque"
+                    Pill {
+                        objectName: "windowsRegler"
+                        visible: asking !== "ressources"
+                        text: "Régler"
+                        onClicked: { ressources.memoire = ligneRessources.r.ram; ressources.coeurs = ligneRessources.r.processeurs; ressources.disque = ligneRessources.r.disque; ressources.garde = ligneRessources.r.garde; asking = "ressources" }
+                    }
+                }
+                ColumnLayout {
+                    id: ressources
+                    objectName: "windowsReglages"
+                    visible: asking === "ressources" && ligneRessources.visible
+                    spacing: 0
+                    Layout.fillWidth: true
+                    property int memoire: 4
+                    property int coeurs: 2
+                    property int disque: 64
+                    property bool garde: true
+                    readonly property var mini: mode.mini || ({ ram: 4, processeurs: 2, disque: 64 })
+                    readonly property var haut: (mode.limites ? (garde ? mode.limites.avec : mode.limites.sans) : null) || ({ ram: 4, processeurs: 2, disque: 64 })
+                    readonly property var profils: mode.profils || []
+                    readonly property int profil: { for (var i = 0; i < profils.length; i++) if (profils[i].ram === memoire && profils[i].processeurs === coeurs) return i; return -1 }
+                    readonly property bool change: ligneRessources.r.ram !== memoire || ligneRessources.r.processeurs !== coeurs || ligneRessources.r.disque !== disque || ligneRessources.r.garde !== garde
+                    // la sécurité remise : ce qui dépassait revient dans la réserve
+                    onHautChanged: { memoire = Math.min(memoire, Math.max(haut.ram, ligneRessources.r.ram || 0)); coeurs = Math.min(coeurs, Math.max(haut.processeurs, ligneRessources.r.processeurs || 0)); disque = Math.min(disque, haut.disque) }
+                    SettingRow {
+                        visible: ressources.profils.length > 1
+                        title: "Profil"
+                        sub: ressources.profil >= 0 ? ressources.profils[ressources.profil].detail : "Réglage personnalisé"
+                        Choice {
+                            objectName: "windowsProfil"
+                            implicitWidth: 200
+                            invite: "Personnalisé"
+                            model: ressources.profils.map(function (p) { return { label: p.nom + " (" + p.ram + " Go, " + p.processeurs + " cœurs)" } })
+                            current: ressources.profil
+                            onPicked: index => { ressources.memoire = ressources.profils[index].ram; ressources.coeurs = ressources.profils[index].processeurs }
+                        }
+                    }
+                    SettingRow {
+                        title: "Mémoire"
+                        sub: "Cet ordinateur en a " + (mode.machine ? mode.machine.memoire : "?") + " Go"
+                        Label { Layout.preferredWidth: 60; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: ressources.memoire + " Go" }
+                        Level { objectName: "windowsMemoire"; implicitWidth: 190; from: ressources.mini.ram; to: Math.max(ressources.haut.ram, ressources.mini.ram + 1); stepSize: 1; enabled: ressources.haut.ram > ressources.mini.ram; value: ressources.memoire; onMoved: ressources.memoire = Math.round(value) }
+                    }
+                    SettingRow {
+                        title: "Cœurs du processeur"
+                        sub: "Cet ordinateur en a " + (mode.machine ? mode.machine.coeurs : "?")
+                        Label { Layout.preferredWidth: 60; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: ressources.coeurs }
+                        Level { objectName: "windowsCoeurs"; implicitWidth: 190; from: ressources.mini.processeurs; to: Math.max(ressources.haut.processeurs, ressources.mini.processeurs + 1); stepSize: 1; enabled: ressources.haut.processeurs > ressources.mini.processeurs; value: ressources.coeurs; onMoved: ressources.coeurs = Math.round(value) }
+                    }
+                    SettingRow {
+                        title: "Disque"
+                        sub: ressources.disque > (ligneRessources.r.disque || 0) ? "Après l'agrandissement, il faudra étendre le volume C: dans la Gestion des disques de Windows" : "Il peut grandir, pas rétrécir"
+                        Label { Layout.preferredWidth: 60; horizontalAlignment: Text.AlignRight; font.pixelSize: 13; color: win.inkSoft; text: ressources.disque + " Go" }
+                        Level { objectName: "windowsDisque"; implicitWidth: 190; from: ligneRessources.r.disque || 64; to: Math.max(ressources.haut.disque, (ligneRessources.r.disque || 64) + 1); stepSize: 4; enabled: ressources.haut.disque > (ligneRessources.r.disque || 64); value: ressources.disque; onMoved: ressources.disque = Math.min(ressources.haut.disque, Math.round(value)) }
+                    }
+                    SettingRow {
+                        title: "Sécurité"
+                        sub: ressources.garde ? "AetherOS garde toujours une réserve de mémoire, de cœurs et de disque pour rester fluide"
+                                              : "Désactivée : si Windows prend presque tout, AetherOS peut ralentir ou se figer"
+                        glyphTint: win.inkSoft
+                        Toggle { objectName: "windowsGarde"; on: ressources.garde; onToggled: value => ressources.garde = value }
+                    }
+                    SettingRow {
+                        last: true
+                        title: ""
+                        sub: mode.etat === "pret" ? "Windows redémarre pour prendre ces réglages : enregistrez ce qui y est ouvert" : "Pris en compte au prochain démarrage de Windows"
+                        Pill { text: "Annuler"; onClicked: asking = "" }
+                        Pill { objectName: "windowsAppliquer"; text: "Appliquer"; primary: true; enabled: ressources.change; onClicked: { asking = ""; backend.windowsResources(ressources.memoire, ressources.coeurs, ressources.disque, ressources.garde) } }
+                    }
                 }
                 SettingRow {
                     visible: asking === "mode"

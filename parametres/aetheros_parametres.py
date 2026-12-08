@@ -2901,6 +2901,21 @@ class Backend(QObject):
         self._on_said(debut, "info")
         self._act("windows", ["aetheros-mode-windows", action], ok=ok, fail=ko, timeout=3600)
 
+    @Slot(int, int, int, bool)
+    def windowsResources(self, memoire, coeurs, disque, garde):
+        """Change la mémoire, les cœurs et le disque donnés au Windows du mode intégré (il redémarre)."""
+        def job():
+            self._said.emit("Réglage de Windows…", "info")
+            code, out, err = sh(["aetheros-mode-windows", "regler", "--ram", f"{int(memoire)}G", "--processeurs", str(int(coeurs)),
+                                 "--disque", f"{int(disque)}G", "--garde", "oui" if garde else "non"], 600)
+            if code != 0:
+                self._said.emit(err.splitlines()[-1] if err else "Les ressources de Windows n'ont pas pu être changées.", "bad")
+            else:
+                # un disque agrandi demande un geste dans Windows : la commande le dit, on le répète
+                self._said.emit(out.splitlines()[-1] if out else "Les ressources de Windows sont réglées.", "ok")
+            self._load("windows")
+        self._thread(job)
+
     # ---- Windows en double démarrage
     @Slot()
     def restartToWindows(self):

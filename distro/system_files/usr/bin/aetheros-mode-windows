@@ -11,6 +11,8 @@ Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, ident
 
     aetheros-mode-windows etat                 état (JSON) : absent, installation, pret, arrete
     aetheros-mode-windows installer [--ram 4G] [--disque 64G] [--processeurs 2]
+    aetheros-mode-windows regler [--ram 8G] [--processeurs 4] [--disque 128G] [--garde oui|non]
+                                               change les ressources données à Windows (il redémarre)
     aetheros-mode-windows demarrer | arreter
     aetheros-mode-windows bureau               le bureau Windows dans une fenêtre
     aetheros-mode-windows lancer <fichier.exe>  un programme Windows dans sa propre fenêtre
@@ -39,6 +41,13 @@ reg add "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Terminal Server\
 reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services" /v fAllowUnlistedRemotePrograms /t REG_DWORD /d 1 /f
 reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp" /v UserAuthentication /t REG_DWORD /d 0 /f
 """
+
+
+GO = 1024 ** 3
+RESERVE_MEMOIRE = 4         # sécurité : ce qui reste toujours à AetherOS, en Go (ou un quart de la mémoire, si c'est plus)
+RESERVE_COEURS = 2
+RESERVE_DISQUE = 20         # Go laissés libres sur le disque après un agrandissement
+MINI = {"ram": 4, "processeurs": 2, "disque": 64}       # en dessous, Windows 11 ne tient pas
 
 
 def sh(cmd, timeout=60):
@@ -97,6 +106,61 @@ def ecrire_config(c):
         json.dump(c, f, indent=1)
 
 
+def en_go(valeur, defaut=0):
+    """« 8G », « 8 », 8 → 8. Tout le reste → defaut."""
+    try:
+        return int(str(valeur).strip().upper().rstrip("B").rstrip("G").rstrip("O"))
+    except ValueError:
+        return defaut
+
+
+def machine():
+    """Ce que l'ordinateur a : mémoire (Go), cœurs, place libre là où vit le disque de Windows (Go)."""
+    try:
+        memoire = round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / GO)
+    except (ValueError, OSError):
+        memoire = 0
+    dossier = DOSSIER
+    while not os.path.isdir(dossier):
+        dossier = os.path.dirname(dossier)
+    return {"memoire": memoire, "coeurs": os.cpu_count() or 1, "libre": shutil.disk_usage(dossier).free // GO}
+
+
+def actuel(c=None):
+    c = config() if c is None else c
+    return {"ram": en_go(c.get("ram"), MINI["ram"]), "processeurs": en_go(c.get("processeurs"), MINI["processeurs"]),
+            "disque": en_go(c.get("disque"), MINI["disque"]), "garde": c.get("garde", True) is not False}
+
+
+def limites(garde, m=None, disque_actuel=None):
+    """Le plus qu'on peut donner à Windows. Avec la sécurité, AetherOS garde une réserve ; sans elle, seule
+    compte la machine (on ne donne pas plus qu'elle n'a)."""
+    m = machine() if m is None else m
+    disque_actuel = actuel()["disque"] if disque_actuel is None else disque_actuel
+    if garde:
+        ram = m["memoire"] - max(RESERVE_MEMOIRE, -(-m["memoire"] // 4))
+        coeurs = m["coeurs"] - RESERVE_COEURS
+        disque = disque_actuel + m["libre"] - RESERVE_DISQUE
+    else:
+        ram, coeurs, disque = m["memoire"] - 1, m["coeurs"], disque_actuel + m["libre"] - 2
+    return {"ram": max(MINI["ram"], ram), "processeurs": max(MINI["processeurs"], coeurs), "disque": max(disque_actuel, disque)}
+
+
+def profils(m=None):
+    """Des réglages tout faits, d'après la machine : [{cle, nom, detail, ram, processeurs}]."""
+    haut = limites(True, m, 0)
+    faits, vus = [], set()
+    for cle, nom, detail, ram, coeurs in (
+            ("leger", "Léger", "Logiciels de périphériques, petits outils", 4, 2),
+            ("confort", "Confort", "Bureautique, plusieurs logiciels ouverts", 8, 4),
+            ("lourd", "Lourd", "Montage, 3D, gros logiciels", 16, 8)):
+        reglage = (min(ram, haut["ram"]), min(coeurs, haut["processeurs"]))
+        if reglage not in vus:
+            vus.add(reglage)
+            faits.append({"cle": cle, "nom": nom, "detail": detail, "ram": reglage[0], "processeurs": reglage[1]})
+    return faits
+
+
 def prerequis():
     """Ce qui manque pour le mode Windows, en clair ('' si tout va bien)."""
     if not os.path.exists("/dev/kvm"):
@@ -128,8 +192,82 @@ def etat():
         e = "pret" if windows_pret() and port_ouvert(RDP) else "installation"
     else:
         e = "arrete" if c.get("installe") else ("installation" if statut else "absent")
+    m, a = machine(), actuel(c)
     return {"etat": e, "manque": prerequis() if e == "absent" else "", "conteneur": statut,
-            "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/"}
+            "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/",
+            "ressources": a, "machine": m, "mini": MINI, "profils": profils(m),
+            "limites": {"avec": limites(True, m, a["disque"]), "sans": limites(False, m, a["disque"])}}
+
+
+def commande_conteneur(c, lancee=True):
+    """La commande qui crée la machine virtuelle avec les ressources de la configuration (et la démarre,
+    si `lancee`). Le disque de Windows et ses fichiers sont dans notre dossier, pas dans le conteneur :
+    le recréer ne les touche pas."""
+    langue = (os.environ.get("LANG") or "fr_FR").split(".")[0]
+    cmd = ["podman"] + (["run", "-d"] if lancee else ["create"]) + ["--name", NOM, "--stop-timeout", "120",
+           "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
+           "-p", f"127.0.0.1:{WEB}:8006", "-p", f"127.0.0.1:{RDP}:3389/tcp", "-p", f"127.0.0.1:{RDP}:3389/udp",
+           "-v", f"{os.path.join(DOSSIER, 'disque')}:/storage:Z", "-v", f"{os.path.join(DOSSIER, 'oem')}:/oem:Z",
+           "-e", "VERSION=11", "-e", f"RAM_SIZE={c['ram']}", "-e", f"DISK_SIZE={c['disque']}", "-e", f"CPU_CORES={c['processeurs']}",
+           "-e", f"USERNAME={c['utilisateur']}", "-e", f"PASSWORD={c['mot_de_passe']}"]
+    if langue.startswith("fr"):
+        cmd += ["-e", "LANGUAGE=French", "-e", "REGION=fr-FR", "-e", "KEYBOARD=fr-FR"]
+    cmd.append(IMAGE)
+    return cmd
+
+
+def regler(ram, processeurs, disque, garde):
+    """Change les ressources données à Windows. Rend 0 si c'est fait, 2 si la demande est refusée."""
+    c = config()
+    if not c:
+        print("Le mode Windows n'est pas installé.", file=sys.stderr)
+        return 2
+    if conteneur() and not c.get("installe") and not windows_pret():
+        print("Windows s'installe encore : ses ressources se règlent une fois l'installation finie.", file=sys.stderr)
+        return 2
+    a = actuel(c)
+    garde = a["garde"] if garde is None else garde
+    voulu = {"ram": a["ram"] if ram is None else en_go(ram, -1), "processeurs": a["processeurs"] if processeurs is None else en_go(processeurs, -1),
+             "disque": a["disque"] if disque is None else en_go(disque, -1)}
+    haut = limites(garde, None, a["disque"])
+    noms = {"ram": ("mémoire", "Go"), "processeurs": ("cœurs", ""), "disque": ("disque", "Go")}
+    for cle, valeur in voulu.items():
+        nom, unite = noms[cle]
+        if valeur < MINI[cle]:
+            print(f"Windows 11 a besoin d'au moins {MINI[cle]} {unite or nom} ({nom}).".replace("  ", " "), file=sys.stderr)
+            return 2
+        if valeur > haut[cle] and valeur != a[cle]:
+            suite = " avec la sécurité (elle garde une réserve pour AetherOS)" if garde else " sur cet ordinateur"
+            print(f"Pas plus de {haut[cle]} {unite or nom}{suite} ({nom}).".replace("  ", " "), file=sys.stderr)
+            return 2
+    if voulu["disque"] < a["disque"]:
+        print("Le disque de Windows peut grandir, pas rétrécir.", file=sys.stderr)
+        return 2
+    change = any(voulu[k] != a[k] for k in voulu)
+    avant = dict(c)
+    c.update(ram=f"{voulu['ram']}G", processeurs=str(voulu["processeurs"]), disque=f"{voulu['disque']}G", garde=garde)
+    ecrire_config(c)
+    statut = conteneur()
+    if not change or not statut:
+        return 0
+    # Les ressources sont fixées à la création de la machine : on l'arrête proprement et on la recrée.
+    tournait = statut == "running"
+    if tournait and arreter() != 0:
+        ecrire_config(avant)
+        print("Windows ne s'est pas arrêté : rien n'a été changé.", file=sys.stderr)
+        return 1
+    code, _, err = sh(["podman", "rm", NOM], 120)
+    if code != 0:
+        ecrire_config(avant)
+        print(err or "La machine virtuelle n'a pas pu être recréée : rien n'a été changé.", file=sys.stderr)
+        return 1
+    if subprocess.call(commande_conteneur(c, tournait), stdout=subprocess.DEVNULL) != 0:
+        print("La machine virtuelle n'a pas pu être recréée.", file=sys.stderr)
+        return 1
+    if voulu["disque"] > a["disque"]:
+        print(f"Le disque passe à {voulu['disque']} Go. Dans Windows : clic droit sur Démarrer, « Gestion des disques », "
+              "clic droit sur C:, « Étendre le volume ».")
+    return 0
 
 
 def installer(ram, disque, processeurs):
@@ -150,17 +288,7 @@ def installer(ram, disque, processeurs):
     if subprocess.call(["podman", "pull", IMAGE]) != 0:
         print("Téléchargement impossible.", file=sys.stderr)
         return 1
-    langue = (os.environ.get("LANG") or "fr_FR").split(".")[0]
-    cmd = ["podman", "run", "-d", "--name", NOM, "--stop-timeout", "120",
-           "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
-           "-p", f"127.0.0.1:{WEB}:8006", "-p", f"127.0.0.1:{RDP}:3389/tcp", "-p", f"127.0.0.1:{RDP}:3389/udp",
-           "-v", f"{os.path.join(DOSSIER, 'disque')}:/storage:Z", "-v", f"{os.path.join(DOSSIER, 'oem')}:/oem:Z",
-           "-e", "VERSION=11", "-e", f"RAM_SIZE={ram}", "-e", f"DISK_SIZE={disque}", "-e", f"CPU_CORES={processeurs}",
-           "-e", f"USERNAME={c['utilisateur']}", "-e", f"PASSWORD={c['mot_de_passe']}"]
-    if langue.startswith("fr"):
-        cmd += ["-e", "LANGUAGE=French", "-e", "REGION=fr-FR", "-e", "KEYBOARD=fr-FR"]
-    cmd.append(IMAGE)
-    if subprocess.call(cmd) != 0:
+    if subprocess.call(commande_conteneur(c)) != 0:
         print("La machine virtuelle n'a pas pu être créée.", file=sys.stderr)
         return 1
     print(f"Windows s'installe en arrière-plan (30 à 60 minutes). Écran : http://127.0.0.1:{WEB}/")
@@ -168,9 +296,14 @@ def installer(ram, disque, processeurs):
 
 
 def demarrer():
-    if conteneur() == "running":
+    statut = conteneur()
+    if statut == "running":
         return 0
-    if subprocess.call(["podman", "start", NOM]) != 0:
+    if not statut and config().get("installe"):
+        # la machine a disparu mais le disque de Windows est là (réglage interrompu) : on la recrée
+        if subprocess.call(commande_conteneur(config()), stdout=subprocess.DEVNULL) != 0:
+            return 1
+    elif subprocess.call(["podman", "start", NOM]) != 0:
         return 1
     for _ in range(90):                      # Windows met un moment à accepter les connexions
         if port_ouvert(RDP):
@@ -230,6 +363,11 @@ def main():
     i.add_argument("--ram", default="4G")
     i.add_argument("--disque", default="64G")
     i.add_argument("--processeurs", default=str(max(2, min(4, (os.cpu_count() or 4) // 2))))
+    r = sous.add_parser("regler")
+    r.add_argument("--ram")
+    r.add_argument("--processeurs")
+    r.add_argument("--disque")
+    r.add_argument("--garde", choices=["oui", "non"])
     l = sous.add_parser("lancer")
     l.add_argument("fichier")
     a = p.parse_args()
@@ -238,6 +376,8 @@ def main():
         return 0
     if a.action == "installer":
         return installer(a.ram, a.disque, a.processeurs)
+    if a.action == "regler":
+        return regler(a.ram, a.processeurs, a.disque, None if a.garde is None else a.garde == "oui")
     if a.action == "lancer":
         return lancer(a.fichier)
     if a.action == "bureau":
