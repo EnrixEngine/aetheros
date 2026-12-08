@@ -110,7 +110,11 @@ def _rubriques(chemin):
 
 def _defaut(type_mime, connus):
     """Le lanceur réglé pour ce type : le choix de l'utilisateur, sinon celui du système."""
-    fichiers = [_config(), "/etc/xdg/mimeapps.list"]
+    # l'ordre de la norme : le compte, puis le système ; à chaque étage le fichier du bureau (KDE) d'abord
+    fichiers = [os.path.join(os.path.dirname(_config()), "kde-mimeapps.list"), _config()]
+    for dossier in (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":"):
+        if dossier:
+            fichiers += [os.path.join(dossier, "kde-mimeapps.list"), os.path.join(dossier, "mimeapps.list")]
     for dossier in dossiers_applications():
         fichiers += [os.path.join(dossier, "mimeapps.list"), os.path.join(dossier, "kde-mimeapps.list")]
     for fichier in fichiers:

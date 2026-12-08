@@ -753,7 +753,11 @@ class Backend(QObject):
         elif archives.connue(f["nom"]):
             self._ouvrir_lieu(f["chemin"])      # une archive s'ouvre ici, comme un dossier
         else:
-            lancer(["xdg-open", f["chemin"]])
+            cmd, refus = commande_ouverture(f["chemin"])
+            if refus:
+                self._on_dit(refus)
+            else:
+                lancer(cmd)
 
     @Slot(str)
     def ouvrirDisque(self, chemin):
@@ -1453,8 +1457,10 @@ class Backend(QObject):
                         os.replace(os.path.join(neuf, *chemin.split("/")), cible)
                     finally:
                         shutil.rmtree(neuf, ignore_errors=True)
-                lancer(["xdg-open", cible])
-                self._fini.emit("")
+                cmd, refus = commande_ouverture(cible)
+                if cmd:
+                    lancer(cmd)
+                self._fini.emit(refus)
             except archives.Illisible as e:
                 self._fini.emit(str(e))
             except OSError:
@@ -1695,6 +1701,34 @@ class Logos(QQuickImageProvider):
             taille.setWidth(image.width())
             taille.setHeight(image.height())
         return image
+
+
+WINDOWS = ("application/x-ms-dos-executable", "application/x-msdownload", "application/x-dosexec",
+           "application/vnd.microsoft.portable-executable", "application/x-msi", "application/vnd.ms-msi")
+LINUX = ("application/x-executable", "application/x-pie-executable", "application/vnd.appimage",
+         "application/x-iso9660-appimage")
+
+
+def commande_ouverture(chemin):
+    """Ce qu'un double-clic lance pour ce fichier : (commande, '') ou (None, pourquoi on ne l'ouvre pas).
+
+    D'ordinaire c'est xdg-open. Mais sous Plasma xdg-open passe par KIO, qui refuse tout programme (« le
+    lancement d'exécutables n'est pas autorisé dans ce contexte ») : un programme Windows s'ouvre donc par
+    l'application réglée pour lui (l'outil de compatibilité), un programme Linux se lance lui-même."""
+    mime = type_de(chemin)
+    if any(mime.inherits(t) for t in WINDOWS):
+        applis = ouvrir_avec.applications([mime.name()] + list(mime.allAncestors()) + list(WINDOWS))
+        for a in sorted(applis, key=lambda a: not a["defaut"]):
+            cmd = ouvrir_avec.commande(a["id"], [chemin])
+            if cmd:
+                return cmd, ""
+        return (["exedoctor", "gui", chemin], "") if shutil.which("exedoctor") else (["xdg-open", chemin], "")
+    if any(mime.inherits(t) for t in LINUX) and not mime.inherits("text/plain"):     # pas les scripts : ils s'ouvrent en texte
+        if os.access(chemin, os.X_OK):
+            return [chemin], ""
+        return None, ("Ce programme n'a pas encore le droit de se lancer. Dans un terminal : "
+                      "chmod +x suivi du nom du fichier.")
+    return ["xdg-open", chemin], ""
 
 
 def lancer(cmd):

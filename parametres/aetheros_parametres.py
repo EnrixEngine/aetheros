@@ -1350,8 +1350,15 @@ def load_peripheriques():
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
             "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],
             "clavier": clavier(vm), "clavierPossible": bool(shutil.which("kwriteconfig6")), "verrMaj": vm,
+            "verrNum": verr_num(),
             "raccourcis": load_raccourcis(), "touches": [{"label": nom, "cle": cle} for cle, nom, _ in raccourcis.TOUCHES],
             "imprimantes": imprimantes()}
+
+
+def verr_num():
+    """Verr. num est-il allumé à l'ouverture de session ? (réglage de KWin : 0 allumé, 1 éteint, 2 laissé
+    tel quel ; AetherOS le règle sur « allumé » pour tout le système, chacun peut le changer)"""
+    return sh(["kreadconfig6", "--file", "kcminputrc", "--group", "Keyboard", "--key", "NumLock", "--default", "2"])[1].strip() == "0"
 
 
 # --------------------------------------------------------------------------- Énergie
@@ -2631,6 +2638,16 @@ class Backend(QObject):
                 ok = ok and sh(["kwriteconfig6", "--notify"] + base[1:] + ["Serie", str(time.time_ns())])[0] == 0
             if not ok:
                 self._said.emit("La disposition du clavier n'a pas pu être changée.", "bad")
+            self._load("peripheriques")
+        self._thread(job)
+
+    @Slot(bool)
+    def setVerrNum(self, allume):
+        """Verr. num à l'ouverture de session : KWin lit ce réglage en démarrant (0 allumé, 1 éteint)."""
+        def job():
+            if sh(["kwriteconfig6", "--file", "kcminputrc", "--group", "Keyboard", "--key", "NumLock",
+                   "0" if allume else "1"])[0] != 0:
+                self._said.emit("Le réglage de Verr. num n'a pas pu être changé.", "bad")
             self._load("peripheriques")
         self._thread(job)
 

@@ -236,6 +236,11 @@ python3 /ctx/build/verifier_clavier.py
 sed -i 's/^X-KDE-Shortcuts=Print,Meta+Shift+S$/X-KDE-Shortcuts=/' /usr/share/applications/org.kde.spectacle.desktop
 grep -q '^X-KDE-Shortcuts=$' /usr/share/applications/org.kde.spectacle.desktop
 ln -sf ../applications/aetheros-capture.desktop /usr/share/kglobalaccel/aetheros-capture.desktop
+# --- Verr. num allumé à l'écran de connexion et à l'ouverture de session, comme sous Windows
+# (KWin lit ce réglage en démarrant ; l'interrupteur est dans Paramètres > Périphériques > Clavier)
+kwriteconfig6 --file /etc/xdg/kcminputrc --group Keyboard --key NumLock 0
+grep -A3 '^\[Keyboard\]' /etc/xdg/kcminputrc | grep -q '^NumLock=0'
+
 # Autres raccourcis façon Windows : Win+I (Paramètres), Win+E (Explorateur), Win+R (Exécuter),
 # Ctrl+Maj+Échap (Gestionnaire des tâches). Win+L, Win+D, Win+V, Win+P, Alt+Tab sont ceux de Plasma ;
 # Win+Tab (vue d'ensemble) est réglé dans /etc/xdg/kglobalshortcutsrc.

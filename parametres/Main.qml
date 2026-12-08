@@ -2872,7 +2872,6 @@ ApplicationWindow {
                 readonly property var c: p.clavier || ({})
                 visible: (c.options || []).length > 0
                 SettingRow {
-                    last: !verrMajLigne.visible
                     title: "Disposition des touches"
                     sub: "Appliquée tout de suite, dans toutes les applications"
                     glyph: "M4 6h12a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H4a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 4 6zM5.500 9h.2M8.400 9h.2M11.400 9h.2M14.300 9h.2M7 11.500h6"
@@ -2882,11 +2881,18 @@ ApplicationWindow {
                     id: verrMajLigne
                     readonly property var v: p.verrMaj || ({})
                     visible: v.azerty === true
-                    last: true
                     title: "Clavier comme sous Windows"
                     sub: "Verr. maj donne les chiffres et le %, Maj le relâche, Ctrl+Alt vaut AltGr"
                     glyph: "M10 3.500l5.500 6h-3v4h-5v-4h-3zM7.500 16.500h5"
                     Toggle { on: verrMajLigne.v.actif === true; onToggled: value => backend.setVerrMaj(value) }
+                }
+                SettingRow {
+                    objectName: "verrNumLigne"
+                    last: true
+                    title: "Verr. num allumé au démarrage"
+                    sub: "Le pavé numérique donne les chiffres dès l'ouverture de session"
+                    glyph: "M5 4h10a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 4zM7.500 8.500l1.500-1v5M11.500 7.500h1.500v5"
+                    Toggle { objectName: "verrNum"; on: p.verrNum === true; onToggled: value => backend.setVerrNum(value) }
                 }
             }
 
@@ -3027,7 +3033,7 @@ ApplicationWindow {
                 SettingRow {
                     last: true
                     title: "Utiliser le logiciel du fabricant"
-                    sub: "Dans le mode Windows intégré (le passage des appareils USB à Windows viendra ensuite)"
+                    sub: "Dans le mode Windows intégré : confiez-lui l'appareil, installez son logiciel, puis ouvrez-le depuis le menu"
                     glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
                     Pill { visible: p.modeWindows === true; text: "Mode Windows"; onClicked: backend.open("windows") }
                 }
