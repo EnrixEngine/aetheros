@@ -22,11 +22,13 @@ Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, ident
                                                reste à AetherOS ; il passe à Windows le temps qu'un logiciel
                                                qui en a besoin (ou le bureau Windows) est ouvert.
     aetheros-mode-windows programmes [--actualiser]   les logiciels installés dans Windows (JSON)
-    aetheros-mode-windows logiciel <id> [--appareil vvvv:pppp …] [--retirer]
+    aetheros-mode-windows logiciel <id> [--appareil vvvv:pppp …] [--profil leger|confort|lourd|aucun] [--retirer]
                                                met un logiciel de Windows dans le menu d'AetherOS, avec les
-                                               appareils qu'il lui faut
+                                               appareils et les ressources qu'il lui faut
     aetheros-mode-windows ouvrir <id>          ouvre ce logiciel dans sa fenêtre ; ses appareils passent à
-                                               Windows et reviennent à AetherOS à sa fermeture
+                                               Windows et reviennent à AetherOS à sa fermeture. Si son profil
+                                               demande plus que ce que Windows a, Windows redémarre avec ce
+                                               qu'il faut, et revient à ses ressources habituelles ensuite.
     aetheros-mode-windows fond oui|non         Windows prêt en arrière-plan dès l'ouverture de session
     aetheros-mode-windows veille               (ouverture de session) démarre Windows en arrière-plan s'il le faut
     aetheros-mode-windows supprimer            efface la machine virtuelle et son disque
@@ -186,6 +188,14 @@ def actuel(c=None):
     c = config() if c is None else c
     return {"ram": en_go(c.get("ram"), MINI["ram"]), "processeurs": en_go(c.get("processeurs"), MINI["processeurs"]),
             "disque": en_go(c.get("disque"), MINI["disque"]), "garde": c.get("garde", True) is not False}
+
+
+def effectif(c=None):
+    """Ce que la machine virtuelle reçoit vraiment : les ressources réglées, ou plus le temps qu'un
+    logiciel au profil plus gourmand est ouvert (« elan »)."""
+    c = config() if c is None else c
+    a, elan = actuel(c), c.get("elan") or {}
+    return {"ram": max(a["ram"], en_go(elan.get("ram"), 0)), "processeurs": max(a["processeurs"], en_go(elan.get("processeurs"), 0))}
 
 
 def limites(garde, m=None, disque_actuel=None):
@@ -455,7 +465,7 @@ def etat():
             "ressources": a, "machine": m, "mini": MINI, "profils": profils(m),
             "usb": [dict({k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")}, windows=u["id"] in tenus)
                     for u in appareils_usb(c)],
-            "logiciels": programmes() or [], "fond": c.get("fond") is not False,
+            "logiciels": programmes() or [], "fond": c.get("fond") is not False, "elan": c.get("elan") or None,
             "limites": {"avec": limites(True, m, a["disque"]), "sans": limites(False, m, a["disque"])}}
 
 
@@ -468,7 +478,8 @@ def commande_conteneur(c, lancee=True):
            "--device", "/dev/kvm", "--device", "/dev/net/tun", "--cap-add", "NET_ADMIN",
            "-p", f"127.0.0.1:{WEB}:8006", "-p", f"127.0.0.1:{RDP}:3389/tcp", "-p", f"127.0.0.1:{RDP}:3389/udp",
            "-v", f"{os.path.join(DOSSIER, 'disque')}:/storage:Z", "-v", f"{os.path.join(DOSSIER, 'oem')}:/oem:Z",
-           "-e", "VERSION=11", "-e", f"RAM_SIZE={c['ram']}", "-e", f"DISK_SIZE={c['disque']}", "-e", f"CPU_CORES={c['processeurs']}",
+           "-e", "VERSION=11", "-e", f"RAM_SIZE={effectif(c)['ram']}G", "-e", f"DISK_SIZE={c['disque']}",
+           "-e", f"CPU_CORES={effectif(c)['processeurs']}",
            "-e", f"USERNAME={c['utilisateur']}", "-e", f"PASSWORD={c['mot_de_passe']}"]
     if langue.startswith("fr"):
         cmd += ["-e", "LANGUAGE=French", "-e", "REGION=fr-FR", "-e", "KEYBOARD=fr-FR"]
@@ -673,10 +684,60 @@ def rdp(extra, appareils=()):
     if demarrer() != 0:
         return 1
     pris = prendre(appareils)
+    os.makedirs(SUIVI, mode=0o700, exist_ok=True)
+    marque = os.path.join(SUIVI, f"fenetre.{os.getpid()}")
+    open(marque, "w").close()
     try:
         return subprocess.call(commande_rdp(c, extra))
     finally:
         rendre(pris)
+        try:
+            os.remove(marque)
+        except OSError:
+            pass
+        redescendre()
+
+
+def monter(e):
+    """Avant d'ouvrir un logiciel : si son profil demande plus de mémoire ou de cœurs que Windows n'en a,
+    Windows redémarre avec ce qu'il faut (dans les limites de la sécurité)."""
+    c = config()
+    dispo = profils()
+    voulu = next((p for p in dispo if p["cle"] == e.get("profil")), None)
+    if not voulu and e.get("profil") in ("confort", "lourd") and dispo:
+        voulu = dispo[-1]                   # petite machine : ce profil y vaut le plus haut possible
+    if not voulu:
+        return
+    a = effectif(c)
+    if a["ram"] >= voulu["ram"] and a["processeurs"] >= voulu["processeurs"]:
+        return
+    if _marques("fenetre"):
+        avertir(f"{e['nom']} s'ouvre avec les ressources actuelles de Windows : fermez ses autres fenêtres pour lui en donner plus.")
+        return
+    avant = dict(c)
+    c["elan"] = {"ram": max(a["ram"], voulu["ram"]), "processeurs": max(a["processeurs"], voulu["processeurs"])}
+    ecrire_config(c)
+    journal(f"{e['nom']} : Windows passe à {c['elan']['ram']} Go et {c['elan']['processeurs']} cœurs")
+    statut = conteneur()
+    if statut:
+        if statut == "running":
+            avertir(f"Windows redémarre avec {c['elan']['ram']} Go de mémoire et {c['elan']['processeurs']} cœurs pour {e['nom']}…")
+        if recreer(c, avant, statut) == 0 and statut == "running":
+            attendre_windows()
+
+
+def redescendre():
+    """La dernière fenêtre de Windows est fermée : il reprend ses ressources habituelles."""
+    c = config()
+    if not c.get("elan") or _marques("fenetre"):
+        return
+    avant = dict(c)
+    c.pop("elan")
+    ecrire_config(c)
+    journal("Windows reprend ses ressources habituelles")
+    statut = conteneur()
+    if statut:
+        recreer(c, avant, statut)
 
 
 def programmes(actualiser=False):
@@ -725,13 +786,14 @@ def programmes(actualiser=False):
         liste.append({"id": ident, "nom": " ".join(str(e.get("nom") or "").split())[:80] or ident,
                       "programme": str(e["programme"]), "arguments": str(e.get("arguments") or ""),
                       "logo": logo if os.path.isfile(logo) else "", "menu": ident in choisis,
-                      "appareils": list((choisis.get(ident) or {}).get("appareils") or [])})
+                      "appareils": list((choisis.get(ident) or {}).get("appareils") or []),
+                      "profil": (choisis.get(ident) or {}).get("profil") or ""})
     for ident, e in choisis.items():                    # déjà au menu, même si la liste n'a pas été relue
         if ident not in vus:
             logo = os.path.join(LOGOS, ident + ".png")
             liste.append({"id": ident, "nom": e.get("nom", ident), "programme": e.get("programme", ""),
                           "arguments": e.get("arguments", ""), "logo": logo if os.path.isfile(logo) else "",
-                          "menu": True, "appareils": list(e.get("appareils") or [])})
+                          "menu": True, "appareils": list(e.get("appareils") or []), "profil": e.get("profil") or ""})
     return sorted(liste, key=lambda e: (not e["menu"], e["nom"].lower()))
 
 
@@ -739,8 +801,9 @@ def lanceur(ident):
     return os.path.join(LANCEURS, f"aetheros-windows-{ident}.desktop")
 
 
-def logiciel(ident, appareils, retirer=False):
-    """Met un logiciel de Windows dans le menu d'AetherOS (ou l'en retire), avec ses appareils."""
+def logiciel(ident, appareils, retirer=False, profil=None):
+    """Met un logiciel de Windows dans le menu d'AetherOS (ou l'en retire), avec ses appareils et le
+    profil de ressources qu'il lui faut (None : celui qu'il avait)."""
     c = config()
     if not c or not ID_LOGICIEL.match(ident):
         print("Logiciel inconnu.", file=sys.stderr)
@@ -770,8 +833,9 @@ def logiciel(ident, appareils, retirer=False):
         logo = os.path.join(LOGOS, ident + ".png")
         if os.path.abspath(trouve["logo"]) != logo:
             shutil.copyfile(trouve["logo"], logo)
+    profil = trouve["profil"] if profil is None else ("" if profil == "aucun" else profil)
     choisis[ident] = {"nom": trouve["nom"], "programme": trouve["programme"], "arguments": trouve["arguments"],
-                      "appareils": appareils}
+                      "appareils": appareils, "profil": profil}
     c["logiciels"] = choisis
     ecrire_config(c)
     os.makedirs(LANCEURS, exist_ok=True)
@@ -790,6 +854,7 @@ def ouvrir(ident):
         print("Logiciel inconnu.", file=sys.stderr)
         return 2
     journal(f"ouverture de {e['nom']}")
+    monter(e)
     app = f"/app:program:{e['programme']},name:{e['nom'].replace(',', ' ')}"
     if e.get("arguments"):
         app += f",cmd:{e['arguments']}"
@@ -858,6 +923,7 @@ def main():
     o = sous.add_parser("logiciel")
     o.add_argument("id")
     o.add_argument("--appareil", nargs="*")
+    o.add_argument("--profil", choices=["leger", "confort", "lourd", "aucun"])
     o.add_argument("--retirer", action="store_true")
     sous.add_parser("ouvrir").add_argument("id")
     sous.add_parser("fond").add_argument("choix", choices=["oui", "non"])
@@ -894,7 +960,7 @@ def main():
         print(json.dumps(liste or [], ensure_ascii=False))
         return 0 if liste is not None else 1
     if a.action == "logiciel":
-        return logiciel(a.id, a.appareil or [], a.retirer)
+        return logiciel(a.id, a.appareil or [], a.retirer, a.profil)
     if a.action == "ouvrir":
         return ouvrir(a.id)
     if a.action == "fond":

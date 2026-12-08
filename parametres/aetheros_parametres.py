@@ -2935,13 +2935,15 @@ class Backend(QObject):
             self._load("windows")
         self._thread(job)
 
-    @Slot(str, str, bool)
-    def windowsSoftware(self, ident, appareil, menu):
-        """Met un logiciel de Windows dans le menu d'AetherOS (ou l'en retire), avec l'appareil qu'il lui faut."""
-        if not re.fullmatch(r"[0-9a-f]{12}", ident) or (appareil and not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", appareil)):
+    @Slot(str, str, str, bool)
+    def windowsSoftware(self, ident, appareil, profil, menu):
+        """Met un logiciel de Windows dans le menu d'AetherOS (ou l'en retire), avec l'appareil et le profil
+        de ressources qu'il lui faut."""
+        if not re.fullmatch(r"[0-9a-f]{12}", ident) or (appareil and not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", appareil)) \
+                or profil not in ("", "leger", "confort", "lourd"):
             return
         cmd = ["aetheros-mode-windows", "logiciel", ident]
-        cmd += (["--appareil", appareil] if appareil else []) if menu else ["--retirer"]
+        cmd += (["--appareil", appareil] if appareil else []) + ["--profil", profil or "aucun"] if menu else ["--retirer"]
         self._act("windows", cmd, ok="Le logiciel est dans le menu d'AetherOS." if menu else "Le logiciel est retiré du menu.",
                   fail="Le logiciel n'a pas pu être ajouté au menu.")
 

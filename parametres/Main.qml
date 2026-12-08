@@ -3214,7 +3214,7 @@ ApplicationWindow {
                     readonly property var auMenu: liste.filter(function (l) { return l.menu })
                     visible: ligneUsb.visible
                     last: asking !== "logiciels"
-                    title: "Logiciels de périphériques"
+                    title: "Logiciels et jeux de Windows"
                     sub: auMenu.length ? auMenu.map(function (l) { return l.nom }).join(", ") + " : dans le menu d'AetherOS"
                                        : "Aucun. Installez le logiciel dans le bureau Windows, puis ajoutez-le ici : il s'ouvrira depuis le menu d'AetherOS"
                     Pill { objectName: "windowsLogicielsChoisir"; visible: asking !== "logiciels"; text: "Choisir"; onClicked: asking = "logiciels" }
@@ -3227,6 +3227,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     // les appareils qu'un logiciel peut recevoir : ceux qui sont confiés à Windows
                     readonly property var appareils: ligneUsb.confies
+                    readonly property var profils: mode.profils || []
                     SettingRow {
                         visible: ligneLogiciels.liste.length === 0
                         title: "Aucun logiciel trouvé dans Windows"
@@ -3240,9 +3241,13 @@ ApplicationWindow {
                             // un appareil par logiciel suffit ici ; « Sans appareil » pour un logiciel qui n'en a pas besoin
                             property string appareil: (modelData.appareils || [])[0] || ""
                             readonly property int rang: { for (var i = 0; i < logiciels.appareils.length; i++) if (logiciels.appareils[i].id === appareil) return i + 1; return 0 }
+                            // les ressources qu'il lui faut : Windows les prend seul à son ouverture, et les rend ensuite
+                            property string profil: modelData.profil || ""
+                            readonly property int rangProfil: { for (var i = 0; i < logiciels.profils.length; i++) if (logiciels.profils[i].cle === profil) return i + 1; return 0 }
                             title: modelData.nom
-                            sub: modelData.menu ? (rang > 0 ? "Dans le menu. " + logiciels.appareils[rang - 1].nom + " passe à Windows quand il est ouvert" : "Dans le menu, sans appareil")
-                                                : "Pas dans le menu"
+                            sub: !modelData.menu ? "Pas dans le menu"
+                               : (rang > 0 ? "Dans le menu. Reçoit " + logiciels.appareils[rang - 1].nom : "Dans le menu, sans appareil")
+                                 + (rangProfil > 0 ? ". " + logiciels.profils[rangProfil - 1].ram + " Go et " + logiciels.profils[rangProfil - 1].processeurs + " cœurs à l'ouverture" : "")
                             Image {
                                 visible: modelData.logo !== ""
                                 source: modelData.logo !== "" ? "file://" + modelData.logo : ""
@@ -3253,18 +3258,28 @@ ApplicationWindow {
                             Choice {
                                 objectName: "windowsLogicielAppareil-" + modelData.id
                                 visible: logiciels.appareils.length > 0
-                                implicitWidth: 200
+                                implicitWidth: 180
                                 model: [{ label: "Sans appareil" }].concat(logiciels.appareils.map(function (u) { return { label: u.nom } }))
                                 current: ligneLogiciel.rang
                                 onPicked: index => {
                                     ligneLogiciel.appareil = index > 0 ? logiciels.appareils[index - 1].id : ""
-                                    if (modelData.menu) backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, true)
+                                    if (modelData.menu) backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, ligneLogiciel.profil, true)
+                                }
+                            }
+                            Choice {
+                                objectName: "windowsLogicielProfil-" + modelData.id
+                                implicitWidth: 190
+                                model: [{ label: "Ressources habituelles" }].concat(logiciels.profils.map(function (p) { return { label: p.nom + " (" + p.ram + " Go, " + p.processeurs + " cœurs)" } }))
+                                current: ligneLogiciel.rangProfil
+                                onPicked: index => {
+                                    ligneLogiciel.profil = index > 0 ? logiciels.profils[index - 1].cle : ""
+                                    if (modelData.menu) backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, ligneLogiciel.profil, true)
                                 }
                             }
                             Toggle {
                                 objectName: "windowsLogiciel-" + modelData.id
                                 on: modelData.menu
-                                onToggled: value => backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, value)
+                                onToggled: value => backend.windowsSoftware(modelData.id, ligneLogiciel.appareil, ligneLogiciel.profil, value)
                             }
                         }
                     }
