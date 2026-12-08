@@ -2951,8 +2951,8 @@ class Backend(QObject):
     def windowsPrograms(self):
         """Redemande à Windows la liste de ses logiciels (menu Démarrer)."""
         def job():
-            self._said.emit("Lecture des logiciels de Windows…", "info")
-            code, out, err = sh(["aetheros-mode-windows", "programmes", "--actualiser"], 150)
+            self._said.emit("Lecture des logiciels de Windows (il démarre s'il était éteint)…", "info")
+            code, out, err = sh(["aetheros-mode-windows", "programmes", "--actualiser"], 400)
             if code != 0:
                 self._said.emit(err.splitlines()[-1] if err else "Windows n'a pas donné la liste de ses logiciels.", "bad")
             else:
@@ -2968,7 +2968,14 @@ class Backend(QObject):
     @Slot(bool)
     def windowsBackground(self, oui):
         self._act("windows", ["aetheros-mode-windows", "fond", "oui" if oui else "non"],
-                  ok="Windows démarrera en arrière-plan à l'ouverture de session." if oui else "Windows ne démarrera plus tout seul.",
+                  ok="Windows démarrera en arrière-plan à l'ouverture de session." if oui else "Windows s'éteindra dès qu'il ne sert plus.",
+                  fail="Le réglage n'a pas pu être changé.")
+
+    @Slot(bool)
+    def windowsEnabled(self, oui):
+        """Désactivé, le mode Windows s'arrête et ne démarre plus du tout (rien n'est effacé)."""
+        self._act("windows", ["aetheros-mode-windows", "activer", "oui" if oui else "non"], timeout=200,
+                  ok="Le mode Windows est réactivé." if oui else "Le mode Windows est désactivé : Windows ne démarrera plus.",
                   fail="Le réglage n'a pas pu être changé.")
 
     # ---- Windows en double démarrage

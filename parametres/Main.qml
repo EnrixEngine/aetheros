@@ -3055,18 +3055,20 @@ ApplicationWindow {
             Card {
                 visible: mode.etat !== undefined
                 SettingRow {
-                    last: asking !== "mode" && !ligneRessources.visible
-                    title: mode.etat === "pret" ? "Windows est prêt" : mode.etat === "arrete" ? "Windows est arrêté"
+                    last: asking !== "mode" && !ligneActif.visible
+                    title: mode.etat === "pret" ? "Windows est prêt" : mode.etat === "arrete" ? (mode.actif === false ? "Windows est désactivé" : "Windows est arrêté")
                          : mode.etat === "installation" ? "Windows s'installe" : "Pour ce qui refuse Linux"
                     sub: mode.etat === "pret" ? "Ses programmes s'ouvrent en fenêtres, avec vos fichiers"
-                       : mode.etat === "arrete" ? "Il démarre automatiquement quand on ouvre un programme en mode Windows"
+                       : mode.etat === "arrete" ? (mode.actif === false ? "Il ne démarre plus du tout. Ses logiciels et son disque sont gardés"
+                                                   : mode.fond === true ? "Il démarre en arrière-plan à l'ouverture de session"
+                                                   : "Il démarre quand on ouvre un de ses logiciels, et s'éteint tout seul à la fermeture")
                        : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
                        : (mode.manque ? mode.manque : "Anti-triche, pilotes, logiciels de périphériques : un Windows 11 dans une machine virtuelle (4 Go de mémoire et 64 Go de disque au départ, réglables ensuite)")
                     glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
                     glyphTint: mode.etat === "pret" ? win.good : win.inkSoft
                     Pill { visible: mode.etat === "absent" && !mode.manque; text: "Installer"; primary: true; onClicked: asking = "mode" }
                     Pill { visible: mode.etat === "installation"; text: "Voir l'écran"; onClicked: backend.openFolder(mode.ecran) }
-                    Pill { visible: mode.etat === "pret" || mode.etat === "arrete"; text: "Bureau Windows"; onClicked: backend.windowsMode("bureau") }
+                    Pill { visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.actif !== false; text: "Bureau Windows"; onClicked: backend.windowsMode("bureau") }
                     Pill { visible: mode.etat === "pret"; text: "Arrêter"; onClicked: backend.windowsMode("arreter") }
                     IconButton { visible: mode.etat === "arrete"; glyph: "M4.400 6h11.200M8 6V4.700a.9.9 0 0 1 .9-.9h2.200a.9.9 0 0 1 .9.9V6M5.900 6l.6 8.700a1.500 1.500 0 0 0 1.500 1.400h4a1.500 1.500 0 0 0 1.500-1.400L14.100 6"; hint: "Supprimer le mode Windows"; onClicked: backend.windowsMode("supprimer") }
                 }
@@ -3074,8 +3076,8 @@ ApplicationWindow {
                     id: ligneRessources
                     objectName: "windowsRessources"
                     readonly property var r: mode.ressources || ({})
-                    visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.ressources !== undefined
-                    last: asking !== "ressources" && !ligneUsb.visible
+                    visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.ressources !== undefined && mode.actif !== false
+                    last: false
                     title: "Ressources de Windows"
                     sub: r.ram + " Go de mémoire · " + r.processeurs + " cœurs · " + r.disque + " Go de disque"
                     Pill {
@@ -3141,7 +3143,6 @@ ApplicationWindow {
                         Toggle { objectName: "windowsGarde"; on: ressources.garde; onToggled: value => ressources.garde = value }
                     }
                     SettingRow {
-                        last: !ligneUsb.visible
                         title: ""
                         sub: mode.etat === "pret" ? "Windows redémarre pour prendre ces réglages : enregistrez ce qui y est ouvert" : "Windows est arrêté : il peut démarrer tout de suite avec ces réglages"
                         Pill { text: "Annuler"; onClicked: asking = "" }
@@ -3154,7 +3155,7 @@ ApplicationWindow {
                     objectName: "windowsUsb"
                     readonly property var liste: mode.usb || []
                     readonly property var confies: liste.filter(function (u) { return u.confie })
-                    visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.usb !== undefined
+                    visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.usb !== undefined && mode.actif !== false
                     last: false
                     title: "Appareils USB pour Windows"
                     sub: confies.length ? confies.map(function (u) { return u.nom + (!u.branche ? " (débranché)" : u.windows ? " (chez Windows en ce moment)" : "") }).join(", ")
@@ -3213,7 +3214,6 @@ ApplicationWindow {
                     readonly property var liste: mode.logiciels || []
                     readonly property var auMenu: liste.filter(function (l) { return l.menu })
                     visible: ligneUsb.visible
-                    last: asking !== "logiciels"
                     title: "Logiciels et jeux de Windows"
                     sub: auMenu.length ? auMenu.map(function (l) { return l.nom }).join(", ") + " : dans le menu d'AetherOS"
                                        : "Aucun. Installez le logiciel dans le bureau Windows, puis ajoutez-le ici : il s'ouvrira depuis le menu d'AetherOS"
@@ -3231,7 +3231,7 @@ ApplicationWindow {
                     SettingRow {
                         visible: ligneLogiciels.liste.length === 0
                         title: "Aucun logiciel trouvé dans Windows"
-                        sub: mode.etat === "pret" ? "Installez-le dans le bureau Windows, puis actualisez la liste" : "Démarrez Windows, puis actualisez la liste"
+                        sub: "Installez-le dans le bureau Windows : il apparaîtra ici à sa fermeture"
                     }
                     Repeater {
                         model: ligneLogiciels.liste
@@ -3285,16 +3285,25 @@ ApplicationWindow {
                     }
                     SettingRow {
                         title: "Garder Windows prêt en arrière-plan"
-                        sub: "Il démarre sans fenêtre à l'ouverture de session et ses logiciels s'ouvrent tout de suite. Il garde sa mémoire (" + ((mode.ressources || ({})).ram || 4) + " Go) pendant ce temps"
-                        Toggle { objectName: "windowsFond"; on: mode.fond !== false; onToggled: value => backend.windowsBackground(value) }
+                        sub: mode.fond === true ? "Ses logiciels s'ouvrent tout de suite, mais Windows garde sa mémoire (" + ((mode.ressources || ({})).ram || 4) + " Go) toute la session"
+                                                : "Désactivé : Windows démarre à l'ouverture d'un logiciel et s'éteint une minute après sa fermeture"
+                        Toggle { objectName: "windowsFond"; on: mode.fond === true; onToggled: value => backend.windowsBackground(value) }
                     }
                     SettingRow {
-                        last: true
                         title: ""
-                        sub: "La liste vient du menu Démarrer de Windows"
+                        sub: "La liste vient du menu Démarrer de Windows. Elle se met à jour quand vous fermez le bureau Windows"
                         Pill { text: "Fermer"; onClicked: asking = "" }
-                        Pill { objectName: "windowsLogicielsActualiser"; text: "Actualiser"; primary: true; enabled: mode.etat === "pret"; onClicked: backend.windowsPrograms() }
+                        Pill { objectName: "windowsLogicielsActualiser"; text: "Actualiser"; primary: true; onClicked: backend.windowsPrograms() }
                     }
+                }
+                SettingRow {
+                    id: ligneActif
+                    objectName: "windowsActifLigne"
+                    visible: mode.etat === "pret" || mode.etat === "arrete"
+                    last: asking !== "mode"
+                    title: "Mode Windows activé"
+                    sub: mode.actif === false ? "Désactivé : Windows ne démarre plus du tout, rien n'est effacé" : "À désactiver pour que Windows ne démarre plus du tout, sans rien effacer"
+                    Toggle { objectName: "windowsActif"; on: mode.actif !== false; onToggled: value => backend.windowsEnabled(value) }
                 }
                 SettingRow {
                     visible: asking === "mode"

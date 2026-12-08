@@ -29,11 +29,16 @@ Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, ident
                                                Windows et reviennent à AetherOS à sa fermeture. Si son profil
                                                demande plus que ce que Windows a, Windows redémarre avec ce
                                                qu'il faut, et revient à ses ressources habituelles ensuite.
-    aetheros-mode-windows fond oui|non         Windows prêt en arrière-plan dès l'ouverture de session
+    aetheros-mode-windows fond oui|non         Windows prêt en arrière-plan dès l'ouverture de session. Sans cela
+                                               (réglage de départ), il démarre à l'ouverture d'un logiciel et
+                                               s'éteint tout seul une minute après la fermeture du dernier.
+    aetheros-mode-windows activer oui|non      non : Windows est arrêté et ne démarre plus du tout (rien n'est effacé)
     aetheros-mode-windows veille               (ouverture de session) démarre Windows en arrière-plan s'il le faut
+    aetheros-mode-windows repos                (interne) éteint Windows s'il ne sert plus
     aetheros-mode-windows supprimer            efface la machine virtuelle et son disque
 """
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -71,6 +76,7 @@ USB_REGLES = os.environ.get("AETHEROS_USB_REGLES", "/etc/udev/rules.d/70-aethero
 USB_ADMIN = os.environ.get("AETHEROS_USB_ADMIN", "/usr/libexec/aetheros-usb-windows")
 USB_ID = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
 USB_MAXI = 8
+MOI = os.environ.get("AETHEROS_MODE_WINDOWS", "/usr/bin/aetheros-mode-windows")
 QMP = int(os.environ.get("AETHEROS_QMP_PORT", "7149"))     # moniteur de la machine virtuelle, sur cet ordinateur seulement
 PARTAGE = os.path.join(DOSSIER, "partage")                 # dossier vu par Windows le temps de lister ses logiciels
 LOGOS = os.path.join(DOSSIER, "logos")
@@ -465,7 +471,7 @@ def etat():
             "ressources": a, "machine": m, "mini": MINI, "profils": profils(m),
             "usb": [dict({k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")}, windows=u["id"] in tenus)
                     for u in appareils_usb(c)],
-            "logiciels": programmes() or [], "fond": c.get("fond") is not False, "elan": c.get("elan") or None,
+            "logiciels": programmes() or [], "fond": en_fond(c), "actif": actif(c), "elan": c.get("elan") or None,
             "limites": {"avec": limites(True, m, a["disque"]), "sans": limites(False, m, a["disque"])}}
 
 
@@ -647,11 +653,27 @@ def installer(ram, disque, processeurs):
     return 0
 
 
+def en_fond(c=None):
+    """Windows reste prêt en arrière-plan (choix de l'utilisateur) ; sinon il s'éteint dès qu'il ne sert plus."""
+    return (config() if c is None else c).get("fond") is True
+
+
+def actif(c=None):
+    return (config() if c is None else c).get("actif") is not False
+
+
 def demarrer():
+    c = config()
+    if not actif(c):
+        print("Le mode Windows est désactivé : réactivez-le dans Paramètres > Programmes Windows.", file=sys.stderr)
+        return 3
+    for _ in range(150):                     # un arrêt automatique est en cours : on le laisse finir
+        if not _marques("arret"):
+            break
+        time.sleep(1)
     statut = conteneur()
     if statut == "running":
         return 0
-    c = config()
     if c.get("installe") and (not statut or c.get("usb")):
         # la machine a disparu mais le disque de Windows est là (réglage interrompu), ou des appareils USB
         # lui sont confiés (leur place sur le bus a pu changer) : on la recrée
@@ -681,7 +703,10 @@ def rdp(extra, appareils=()):
     if not c.get("installe") and not windows_pret():
         print("Windows n'est pas encore installé.", file=sys.stderr)
         return 2
-    if demarrer() != 0:
+    code = demarrer()
+    if code != 0:
+        if code == 3:
+            avertir("Le mode Windows est désactivé : réactivez-le dans Paramètres > Programmes Windows.")
         return 1
     pris = prendre(appareils)
     os.makedirs(SUIVI, mode=0o700, exist_ok=True)
@@ -695,7 +720,51 @@ def rdp(extra, appareils=()):
             os.remove(marque)
         except OSError:
             pass
+        if en_fond():
+            redescendre()
+        else:
+            reposer()
+
+
+def reposer():
+    """Fait vérifier, à part et sans attendre, si Windows peut s'éteindre."""
+    try:
+        subprocess.Popen([MOI, "repos"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def repos(delai=None):
+    """Windows ne sert plus : passé un court délai (au cas où on rouvre un logiciel), il s'éteint, et
+    reprend ses ressources habituelles pour la prochaine fois."""
+    time.sleep(float(os.environ.get("AETHEROS_REPOS_DELAI", "60")) if delai is None else delai)
+    c = config()
+    if _marques("fenetre") or _marques("arret") or not c.get("installe"):
+        return 0
+    if en_fond(c):
         redescendre()
+        return 0
+    os.makedirs(SUIVI, mode=0o700, exist_ok=True)
+    marque = os.path.join(SUIVI, f"arret.{os.getpid()}")
+    open(marque, "w").close()
+    try:
+        statut = conteneur()
+        if statut == "running":
+            journal("plus aucune fenêtre ouverte : Windows s'éteint")
+            if arreter() != 0:
+                return 1
+        if c.get("elan"):
+            c.pop("elan")
+            ecrire_config(c)
+            if statut and sh(["podman", "rm", NOM], 120)[0] == 0:
+                creer(c, False)
+    finally:
+        try:
+            os.remove(marque)
+        except OSError:
+            pass
+    return 0
 
 
 def monter(e):
@@ -746,8 +815,8 @@ def programmes(actualiser=False):
     c = config()
     fichier = os.path.join(PARTAGE, "programmes.json")
     if actualiser:
-        if conteneur() != "running" or not port_ouvert(RDP):
-            print("Windows doit être démarré pour lister ses logiciels.", file=sys.stderr)
+        if demarrer() != 0 or not port_ouvert(RDP):
+            print("Windows n'a pas pu démarrer pour lister ses logiciels.", file=sys.stderr)
             return None
         os.makedirs(os.path.join(PARTAGE, "logos"), exist_ok=True)
         with open(os.path.join(PARTAGE, "liste.ps1"), "w", encoding="utf-8-sig", newline="\r\n") as f:
@@ -766,6 +835,8 @@ def programmes(actualiser=False):
         time.sleep(0.2)
         if p.poll() is None:
             p.terminate()
+        if not en_fond(c):
+            reposer()
         if not os.path.exists(fichier):
             journal("liste des logiciels de Windows : pas de réponse")
             print("Windows n'a pas donné la liste de ses logiciels.", file=sys.stderr)
@@ -854,6 +925,8 @@ def ouvrir(ident):
         print("Logiciel inconnu.", file=sys.stderr)
         return 2
     journal(f"ouverture de {e['nom']}")
+    if actif() and conteneur() != "running":
+        avertir(f"Windows démarre pour {e['nom']}…")
     monter(e)
     app = f"/app:program:{e['programme']},name:{e['nom'].replace(',', ' ')}"
     if e.get("arguments"):
@@ -873,11 +946,25 @@ def fond(oui):
     return 0
 
 
-def veille():
-    """À l'ouverture de session : Windows démarre en arrière-plan, sans fenêtre, si un logiciel du menu
-    en dépend et que ce n'est pas désactivé."""
+def activer(oui):
+    """Désactivé : Windows est arrêté et ne démarre plus, par aucun chemin. Rien n'est effacé."""
     c = config()
-    if not c.get("installe") or not c.get("logiciels") or c.get("fond") is False:
+    if not c:
+        print("Le mode Windows n'est pas installé.", file=sys.stderr)
+        return 2
+    c["actif"] = bool(oui)
+    ecrire_config(c)
+    journal("mode Windows " + ("réactivé" if oui else "désactivé"))
+    if not oui and conteneur() == "running":
+        return arreter()
+    return 0
+
+
+def veille():
+    """À l'ouverture de session : Windows démarre en arrière-plan, sans fenêtre, si l'utilisateur l'a
+    demandé (« fond ») et qu'un logiciel du menu en dépend."""
+    c = config()
+    if not c.get("installe") or not c.get("logiciels") or not en_fond(c) or not actif(c):
         return 0
     journal("ouverture de session : Windows démarre en arrière-plan")
     return demarrer()
@@ -916,7 +1003,7 @@ def supprimer():
 def main():
     p = argparse.ArgumentParser(description="Mode Windows intégré d'AetherOS")
     sous = p.add_subparsers(dest="action", required=True)
-    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer", "veille"):
+    for nom in ("etat", "demarrer", "arreter", "bureau", "usb", "supprimer", "veille", "repos"):
         sous.add_parser(nom)
     g = sous.add_parser("programmes")
     g.add_argument("--actualiser", action="store_true")
@@ -927,6 +1014,7 @@ def main():
     o.add_argument("--retirer", action="store_true")
     sous.add_parser("ouvrir").add_argument("id")
     sous.add_parser("fond").add_argument("choix", choices=["oui", "non"])
+    sous.add_parser("activer").add_argument("choix", choices=["oui", "non"])
     i = sous.add_parser("installer")
     i.add_argument("--ram", default="4G")
     i.add_argument("--disque", default="64G")
@@ -954,7 +1042,12 @@ def main():
         return lancer(a.fichier)
     if a.action == "bureau":
         # le bureau sert à installer les logiciels et leurs pilotes : tous les appareils confiés y passent
-        return rdp(["/size:85%"], config().get("usb") or [])
+        code = rdp(["/size:85%"], config().get("usb") or [])
+        if code == 0:
+            # ce qui vient d'y être installé apparaît tout de suite dans la liste des logiciels
+            with open(os.devnull, "w") as rien, contextlib.redirect_stdout(rien), contextlib.redirect_stderr(rien):
+                programmes(True)
+        return code
     if a.action == "programmes":
         liste = programmes(a.actualiser)
         print(json.dumps(liste or [], ensure_ascii=False))
@@ -965,6 +1058,10 @@ def main():
         return ouvrir(a.id)
     if a.action == "fond":
         return fond(a.choix == "oui")
+    if a.action == "activer":
+        return activer(a.choix == "oui")
+    if a.action == "repos":
+        return repos()
     return {"demarrer": demarrer, "arreter": arreter, "usb": usb, "supprimer": supprimer, "veille": veille}[a.action]()
 
 
