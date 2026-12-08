@@ -3063,7 +3063,7 @@ ApplicationWindow {
                                                    : mode.fond === true ? "Il démarre en arrière-plan à l'ouverture de session"
                                                    : "Il démarre quand on ouvre un de ses logiciels, et s'éteint tout seul à la fermeture")
                        : mode.etat === "installation" ? "Téléchargé depuis Microsoft et installé sans intervention, 30 à 60 minutes"
-                       : (mode.manque ? mode.manque : "Logiciels de périphériques, pilotes, anti-triche : un Windows 11 allégé dans une machine virtuelle, éteint tant qu'il ne sert pas (4 Go de mémoire et 64 Go de disque au départ, réglables ensuite)")
+                       : (mode.manque ? mode.manque : "Logiciels de périphériques, pilotes, anti-triche : un Windows 11 allégé dans une machine virtuelle, éteint tant qu'il ne sert pas (4 Go de mémoire au départ ; son disque ne prend sur le vôtre que ce qu'il utilise)")
                     glyph: "M3 4.500h6.300v5.300H3zM10.700 4.500H17v5.300h-6.300zM3 11.200h6.300v4.300H3zM10.700 11.200H17v4.300h-6.300z"
                     glyphTint: mode.etat === "pret" ? win.good : win.inkSoft
                     Pill { visible: mode.etat === "absent" && !mode.manque; text: "Installer"; primary: true; onClicked: asking = "mode" }
@@ -3080,6 +3080,7 @@ ApplicationWindow {
                     last: false
                     title: "Ressources de Windows"
                     sub: r.ram + " Go de mémoire · " + r.processeurs + " cœurs · " + r.disque + " Go de disque"
+                         + (mode.occupe !== undefined ? " (" + mode.occupe.toLocaleString(Qt.locale("fr_FR"), "f", 1) + " Go pris sur le vôtre)" : "")
                     Pill {
                         objectName: "windowsRegler"
                         visible: asking !== "ressources"

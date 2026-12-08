@@ -53,6 +53,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 NOM = "aetheros-windows"
@@ -103,6 +104,12 @@ RESERVE_MEMOIRE = 4         # sécurité : ce qui reste toujours à AetherOS, en
 RESERVE_COEURS = 2
 RESERVE_DISQUE = 20         # Go laissés libres sur le disque après un agrandissement
 MINI = {"ram": 4, "processeurs": 2, "disque": 64}       # en dessous, Windows 11 ne tient pas
+# Le disque de Windows est un fichier qui ne prend que ce que Windows y écrit (dockur ne le réserve pas
+# d'avance, ALLOCATE=N). Il faut donc bien moins de place libre que sa taille pour l'installer ; en
+# contrepartie on veille à ce qu'il ne remplisse jamais le disque de l'ordinateur.
+PLACE_INSTALLATION = 40     # Go libres pour installer (téléchargement de Windows + premier Windows installé)
+PLACE_MINI = {True: 8, False: 2}    # Go libres en dessous desquels Windows ne démarre pas (avec, sans la sécurité)
+PLACE_ARRET = 1             # Go libres en dessous desquels un Windows qui tourne est éteint, sécurité ou non
 
 # Appareils USB confiés à Windows (logiciels de périphériques). Les chemins se changent pour les essais.
 USB_SYS = os.environ.get("AETHEROS_USB_SYS", "/sys/bus/usb/devices")
@@ -485,8 +492,32 @@ def prerequis():
     if memoire and memoire < 7.5 * 1024 ** 3:
         return "Il faut au moins 8 Go de mémoire vive (4 Go pour Windows, le reste pour AetherOS)."
     libre = shutil.disk_usage(os.path.expanduser("~")).free
-    if libre < 70 * 1024 ** 3:
-        return f"Il faut environ 70 Go libres (il en reste {libre // 1024 ** 3})."
+    if libre < PLACE_INSTALLATION * GO:
+        return f"Il faut environ {PLACE_INSTALLATION} Go libres (il en reste {libre // GO})."
+    return ""
+
+
+def occupe():
+    """La place que Windows prend vraiment sur le disque de l'ordinateur, en Go (son disque ne pèse que ce
+    qui y est écrit, pas sa taille annoncée)."""
+    total = 0
+    for racine, _, fichiers in os.walk(os.path.join(DOSSIER, "disque")):
+        for nom in fichiers:
+            try:
+                total += os.lstat(os.path.join(racine, nom)).st_blocks * 512
+            except OSError:
+                pass
+    return round(total / GO, 1)
+
+
+def place_manque(c=None):
+    """Un message si le disque de l'ordinateur est trop plein pour laisser tourner Windows, '' sinon."""
+    c = config() if c is None else c
+    seuil = PLACE_MINI[actuel(c)["garde"]]
+    libre = machine()["libre"]
+    if libre < seuil:
+        return (f"Il ne reste que {libre} Go sur le disque : Windows ne démarre pas, pour ne pas le remplir "
+                f"(il en faut {seuil}). Faites de la place, puis réessayez.")
     return ""
 
 
@@ -503,7 +534,7 @@ def etat():
     tenus = chez_windows() if statut == "running" and c.get("usb") else []
     return {"etat": e, "manque": prerequis() if e == "absent" else "", "conteneur": statut,
             "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/",
-            "ressources": a, "machine": m, "mini": MINI, "profils": profils(m),
+            "ressources": a, "machine": m, "mini": MINI, "profils": profils(m), "occupe": occupe(),
             "usb": [dict({k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")}, windows=u["id"] in tenus)
                     for u in appareils_usb(c)],
             "logiciels": programmes() or [], "fond": en_fond(c), "actif": actif(c), "elan": c.get("elan") or None,
@@ -709,6 +740,11 @@ def demarrer():
     statut = conteneur()
     if statut == "running":
         return 0
+    manque = place_manque(c)
+    if manque:
+        print(manque, file=sys.stderr)
+        journal("démarrage refusé : " + manque)
+        return 4
     if c.get("installe") and (not statut or c.get("usb")):
         # la machine a disparu mais le disque de Windows est là (réglage interrompu), ou des appareils USB
         # lui sont confiés (leur place sur le bus a pu changer) : on la recrée
@@ -743,14 +779,19 @@ def rdp(extra, appareils=(), accueil=True):
     if code != 0:
         if code == 3:
             avertir("Le mode Windows est désactivé : réactivez-le dans Paramètres > Programmes Windows.")
+        elif code == 4:
+            avertir(place_manque(c) or "Le disque est presque plein : Windows ne démarre pas.")
         return 1
     pris = prendre(appareils)
     os.makedirs(SUIVI, mode=0o700, exist_ok=True)
     marque = os.path.join(SUIVI, f"fenetre.{os.getpid()}")
     open(marque, "w").close()
+    fini = threading.Event()
+    threading.Thread(target=veiller_place, args=(c, fini), daemon=True).start()
     try:
         return subprocess.call(commande_rdp(c, extra, accueil))
     finally:
+        fini.set()
         rendre(pris)
         try:
             os.remove(marque)
@@ -760,6 +801,27 @@ def rdp(extra, appareils=(), accueil=True):
             redescendre()
         else:
             reposer()
+
+
+def veiller_place(c, fini, pas=None):
+    """Tant qu'une fenêtre de Windows est ouverte : prévient quand le disque de l'ordinateur est presque
+    plein, et éteint Windows proprement avant qu'il ne le remplisse (un disque plein bloquerait AetherOS)."""
+    pas = float(os.environ.get("AETHEROS_PLACE_PAS", "30")) if pas is None else pas
+    seuil = PLACE_MINI[actuel(c)["garde"]]
+    prevenu = False
+    while not fini.wait(pas):
+        libre = machine()["libre"]
+        if libre < PLACE_ARRET:
+            journal(f"disque presque plein ({libre} Go libres) : Windows est éteint")
+            avertir("Le disque est plein : Windows s'éteint pour ne pas bloquer l'ordinateur. "
+                    "Faites de la place avant de le rouvrir.")
+            arreter()
+            return
+        if libre < seuil and not prevenu:
+            prevenu = True
+            journal(f"disque presque plein ({libre} Go libres) : avertissement")
+            avertir(f"Il ne reste que {libre} Go sur le disque. Enregistrez votre travail dans Windows et faites "
+                    f"de la place : sous {PLACE_ARRET} Go, Windows s'éteindra.")
 
 
 def reposer():
