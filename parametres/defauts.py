@@ -143,7 +143,13 @@ def regler(cle, lanceur):
     if not role or lanceur not in connus:
         return False
     # seulement les types que l'application dit savoir ouvrir (un lecteur de musique ne prend pas les vidéos)
-    types = [t for t in role[4] if t in connus[lanceur]["types"]] or [role[3]]
+    return ecrire([t for t in role[4] if t in connus[lanceur]["types"]] or [role[3]], lanceur)
+
+
+def ecrire(types, lanceur):
+    """Écrit « type=lanceur » pour ces types dans [Default Applications], sans toucher au reste du fichier."""
+    if not types or not lanceur or any(c in t for t in list(types) + [lanceur] for c in "\n\r=;[]"):
+        return False
     chemin = _config()
     lignes, _ = _rubriques(chemin)
     debut = next((i for i, l in enumerate(lignes) if l.strip() == f"[{RUBRIQUE}]"), None)

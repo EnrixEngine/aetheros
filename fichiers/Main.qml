@@ -67,7 +67,8 @@ ApplicationWindow {
         caches: "M2.500 10s2.700-5 7.500-5 7.500 5 7.500 5-2.700 5-7.500 5-7.500-5-7.500-5zM10 7.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z",
         chercher: "M8.800 3.600a5.200 5.200 0 1 0 0 10.400a5.200 5.200 0 1 0 0-10.400zM12.600 12.600l3.800 3.800",
         restaurer: "M4.500 9.500a5.500 5.500 0 1 1 1.700 4M4.500 5.500v4h4",
-        chevron: "M8 6l4 4-4 4"
+        chevron: "M8 6l4 4-4 4",
+        coche: "M5 10.500l3.200 3.200L15 7"
     })
 
     Connections {
@@ -116,6 +117,7 @@ ApplicationWindow {
     Shortcut { sequence: "Delete"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus; onActivated: backend.supprimer() }
     Shortcut { sequence: "Shift+Delete"; enabled: win.renomme < 0 && !saisie.visible && !recherche.activeFocus && !confirmation.opened; onActivated: confirmation.demander("definitif") }
     Shortcut { sequence: "F2"; enabled: win.e.seul && win.ordinaire; onActivated: win.renommerChoisi() }
+    Shortcut { sequences: ["Alt+Return", "Alt+Enter"]; enabled: win.ordinaire && win.renomme < 0 && !saisie.visible; onActivated: fenetreProprietes.montrer(win.e.choisis > 0) }
     Shortcut { sequence: "Escape"; onActivated: { if (win.renomme >= 0) win.renomme = -1; else if (saisie.visible) saisie.visible = false; else if (recherche.text !== "") recherche.text = ""; else backend.rienChoisir() } }
     function renommerChoisi() {
         var i = backend.premierChoisi()
@@ -290,6 +292,27 @@ ApplicationWindow {
         Keys.onEscapePressed: win.renomme = -1
     }
 
+    component Coche: Item {
+        id: coche
+        property bool cochee: false
+        signal bascule()
+        implicitWidth: 26; implicitHeight: 26
+        opacity: enabled ? 1 : 0.4
+        activeFocusOnTab: true
+        Accessible.role: Accessible.CheckBox
+        Accessible.checked: cochee
+        Keys.onSpacePressed: bascule()
+        Rectangle {
+            width: 18; height: 18; radius: 6
+            anchors.centerIn: parent
+            color: coche.cochee ? Theme.accent : "transparent"
+            border.width: 1
+            border.color: coche.activeFocus ? Theme.accentInk : coche.cochee ? Theme.accent : win.veil(0.3)
+            Glyph { anchors.centerIn: parent; taille: 14; d: win.traces.coche; tint: Theme.surAccent; visible: coche.cochee }
+        }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: coche.bascule() }
+    }
+
     // ---- menu du clic droit
     Popup {
         id: menu
@@ -312,16 +335,18 @@ ApplicationWindow {
             }
             if (surEntree) {
                 if (win.e.seul) liste.push({ t: "Ouvrir", a: "ouvrir" })
+                if (win.e.seul && !win.c.actif) liste.push({ t: "Ouvrir avec…", a: "ouvrirAvec" })
                 if (win.e.archives) liste.push({ t: "Extraire ici", a: "extraire", ok: backend.ecriture }, { t: "Extraire vers…", a: "extraireVers" })
                 liste.push({ t: "Couper", a: "couper", r: "Ctrl+X" }, { t: "Copier", a: "copier", r: "Ctrl+C" })
                 if (win.e.seul) liste.push({ t: "Renommer", a: "renommer", r: "F2" })
                 liste.push({ t: "Compresser en .zip", a: "compresser", ok: backend.ecriture })
                 liste.push({ t: "Supprimer", a: "supprimer", r: "Suppr" }, { t: "Supprimer définitivement", a: "definitif", r: "Maj+Suppr" })
+                liste.push({ t: "Propriétés", a: "proprietes", r: "Alt+Entrée" })
             } else {
                 liste.push({ t: "Nouveau dossier", a: "nouveau", ok: backend.ecriture }, { t: "Coller", a: "coller", r: "Ctrl+V", ok: backend.ecriture && backend.aColler },
                            { t: "Tout sélectionner", a: "tout", r: "Ctrl+A" },
                            { t: win.e.caches ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés", a: "caches", r: "Ctrl+H" },
-                           { t: "Ouvrir dans une nouvelle fenêtre", a: "fenetre" })
+                           { t: "Ouvrir dans une nouvelle fenêtre", a: "fenetre" }, { t: "Propriétés", a: "proprietesDossier" })
             }
             return liste
         }
@@ -343,6 +368,9 @@ ApplicationWindow {
             else if (a === "extraire") backend.extraire(false)
             else if (a === "extraireVers") backend.extraire(true)
             else if (a === "compresser") backend.compresser()
+            else if (a === "ouvrirAvec") ouvrirAvec.montrer()
+            else if (a === "proprietes") fenetreProprietes.montrer(true)
+            else if (a === "proprietesDossier") fenetreProprietes.montrer(false)
         }
         width: 250
         padding: 6
@@ -411,6 +439,171 @@ ApplicationWindow {
                 spacing: 10
                 Bouton { texte: "Annuler"; onActive: confirmation.close() }
                 Bouton { id: oui; objectName: "confirmationOui"; texte: confirmation.quoi === "vider" ? "Vider" : "Supprimer"; alerte: true; onActive: confirmation.faire(); Keys.onReturnPressed: confirmation.faire(); Keys.onEnterPressed: confirmation.faire() }
+            }
+        }
+    }
+    // ---- ouvrir avec : les applications qui savent ouvrir ce fichier, avec leur vrai logo
+    Popup {
+        id: ouvrirAvec
+        objectName: "ouvrirAvec"
+        property var quoi: ({})
+        property int choisie: 0
+        property bool toujours: false
+        readonly property var applis: quoi.applis || []
+        function montrer() {
+            var q = backend.applicationsPour()
+            if (q.nom === undefined) return
+            quoi = q
+            choisie = 0
+            toujours = false
+            open()
+            listeApplis.forceActiveFocus()
+        }
+        function faire() {
+            if (choisie < 0 || choisie >= applis.length) return
+            close()
+            backend.ouvrirAvec(applis[choisie].id, toujours)
+        }
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 440
+        padding: 22
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: "Ouvrir avec"; font.pixelSize: 16; font.weight: Font.DemiBold }
+            Label { objectName: "ouvrirAvecNom"; text: "« " + (ouvrirAvec.quoi.nom || "") + " »"; color: win.inkSoft; elide: Text.ElideMiddle; Layout.fillWidth: true }
+            Label {
+                objectName: "ouvrirAvecVide"
+                visible: ouvrirAvec.applis.length === 0
+                text: "Aucune application installée ne sait ouvrir ce type de fichier. Le Magasin en propose peut-être une."
+                color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone
+                Layout.fillWidth: true; Layout.topMargin: 10
+            }
+            ListView {
+                id: listeApplis
+                objectName: "ouvrirAvecListe"
+                visible: ouvrirAvec.applis.length > 0
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                Layout.preferredHeight: Math.min(contentHeight, 6 * 44)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: ouvrirAvec.applis
+                currentIndex: ouvrirAvec.choisie
+                Keys.onUpPressed: ouvrirAvec.choisie = Math.max(0, ouvrirAvec.choisie - 1)
+                Keys.onDownPressed: ouvrirAvec.choisie = Math.min(ouvrirAvec.applis.length - 1, ouvrirAvec.choisie + 1)
+                Keys.onReturnPressed: ouvrirAvec.faire()
+                Keys.onEnterPressed: ouvrirAvec.faire()
+                onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+                Molette {}
+                delegate: Rectangle {
+                    id: ligneAppli
+                    required property var modelData
+                    required property int index
+                    readonly property bool prise: index >= 0 && index === ouvrirAvec.choisie
+                    width: ListView.view.width
+                    height: 44
+                    radius: Theme.rayonBouton
+                    color: prise ? Theme.teinte(Theme.accent, 0.14) : zoneAppli.containsMouse ? win.veil(0.06) : "transparent"
+                    Image {
+                        id: logoAppli
+                        x: 10; anchors.verticalCenter: parent.verticalCenter
+                        width: 28; height: 28
+                        sourceSize: Qt.size(56, 56)
+                        source: "image://logo/" + encodeURIComponent(ligneAppli.modelData.icone || "")
+                    }
+                    Label { anchors.left: logoAppli.right; anchors.leftMargin: 12; anchors.right: defautAppli.left; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: ligneAppli.modelData.nom }
+                    Label { id: defautAppli; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: ligneAppli.modelData.defaut ? "par défaut" : ""; color: win.inkFaint; font.pixelSize: 11 }
+                    MouseArea { id: zoneAppli; anchors.fill: parent; hoverEnabled: true; onClicked: ouvrirAvec.choisie = ligneAppli.index; onDoubleClicked: { ouvrirAvec.choisie = ligneAppli.index; ouvrirAvec.faire() } }
+                }
+            }
+            RowLayout {
+                visible: ouvrirAvec.applis.length > 0
+                Layout.topMargin: 6
+                spacing: 6
+                Coche { objectName: "ouvrirAvecToujours"; cochee: ouvrirAvec.toujours; onBascule: ouvrirAvec.toujours = !ouvrirAvec.toujours }
+                Label {
+                    text: "Toujours utiliser cette application pour ce type de fichier"
+                    color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+                    MouseArea { anchors.fill: parent; onClicked: ouvrirAvec.toujours = !ouvrirAvec.toujours }
+                }
+            }
+            RowLayout {
+                Layout.topMargin: 12
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Bouton { texte: ouvrirAvec.applis.length > 0 ? "Annuler" : "Fermer"; onActive: ouvrirAvec.close() }
+                Bouton { objectName: "ouvrirAvecOui"; visible: ouvrirAvec.applis.length > 0; texte: "Ouvrir"; principal: true; onActive: ouvrirAvec.faire() }
+            }
+        }
+    }
+    // ---- propriétés d'un fichier, d'un dossier ou d'une sélection
+    Popup {
+        id: fenetreProprietes
+        objectName: "proprietes"
+        readonly property var p: backend.proprietes
+        function montrer(selection) {
+            backend.montrerProprietes(selection)
+            if (backend.proprietes.titre !== undefined) open()
+        }
+        onClosed: backend.fermerProprietes()
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: 480
+        padding: 22
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: Theme.rayonPanneau; color: win.popup; border.width: 1; border.color: win.veil(0.13) }
+        contentItem: ColumnLayout {
+            spacing: 6
+            RowLayout {
+                spacing: 14
+                Layout.bottomMargin: 10
+                Glyph { taille: 36; d: win.traces[fenetreProprietes.p.famille] || win.traces.fichier; tint: fenetreProprietes.p.famille === "dossier" ? Theme.accentInk : win.inkSoft }
+                Label { objectName: "proprietesTitre"; text: fenetreProprietes.p.titre || ""; font.pixelSize: 16; font.weight: Font.DemiBold; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; Layout.fillWidth: true }
+            }
+            Repeater {
+                model: fenetreProprietes.p.lignes || []
+                delegate: RowLayout {
+                    id: ligneProp
+                    required property var modelData
+                    spacing: 12
+                    Layout.fillWidth: true
+                    Label { text: ligneProp.modelData.n; color: win.inkFaint; Layout.preferredWidth: 110; Layout.alignment: Qt.AlignTop }
+                    Label { objectName: "prop" + ligneProp.modelData.n; text: ligneProp.modelData.v; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; Layout.fillWidth: true }
+                }
+            }
+            RowLayout {
+                visible: fenetreProprietes.p.ouvre !== undefined
+                spacing: 12
+                Layout.fillWidth: true
+                Label { text: "S'ouvre avec"; color: win.inkFaint; Layout.preferredWidth: 110 }
+                Label { objectName: "propOuvre"; text: fenetreProprietes.p.ouvre || "" }
+                Label {
+                    objectName: "propChanger"
+                    text: "Changer…"
+                    color: Theme.accentInk
+                    Layout.fillWidth: true
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { fenetreProprietes.close(); ouvrirAvec.montrer() } }
+                }
+            }
+            RowLayout {
+                visible: fenetreProprietes.p.programme !== undefined
+                Layout.topMargin: 6
+                spacing: 6
+                Coche {
+                    objectName: "propProgramme"
+                    enabled: fenetreProprietes.p.programme !== undefined && fenetreProprietes.p.programme.possible
+                    cochee: fenetreProprietes.p.programme !== undefined && fenetreProprietes.p.programme.coche
+                    onBascule: backend.setProgramme(!cochee)
+                }
+                Label { text: "Autoriser ce fichier à se lancer comme un programme"; color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+            }
+            RowLayout {
+                Layout.topMargin: 14
+                Layout.alignment: Qt.AlignRight
+                Bouton { texte: "Fermer"; onActive: fenetreProprietes.close() }
             }
         }
     }

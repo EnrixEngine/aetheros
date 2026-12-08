@@ -37,7 +37,7 @@ python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr
 # Fichiers : notre explorateur (page « Ce PC », dossiers, disques ; s'appuie sur le module des Paramètres)
 install -d /usr/share/aetheros/fichiers
 install -m644 /ctx/fichiers/*.py /ctx/fichiers/*.qml /usr/share/aetheros/fichiers/
-python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py /usr/share/aetheros/fichiers/archives.py
+python3 -m py_compile /usr/share/aetheros/fichiers/aetheros_fichiers.py /usr/share/aetheros/fichiers/archives.py /usr/share/aetheros/fichiers/ouvrir_avec.py
 # Bloc-notes : notre éditeur de texte simple (ne dépend que du module commun, pour s'ouvrir vite)
 install -d /usr/share/aetheros/notes
 install -m644 /ctx/notes/*.py /ctx/notes/*.qml /usr/share/aetheros/notes/

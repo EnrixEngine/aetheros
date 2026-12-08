@@ -15,12 +15,14 @@ import fnmatch
 import hashlib
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 from urllib.parse import quote, unquote
 
@@ -32,6 +34,7 @@ for dossier in (os.path.join(ICI, "../parametres"), "/usr/share/aetheros/paramet
         break
 import aetheros_parametres as P  # noqa: E402
 import archives  # noqa: E402
+import ouvrir_avec  # noqa: E402
 
 from PySide6.QtCore import (Property, QAbstractListModel, QByteArray, QFileSystemWatcher, QMimeData,  # noqa: E402
                             QMimeDatabase, QModelIndex, QObject, QPoint, QRectF, Qt, QTimer, QUrl, Signal, Slot)
@@ -39,6 +42,7 @@ from PySide6.QtGui import (QColor, QDrag, QFont, QFontMetrics, QGuiApplication, 
                            QPainter, QPixmap)
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+from PySide6.QtQuick import QQuickImageProvider  # noqa: E402
 
 SOCKET = "aetheros-fichiers"
 HOME = P.HOME
@@ -52,7 +56,7 @@ DOSSIERS = [("", "Accueil", "accueil"), ("DESKTOP", "Bureau", "dossier"), ("DOWN
             ("VIDEOS", "Vidéos", "dossier")]
 ARCHIVES = ("zip", "x-tar", "x-7z", "x-rar", "vnd.rar", "gzip", "x-xz", "x-bzip", "zstd", "x-compressed", "x-archive", "x-cd-image", "x-iso9660")
 PROGRAMMES = ("x-ms-dos-executable", "x-msdownload", "x-msi", "x-executable", "x-shellscript", "x-desktop",
-              "vnd.appimage", "x-sharedlib", "vnd.microsoft.portable-executable", "x-ms-shortcut")
+              "vnd.appimage", "x-sharedlib", "vnd.microsoft.portable-executable", "x-ms-shortcut", "x-pie-executable", "x-elf")
 DOCUMENTS = ("pdf", "msword", "vnd.oasis", "vnd.openxmlformats", "vnd.ms-", "rtf", "epub", "json", "xml", "x-yaml")
 CLES_TRI = ("nom", "modifie", "genre", "taille")
 MIMES = QMimeDatabase()
@@ -117,6 +121,71 @@ def poids(chemin):
             except OSError:
                 pass
     return total
+
+
+def type_de(chemin, est_dossier=False):
+    """Le type de contenu d'un fichier (par son nom, et par son début quand le nom ne dit rien)."""
+    return MIMES.mimeTypeForName("inode/directory") if est_dossier else MIMES.mimeTypeForFile(chemin)
+
+
+def octets_dits(n):
+    """« 3,2 Mo (3 245 112 octets) » : la taille lisible, puis l'exacte."""
+    exact = f"{n:,}".replace(",", "\u202f") + (" octets" if n > 1 else " octet")
+    return exact if n < 1024 else f"{P.human(n)} ({exact})"
+
+
+def contenu_dit(fichiers, dossiers):
+    """« 12 fichiers, 3 dossiers » ; '' pour un dossier vide."""
+    morceaux = []
+    if fichiers:
+        morceaux.append(f"{fichiers} fichier{'s' if fichiers > 1 else ''}")
+    if dossiers:
+        morceaux.append(f"{dossiers} dossier{'s' if dossiers > 1 else ''}")
+    return ", ".join(morceaux) or "Vide"
+
+
+def date_dite(secondes):
+    return datetime.datetime.fromtimestamp(secondes).strftime("%d/%m/%Y %H:%M")
+
+
+def creation(chemin):
+    """La date de création, quand le disque la note (Python ne la donne pas sous Linux : on la demande à stat)."""
+    try:
+        r = subprocess.run(["stat", "--format=%W", "--", chemin], capture_output=True, text=True, timeout=5)
+        return int(r.stdout.strip() or 0) if r.returncode == 0 else 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+
+
+def mesurer(chemins, pas=None, arret=None):
+    """Poids et contenu de ces fichiers et dossiers, sans suivre les liens : (octets, fichiers, dossiers).
+    `pas(octets, fichiers, dossiers)` est appelé de temps en temps ; `arret` (Event) interrompt."""
+    octets = fichiers = dossiers = 0
+    vu = 0.0
+    for chemin in chemins:
+        if os.path.islink(chemin) or not os.path.isdir(chemin):
+            try:
+                octets += os.lstat(chemin).st_size
+            except OSError:
+                pass
+            fichiers += 1
+            continue
+        if len(chemins) > 1:
+            dossiers += 1
+        for racine, sous, noms in os.walk(chemin, onerror=lambda e: None):
+            if arret is not None and arret.is_set():
+                return octets, fichiers, dossiers
+            dossiers += len(sous)
+            fichiers += len(noms)
+            for nom in noms:
+                try:
+                    octets += os.lstat(os.path.join(racine, nom)).st_size
+                except OSError:
+                    pass
+            if pas and time.monotonic() - vu > 0.25:
+                vu = time.monotonic()
+                pas(octets, fichiers, dossiers)
+    return octets, fichiers, dossiers
 
 
 def lire_dossier(chemin, caches, corbeille=False):
@@ -266,6 +335,8 @@ class Backend(QObject):
     remplacerDemande = Signal(str)   # enregistrer sous un nom qui existe déjà
     renommerDemande = Signal(int)    # rang de l'entrée dont le nom passe en saisie
     montrer = Signal(int)            # rang à amener à l'écran
+    proprietesChanged = Signal()
+    _mesure = Signal(int, object, bool)
     _lu = Signal(int, object, str)
     _disques_lus = Signal(object)
     _dit = Signal(str)
@@ -304,6 +375,9 @@ class Backend(QObject):
         self._a_renommer = ""
         self._a_montrer = ""              # nom à amener à l'écran après la prochaine lecture (« Afficher dans le dossier »)
         self._membres = {}                # archive ouverte : {"fichier", "cle", "liste"} (son contenu, lu une fois)
+        self._proprietes = {}             # ce que montre la fenêtre « Propriétés »
+        self._mesure_no = 0               # numéro de la mesure en cours : les plus anciennes sont ignorées
+        self._mesure_arret = threading.Event()
         self._veille = QFileSystemWatcher()
         self._veille.directoryChanged.connect(lambda _: self._relire_bientot.start())
         self._relire_bientot = QTimer(interval=350, singleShot=True)
@@ -316,6 +390,7 @@ class Backend(QObject):
         self._avance.connect(self._on_avance)
         self._fini.connect(self._on_fini)
         self._aller.connect(self.aller)
+        self._mesure.connect(self._on_mesure)
         QGuiApplication.clipboard().dataChanged.connect(self.pressePapiersChanged)
         if depart:
             self._lieu = depart
@@ -811,6 +886,152 @@ class Backend(QObject):
 
     def _choisis(self):
         return [f["chemin"] for f in self._entrees.fiches if f["choisi"]]
+
+    def _seul(self):
+        choisis = [f for f in self._entrees.fiches if f["choisi"]]
+        return choisis[0] if len(choisis) == 1 else None
+
+    # ---- ouvrir avec
+    @Slot(result="QVariantMap")
+    def applicationsPour(self):
+        """Pour l'élément choisi : son nom, son type et les applications qui savent l'ouvrir."""
+        f = self._seul()
+        if not f or not reel(self._lieu):
+            return {}
+        mime = type_de(f["chemin"], f["dossier"])
+        return {"nom": f["nom"], "genre": f["genre"], "type": mime.name(),
+                "applis": ouvrir_avec.applications([mime.name()] + list(mime.allAncestors()))}
+
+    @Slot(str, bool)
+    def ouvrirAvec(self, lanceur, toujours):
+        """Ouvre l'élément choisi avec cette application ; `toujours` en fait celle de ce type de fichier."""
+        f = self._seul()
+        if not f or not reel(self._lieu):
+            return
+        cmd = ouvrir_avec.commande(lanceur, [f["chemin"]])
+        if not cmd:
+            self._on_dit("Cette application n'est plus installée.")
+            return
+        if toujours and not ouvrir_avec.regler(type_de(f["chemin"], f["dossier"]).name(), lanceur):
+            self._on_dit("Le choix n'a pas pu être enregistré.")
+        lancer(cmd)
+
+    # ---- propriétés
+    @Property("QVariantMap", notify=proprietesChanged)
+    def proprietes(self):
+        return self._proprietes
+
+    @Slot(bool)
+    def montrerProprietes(self, selection):
+        """Prépare la fenêtre « Propriétés » : de la sélection, ou du dossier ouvert s'il n'y en a pas."""
+        if not reel(self._lieu):
+            return
+        choisis = [f for f in self._entrees.fiches if f["choisi"]] if selection else []
+        self._mesure_arret.set()                 # une mesure précédente n'a plus lieu d'être
+        self._mesure_arret = threading.Event()
+        self._mesure_no += 1
+        if len(choisis) > 1:
+            chemins = [f["chemin"] for f in choisis]
+            p = {"titre": f"{len(choisis)} éléments", "famille": "fichier", "chemin": "",
+                 "lignes": [{"n": "Emplacement", "v": self._lieu}, {"n": "Taille", "v": "Calcul…"}, {"n": "Contenu", "v": "Calcul…"}]}
+        else:
+            chemin = choisis[0]["chemin"] if choisis else self._lieu
+            p = self._fiche_proprietes(chemin, choisis[0] if choisis else None)
+            if p is None:
+                self._on_dit("Cet élément n'existe plus.")
+                return
+            chemins = [chemin]
+        self._proprietes = p
+        self.proprietesChanged.emit()
+        if any(l["v"] == "Calcul…" for l in p["lignes"]):
+            numero, arret = self._mesure_no, self._mesure_arret
+
+            def travail():
+                fait = mesurer(chemins, lambda *m: self._mesure.emit(numero, m, False), arret)
+                if not arret.is_set():
+                    self._mesure.emit(numero, fait, True)
+            threading.Thread(target=travail, daemon=True).start()
+
+    def _fiche_proprietes(self, chemin, fiche):
+        try:
+            st = os.lstat(chemin)
+        except OSError:
+            return None
+        lien = os.path.islink(chemin)
+        est_dossier = os.path.isdir(chemin) and not lien
+        nom = os.path.basename(chemin.rstrip("/")) or chemin
+        mime = type_de(chemin, est_dossier)
+        if fiche:
+            genre, famille = fiche["genre"], fiche["famille"]
+        else:
+            genre, famille = ("Dossier", "dossier") if est_dossier else (mime.comment() or "Fichier", categorie(mime.name()))
+        lignes = [{"n": "Type", "v": ("Lien vers : " if lien else "") + genre},
+                  {"n": "Emplacement", "v": os.path.dirname(chemin.rstrip("/")) or "/"}]
+        if lien:
+            try:
+                lignes.append({"n": "Cible du lien", "v": os.readlink(chemin)})
+            except OSError:
+                pass
+        if est_dossier:
+            lignes += [{"n": "Taille", "v": "Calcul…"}, {"n": "Contenu", "v": "Calcul…"}]
+        else:
+            lignes.append({"n": "Taille", "v": octets_dits(st.st_size)})
+        lignes.append({"n": "Modifié", "v": date_dite(st.st_mtime)})
+        ne = creation(chemin)
+        if ne > 0:
+            lignes.append({"n": "Créé", "v": date_dite(ne)})
+        ecrit = os.access(chemin, os.W_OK)
+        lignes.append({"n": "Droits", "v": "Lecture et écriture" if ecrit else "Lecture seule" if os.access(chemin, os.R_OK) else "Aucun accès"})
+        try:
+            lignes.append({"n": "Propriétaire", "v": pwd.getpwuid(st.st_uid).pw_name})
+        except KeyError:
+            lignes.append({"n": "Propriétaire", "v": str(st.st_uid)})
+        p = {"titre": nom, "famille": famille, "chemin": chemin, "lignes": lignes}
+        if not est_dossier and not lien:
+            lance = bool(st.st_mode & 0o111)
+            # la case n'a de sens que pour ce qui peut être un programme (AppImage, script, jeu sans extension…)
+            if lance or "programme" in (famille, categorie(mime.name())) or mime.isDefault():
+                p["programme"] = {"coche": lance, "possible": st.st_uid == os.getuid()}
+            if fiche and self._seul() is fiche:
+                applis = ouvrir_avec.applications([mime.name()] + list(mime.allAncestors()))
+                if applis:      # rien à dire d'un programme ou d'un type qu'aucune application n'ouvre
+                    p["ouvre"] = next((a["nom"] for a in applis if a["defaut"]), "") or "Aucune application choisie"
+        return p
+
+    def _on_mesure(self, numero, mesure, fini):
+        if numero != self._mesure_no or not self._proprietes:
+            return
+        octets, fichiers, dossiers = mesure
+        attente = "" if fini else "…"
+        for ligne in self._proprietes["lignes"]:
+            if ligne["n"] == "Taille":
+                ligne["v"] = octets_dits(octets) + attente
+            elif ligne["n"] == "Contenu":
+                ligne["v"] = contenu_dit(fichiers, dossiers) + attente
+        self._proprietes = dict(self._proprietes)
+        self.proprietesChanged.emit()
+
+    @Slot()
+    def fermerProprietes(self):
+        self._mesure_arret.set()
+        self._mesure_no += 1
+
+    @Slot(bool)
+    def setProgramme(self, oui):
+        """Autorise (ou non) le fichier des propriétés à se lancer comme un programme."""
+        chemin = self._proprietes.get("chemin") or ""
+        if "programme" not in self._proprietes or not chemin:
+            return
+        try:
+            mode = os.stat(chemin).st_mode & 0o7777
+            # le droit de lancer suit le droit de lire : pour moi, mon groupe, les autres
+            os.chmod(chemin, mode | ((mode & 0o444) >> 2) | 0o100 if oui else mode & ~0o111)
+            fait = bool(os.stat(chemin).st_mode & 0o111)
+        except OSError:
+            self._on_dit("Ce droit n'a pas pu être changé.")
+            return
+        self._proprietes = dict(self._proprietes, programme={"coche": fait, "possible": True})
+        self.proprietesChanged.emit()
 
     # ---- fenêtre « choisir un fichier » d'une autre application
     @Property("QVariantMap", constant=True)
@@ -1454,6 +1675,28 @@ def vignette_glisser(chemins):
     return image
 
 
+class Logos(QQuickImageProvider):
+    """Les vrais logos des applications (« Ouvrir avec ») : image://logo/<nom d'icône ou chemin>."""
+
+    def __init__(self):
+        super().__init__(QQuickImageProvider.Pixmap)
+
+    def requestPixmap(self, ident, taille, demandee):
+        nom = unquote(ident)
+        cote = max(demandee.width(), demandee.height()) if demandee.isValid() else 48
+        icone = QIcon(nom) if nom.startswith("/") else QIcon.fromTheme(nom) if nom else QIcon()
+        if icone.isNull():
+            icone = QIcon.fromTheme("application-x-executable")
+        image = icone.pixmap(cote, cote)
+        if image.isNull():
+            image = QPixmap(cote, cote)
+            image.fill(Qt.transparent)
+        if taille is not None:
+            taille.setWidth(image.width())
+            taille.setHeight(image.height())
+        return image
+
+
 def lancer(cmd):
     """Lance un programme sans l'attendre, et sans laisser de processus fantôme derrière lui."""
     try:
@@ -1561,6 +1804,7 @@ def main():
     moteur = QQmlApplicationEngine()
     moteur.addImportPath(P.COMMUN)
     P.regler_moteur(moteur)
+    moteur.addImageProvider("logo", Logos())
     moteur.rootContext().setContextProperty("backend", backend)
     moteur.load(QUrl.fromLocalFile(os.path.join(ICI, "Main.qml")))
     if not moteur.rootObjects():
