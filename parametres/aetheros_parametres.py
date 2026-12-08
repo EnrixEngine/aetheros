@@ -2901,9 +2901,10 @@ class Backend(QObject):
         self._on_said(debut, "info")
         self._act("windows", ["aetheros-mode-windows", action], ok=ok, fail=ko, timeout=3600)
 
-    @Slot(int, int, int, bool)
-    def windowsResources(self, memoire, coeurs, disque, garde):
-        """Change la mémoire, les cœurs et le disque donnés au Windows du mode intégré (il redémarre)."""
+    @Slot(int, int, int, bool, bool)
+    def windowsResources(self, memoire, coeurs, disque, garde, ouvrir):
+        """Change la mémoire, les cœurs et le disque donnés au Windows du mode intégré (il redémarre s'il
+        tournait). Avec `ouvrir`, Windows est démarré et son bureau s'ouvre une fois les réglages pris."""
         def job():
             self._said.emit("Réglage de Windows…", "info")
             code, out, err = sh(["aetheros-mode-windows", "regler", "--ram", f"{int(memoire)}G", "--processeurs", str(int(coeurs)),
@@ -2912,7 +2913,10 @@ class Backend(QObject):
                 self._said.emit(err.splitlines()[-1] if err else "Les ressources de Windows n'ont pas pu être changées.", "bad")
             else:
                 # un disque agrandi demande un geste dans Windows : la commande le dit, on le répète
-                self._said.emit(out.splitlines()[-1] if out else "Les ressources de Windows sont réglées.", "ok")
+                self._said.emit(out.splitlines()[-1] if out else
+                                ("Les ressources sont réglées, Windows démarre…" if ouvrir else "Les ressources de Windows sont réglées."), "ok")
+                if ouvrir:
+                    subprocess.Popen(["aetheros-mode-windows", "bureau"], stdin=subprocess.DEVNULL, start_new_session=True)
             self._load("windows")
         self._thread(job)
 

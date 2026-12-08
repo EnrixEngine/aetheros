@@ -3143,9 +3143,10 @@ ApplicationWindow {
                     SettingRow {
                         last: true
                         title: ""
-                        sub: mode.etat === "pret" ? "Windows redémarre pour prendre ces réglages : enregistrez ce qui y est ouvert" : "Pris en compte au prochain démarrage de Windows"
+                        sub: mode.etat === "pret" ? "Windows redémarre pour prendre ces réglages : enregistrez ce qui y est ouvert" : "Windows est arrêté : il peut démarrer tout de suite avec ces réglages"
                         Pill { text: "Annuler"; onClicked: asking = "" }
-                        Pill { objectName: "windowsAppliquer"; text: "Appliquer"; primary: true; enabled: ressources.change; onClicked: { asking = ""; backend.windowsResources(ressources.memoire, ressources.coeurs, ressources.disque, ressources.garde) } }
+                        Pill { objectName: "windowsAppliquer"; text: "Appliquer"; primary: mode.etat === "pret"; enabled: ressources.change; onClicked: { asking = ""; backend.windowsResources(ressources.memoire, ressources.coeurs, ressources.disque, ressources.garde, false) } }
+                        Pill { objectName: "windowsAppliquerDemarrer"; visible: mode.etat === "arrete"; text: "Appliquer et démarrer"; primary: true; onClicked: { asking = ""; backend.windowsResources(ressources.memoire, ressources.coeurs, ressources.disque, ressources.garde, true) } }
                     }
                 }
                 SettingRow {
