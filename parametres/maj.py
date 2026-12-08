@@ -11,8 +11,13 @@ barre restait à 0 % pendant tout le téléchargement. Entre le début et la fin
 donc ce que les cartes réseau ont reçu depuis son début, sans jamais dépasser son poids annoncé (un
 autre téléchargement en cours peut faire avancer la barre trop vite dans une couche, pas au-delà).
 
-Le pourcentage est celui de toute la mise à jour : le téléchargement en fait les neuf dixièmes, la
-préparation de la version (dont rpm-ostree ne dit rien) le reste, estimé d'après le temps passé.
+Le pourcentage est celui de toute la mise à jour, partagé d'après le temps : la préparation de la
+version (dont rpm-ostree ne dit rien) dure environ une minute quelle que soit la connexion, le
+téléchargement ce que la vitesse mesurée laisse prévoir. Avec une connexion rapide, la barre ne file
+donc pas à 90 % en quinze secondes pour y rester une minute.
+
+Le service de rpm-ostree écrit les poids dans la langue du système, pas dans celle qu'on lui demande :
+« (489,1 Mo) » sur un système en français, « (489.1 MB) » en anglais. On lit les deux.
 
     a = Avancement()
     a.ligne(texte, recu, quand)     une ligne de rpm-ostree
@@ -22,18 +27,19 @@ import math
 import os
 import re
 
-TELECHARGEMENT = 0.90       # part de la barre donnée au téléchargement
+TELECHARGEMENT = (0.10, 0.90)   # part de la barre donnée au téléchargement : jamais moins, jamais plus
 SEUIL_MUET = 30 * 1024 ** 2  # reçu sans rien d'annoncé : au-delà, on parle de téléchargement
-PREPARATION = 60.0          # secondes au bout desquelles la préparation a parcouru les deux tiers de sa part
+PREPARATION = 70.0          # secondes que dure d'ordinaire la préparation (68 s mesurées sur un SSD NVMe)
 
 # « [5/26] Fetching ostree chunk 494771edcc5 (89.2 MB)... done » : une couche de la nouvelle version.
-COUCHE = re.compile(r"\[(\d+)/(\d+)\] Fetching [^(]*\(([\d.,]+)\s*([kMGT]?)i?B\)")
+POIDS = r"\(([\d.,]+)\s*([kKMGT]?)(?:i?B|o|bytes?|octets?)\)"
+COUCHE = re.compile(r"\[(\d+)/(\d+)\] Fetching [^(]*" + POIDS)
 
 
 def octets(nombre, unite):
     """« 1.7 », « G » → octets. Les tailles de rpm-ostree sont en puissances de 1000."""
     try:
-        return int(float(nombre.replace(",", ".")) * 1000 ** " kMGT".index(unite or " "))
+        return int(float(nombre.replace(",", ".")) * 1000 ** " kMGT".index((unite or " ").replace("K", "k")))
     except ValueError:
         return 0
 
@@ -46,7 +52,7 @@ def poids_rond(n):
 def poids_annonce(ligne):
     """Le poids à télécharger qu'annonce une ligne de rpm-ostree (« … layers needed: 12 (1.3 GB) »),
     en octets ; 0 si la ligne n'en dit rien."""
-    m = re.search(r"needed: \d+ \(([\d.,]+)\s*([kMGT]?)i?B\)", ligne)
+    m = re.search(r"needed: \d+ " + POIDS, ligne)
     return octets(m.group(1), m.group(2)) if m else 0
 
 
@@ -97,6 +103,9 @@ class Avancement:
         self.derniere = ""              # dernière ligne qui n'est pas une couche (le motif d'une erreur)
         self.mesures = []               # (quand, octets reçus) des dernières secondes, pour la vitesse
         self.debut_preparation = None
+        self.debut_telechargement = None    # quand la première couche a commencé
+        self.partage = TELECHARGEMENT[0]    # part de la barre donnée au téléchargement, revue avec la vitesse
+        self.base = None                # où en était la barre quand la préparation a commencé
         self.haut = 0.0                 # la barre ne recule jamais
         self.premier = None             # compteur réseau au premier point, tant que rien n'est annoncé
 
@@ -106,6 +115,8 @@ class Avancement:
         couche = COUCHE.search(ligne)
         if couche:
             rang, combien = int(couche.group(1)), int(couche.group(2))
+            if self.debut_telechargement is None:
+                self.debut_telechargement = quand
             if rang != self.rang:
                 # les couches arrivent l'une après l'autre : celles d'avant sont là
                 self.finies.update(self.couches)
@@ -152,8 +163,16 @@ class Avancement:
                 return "Recherche d'une nouvelle version", -1.0, "", ""
         if self.etape == "preparation":
             passe = max(0.0, quand - (self.debut_preparation or quand))
-            part = TELECHARGEMENT + (0.99 - TELECHARGEMENT) * (1 - math.exp(-passe / (PREPARATION / 1.1)))
-            return "Préparation de la nouvelle version", self._part(part), "Téléchargement terminé", ""
+            if self.base is None:
+                self.base = max(self.haut, TELECHARGEMENT[0])
+            # régulière pendant la durée habituelle, puis de plus en plus lente : jamais 100 % avant la fin
+            if passe < PREPARATION:
+                avance = 0.9 * passe / PREPARATION
+            else:
+                avance = 0.9 + 0.09 * (1 - math.exp(-(passe - PREPARATION) / PREPARATION))
+            reste = temps_restant(PREPARATION - passe) if passe < PREPARATION else ""
+            return ("Préparation de la nouvelle version", self._part(self.base + (1 - self.base) * avance),
+                    "Téléchargement terminé", reste)
         titre = "Téléchargement de la nouvelle version"
         total = max(self.annonce, sum(self.couches.values()))
         if not total:
@@ -167,5 +186,10 @@ class Avancement:
         (t0, o0) = self.mesures[0]
         if quand - t0 >= 2.0 and fait > o0:
             vitesse = (fait - o0) / (quand - t0)
-            rythme = f"{vitesse_ronde(vitesse)} · {temps_restant((total - fait) / vitesse)}"
-        return titre, self._part(TELECHARGEMENT * fait / total), f"{poids_rond(fait)} sur {poids_rond(total)}", rythme
+            rythme = f"{vitesse_ronde(vitesse)} · {temps_restant((total - fait) / vitesse + PREPARATION)}"
+        # le partage de la barre, d'après la vitesse depuis le début du téléchargement
+        depuis = quand - (self.debut_telechargement if self.debut_telechargement is not None else quand)
+        if depuis >= 2.0 and fait > 0:
+            duree = depuis * total / fait
+            self.partage = min(TELECHARGEMENT[1], max(TELECHARGEMENT[0], duree / (duree + PREPARATION)))
+        return titre, self._part(self.partage * fait / total), f"{poids_rond(fait)} sur {poids_rond(total)}", rythme
