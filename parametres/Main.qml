@@ -3075,7 +3075,7 @@ ApplicationWindow {
                     objectName: "windowsRessources"
                     readonly property var r: mode.ressources || ({})
                     visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.ressources !== undefined
-                    last: asking !== "ressources"
+                    last: asking !== "ressources" && !ligneUsb.visible
                     title: "Ressources de Windows"
                     sub: r.ram + " Go de mémoire · " + r.processeurs + " cœurs · " + r.disque + " Go de disque"
                     Pill {
@@ -3141,12 +3141,71 @@ ApplicationWindow {
                         Toggle { objectName: "windowsGarde"; on: ressources.garde; onToggled: value => ressources.garde = value }
                     }
                     SettingRow {
-                        last: true
+                        last: !ligneUsb.visible
                         title: ""
                         sub: mode.etat === "pret" ? "Windows redémarre pour prendre ces réglages : enregistrez ce qui y est ouvert" : "Windows est arrêté : il peut démarrer tout de suite avec ces réglages"
                         Pill { text: "Annuler"; onClicked: asking = "" }
                         Pill { objectName: "windowsAppliquer"; text: "Appliquer"; primary: mode.etat === "pret"; enabled: ressources.change; onClicked: { asking = ""; backend.windowsResources(ressources.memoire, ressources.coeurs, ressources.disque, ressources.garde, false) } }
                         Pill { objectName: "windowsAppliquerDemarrer"; visible: mode.etat === "arrete"; text: "Appliquer et démarrer"; primary: true; onClicked: { asking = ""; backend.windowsResources(ressources.memoire, ressources.coeurs, ressources.disque, ressources.garde, true) } }
+                    }
+                }
+                SettingRow {
+                    id: ligneUsb
+                    objectName: "windowsUsb"
+                    readonly property var liste: mode.usb || []
+                    readonly property var confies: liste.filter(function (u) { return u.confie })
+                    visible: (mode.etat === "pret" || mode.etat === "arrete") && mode.usb !== undefined
+                    last: asking !== "usb"
+                    title: "Appareils USB pour Windows"
+                    sub: confies.length ? confies.map(function (u) { return u.nom + (u.branche ? "" : " (débranché)") }).join(", ")
+                                        : "Aucun. À confier pour le logiciel d'un périphérique (table de mixage, souris, volant…)"
+                    Pill {
+                        objectName: "windowsUsbChoisir"
+                        visible: asking !== "usb"
+                        text: "Choisir"
+                        onClicked: { appareils.choisis = ligneUsb.confies.map(function (u) { return u.id }); asking = "usb" }
+                    }
+                }
+                ColumnLayout {
+                    id: appareils
+                    objectName: "windowsAppareils"
+                    visible: asking === "usb" && ligneUsb.visible
+                    spacing: 0
+                    Layout.fillWidth: true
+                    property var choisis: []
+                    readonly property bool garde: (mode.ressources || ({})).garde !== false
+                    readonly property bool change: choisis.slice().sort().join(" ") !== ligneUsb.confies.map(function (u) { return u.id }).sort().join(" ")
+                    function basculer(id, oui) { var l = choisis.filter(function (i) { return i !== id }); if (oui) l.push(id); choisis = l }
+                    SettingRow {
+                        visible: ligneUsb.liste.length === 0
+                        title: "Aucun appareil USB branché"
+                        sub: "Branchez l'appareil, puis rouvrez cette liste"
+                    }
+                    Repeater {
+                        model: ligneUsb.liste
+                        delegate: SettingRow {
+                            required property var modelData
+                            // sécurité : un clavier ou une souris confiés ne répondent plus dans AetherOS
+                            readonly property bool bloque: modelData.saisie && appareils.garde && !modelData.confie
+                            title: modelData.nom
+                            sub: !modelData.branche ? "Débranché"
+                               : bloque ? "Clavier ou souris : désactivez la sécurité, dans les ressources de Windows, pour le confier"
+                               : modelData.saisie ? "Clavier ou souris : il ne répondra plus dans AetherOS tant que Windows tourne" : "Branché"
+                            Toggle {
+                                objectName: "windowsUsb-" + modelData.id
+                                enabled: !bloque
+                                opacity: bloque ? 0.4 : 1
+                                on: appareils.choisis.indexOf(modelData.id) >= 0
+                                onToggled: value => appareils.basculer(modelData.id, value)
+                            }
+                        }
+                    }
+                    SettingRow {
+                        last: true
+                        title: ""
+                        sub: (mode.etat === "pret" ? "Windows redémarre : enregistrez ce qui y est ouvert. " : "") + "Un appareil confié quitte AetherOS tant que Windows tourne, et lui revient à son arrêt"
+                        Pill { text: "Annuler"; onClicked: asking = "" }
+                        Pill { objectName: "windowsUsbAppliquer"; text: "Appliquer"; primary: true; enabled: appareils.change; onClicked: { asking = ""; backend.windowsUsb(appareils.choisis) } }
                     }
                 }
                 SettingRow {

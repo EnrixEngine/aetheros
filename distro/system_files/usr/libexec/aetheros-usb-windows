@@ -1,0 +1,73 @@
+#!/usr/bin/python3
+"""Accès aux appareils USB confiés au Windows du mode intégré (demande les droits administrateur).
+
+    aetheros-usb-windows [vvvv:pppp …]     la liste complète des appareils ; sans argument, plus aucun
+
+La machine virtuelle tourne avec le compte de l'utilisateur, qui n'a pas le droit d'ouvrir un appareil
+USB directement. Une règle du système (udev) donne ce droit au compte assis devant le PC, pour les seuls
+appareils nommés ici, par leurs identifiants de fabricant et de produit.
+"""
+import os
+import re
+import subprocess
+import sys
+
+REGLES = "/etc/udev/rules.d/70-aetheros-windows-usb.rules"
+ID = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
+MAXI = 8
+
+
+def texte(idents):
+    lignes = ["# Écrit par AetherOS (Paramètres > Programmes Windows) : appareils USB confiés au Windows du mode intégré.",
+              "# Le compte assis devant le PC peut les ouvrir, pour les remettre à la machine virtuelle."]
+    for ident in idents:
+        fabricant, produit = ident.split(":")
+        lignes.append(f'SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="{fabricant}", '
+                      f'ATTR{{idProduct}}=="{produit}", TAG+="uaccess"')
+    return "\n".join(lignes) + "\n"
+
+
+def ecrire(idents, chemin=REGLES):
+    if not idents:
+        try:
+            os.remove(chemin)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(os.path.dirname(chemin), exist_ok=True)
+    provisoire = chemin + ".nouveau"
+    with open(provisoire, "w", encoding="utf-8") as f:
+        f.write(texte(idents))
+    os.chmod(provisoire, 0o644)
+    os.replace(provisoire, chemin)
+
+
+def main():
+    idents = sorted(set(sys.argv[1:]))
+    if len(idents) > MAXI or any(not ID.match(i) for i in idents):
+        print(__doc__, file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        # Lancé sans les droits : on les demande (carte du mot de passe) au lieu de refuser.
+        try:
+            os.execvp("pkexec", ["pkexec", os.path.abspath(sys.argv[0])] + idents)
+        except OSError:
+            print("droits administrateur requis", file=sys.stderr)
+            return 1
+    try:
+        ecrire(idents)
+    except OSError as err:
+        print(err, file=sys.stderr)
+        return 1
+    # la règle vaut tout de suite pour les appareils déjà branchés
+    for cmd in (["udevadm", "control", "--reload"], ["udevadm", "trigger", "--subsystem-match=usb", "--action=change"],
+                ["udevadm", "settle", "--timeout=5"]):
+        try:
+            subprocess.run(cmd, timeout=30, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

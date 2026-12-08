@@ -16,12 +16,16 @@ Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, ident
     aetheros-mode-windows demarrer | arreter
     aetheros-mode-windows bureau               le bureau Windows dans une fenêtre
     aetheros-mode-windows lancer <fichier.exe>  un programme Windows dans sa propre fenêtre
-    aetheros-mode-windows usb                  liste les appareils USB à confier à Windows
+    aetheros-mode-windows usb                  liste les appareils USB branchés et ceux confiés à Windows
+    aetheros-mode-windows confier [vvvv:pppp …] la liste complète des appareils confiés à Windows (aucun : tout
+                                               reprendre). Windows redémarre ; un appareil confié quitte
+                                               AetherOS tant que Windows tourne et lui revient à son arrêt.
     aetheros-mode-windows supprimer            efface la machine virtuelle et son disque
 """
 import argparse
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -48,6 +52,14 @@ RESERVE_MEMOIRE = 4         # sécurité : ce qui reste toujours à AetherOS, en
 RESERVE_COEURS = 2
 RESERVE_DISQUE = 20         # Go laissés libres sur le disque après un agrandissement
 MINI = {"ram": 4, "processeurs": 2, "disque": 64}       # en dessous, Windows 11 ne tient pas
+
+# Appareils USB confiés à Windows (logiciels de périphériques). Les chemins se changent pour les essais.
+USB_SYS = os.environ.get("AETHEROS_USB_SYS", "/sys/bus/usb/devices")
+USB_DEV = os.environ.get("AETHEROS_USB_DEV", "/dev/bus/usb")
+USB_REGLES = os.environ.get("AETHEROS_USB_REGLES", "/etc/udev/rules.d/70-aetheros-windows-usb.rules")
+USB_ADMIN = os.environ.get("AETHEROS_USB_ADMIN", "/usr/libexec/aetheros-usb-windows")
+USB_ID = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
+USB_MAXI = 8
 
 
 def sh(cmd, timeout=60):
@@ -161,6 +173,58 @@ def profils(m=None):
     return faits
 
 
+def _lu(*chemin):
+    try:
+        with open(os.path.join(*chemin), encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def appareils_usb(c=None):
+    """Les appareils USB branchés (sans les concentrateurs) et ceux confiés à Windows, même débranchés :
+    [{"id": "vvvv:pppp", "nom", "confie", "branche", "saisie", "noeuds"}]. « saisie » : clavier ou souris."""
+    confies = [i for i in ((config() if c is None else c).get("usb") or []) if USB_ID.match(str(i))]
+    vus = {}
+    try:
+        entrees = sorted(os.listdir(USB_SYS))
+    except OSError:
+        entrees = []
+    for e in entrees:
+        base = os.path.join(USB_SYS, e)
+        ident = f"{_lu(base, 'idVendor').lower()}:{_lu(base, 'idProduct').lower()}"
+        if not USB_ID.match(ident) or _lu(base, "bDeviceClass") == "09":
+            continue
+        marque, produit = _lu(base, "manufacturer"), _lu(base, "product")
+        nom = produit if not marque or produit.lower().startswith(marque.lower()) else f"{marque} {produit}".strip()
+        saisie = False
+        try:
+            for sous in os.listdir(base):
+                # interface de saisie : classe 03 (HID), protocole 01 (clavier) ou 02 (souris)
+                if _lu(base, sous, "bInterfaceClass") == "03" and _lu(base, sous, "bInterfaceProtocol") in ("01", "02"):
+                    saisie = True
+        except OSError:
+            pass
+        a = vus.setdefault(ident, {"id": ident, "nom": nom or ident, "confie": ident in confies, "branche": True,
+                                   "saisie": False, "noeuds": []})
+        a["saisie"] = a["saisie"] or saisie
+        try:
+            a["noeuds"].append(os.path.join(USB_DEV, f"{int(_lu(base, 'busnum')):03d}", f"{int(_lu(base, 'devnum')):03d}"))
+        except ValueError:
+            pass
+    noms = (config() if c is None else c).get("usb_noms") or {}
+    for ident in confies:
+        vus.setdefault(ident, {"id": ident, "nom": noms.get(ident) or ident, "confie": True, "branche": False,
+                               "saisie": False, "noeuds": []})
+    return sorted(vus.values(), key=lambda a: (not a["confie"], a["nom"].lower()))
+
+
+def regles_usb():
+    """Les appareils auxquels la règle d'accès du système donne déjà droit."""
+    return sorted(set(f"{v}:{p}" for v, p in re.findall(
+        r'ATTR\{idVendor\}=="([0-9a-f]{4})", ATTR\{idProduct\}=="([0-9a-f]{4})"', _lu(USB_REGLES))))
+
+
 def prerequis():
     """Ce qui manque pour le mode Windows, en clair ('' si tout va bien)."""
     if not os.path.exists("/dev/kvm"):
@@ -196,6 +260,7 @@ def etat():
     return {"etat": e, "manque": prerequis() if e == "absent" else "", "conteneur": statut,
             "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/",
             "ressources": a, "machine": m, "mini": MINI, "profils": profils(m),
+            "usb": [{k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")} for u in appareils_usb(c)],
             "limites": {"avec": limites(True, m, a["disque"]), "sans": limites(False, m, a["disque"])}}
 
 
@@ -212,8 +277,87 @@ def commande_conteneur(c, lancee=True):
            "-e", f"USERNAME={c['utilisateur']}", "-e", f"PASSWORD={c['mot_de_passe']}"]
     if langue.startswith("fr"):
         cmd += ["-e", "LANGUAGE=French", "-e", "REGION=fr-FR", "-e", "KEYBOARD=fr-FR"]
+    # Appareils USB confiés : ceux qui sont branchés sont remis à la machine virtuelle. Leur place sur le
+    # bus change à chaque branchement, d'où une machine recréée à chaque démarrage (voir demarrer).
+    presents = [u for u in appareils_usb(c) if u["confie"] and u["noeuds"]]
+    if presents:
+        # sans cela, la protection SELinux des conteneurs leur interdit les appareils USB
+        cmd += ["--security-opt", "label=disable"]
+        for u in presents:
+            for noeud in u["noeuds"]:
+                cmd += ["--device", noeud]
+        cmd += ["-e", "ARGUMENTS=" + " ".join(
+            "-device usb-host,vendorid=0x{},productid=0x{}".format(*u["id"].split(":")) for u in presents)]
     cmd.append(IMAGE)
     return cmd
+
+
+def recreer(c, avant, statut):
+    """Recrée la machine virtuelle avec la configuration `c` (relancée si elle tournait). En cas de refus,
+    la configuration `avant` est remise."""
+    tournait = statut == "running"
+    if tournait and arreter() != 0:
+        ecrire_config(avant)
+        print("Windows ne s'est pas arrêté : rien n'a été changé.", file=sys.stderr)
+        return 1
+    code, _, err = sh(["podman", "rm", NOM], 120)
+    if code != 0:
+        ecrire_config(avant)
+        print(err or "La machine virtuelle n'a pas pu être recréée : rien n'a été changé.", file=sys.stderr)
+        return 1
+    if subprocess.call(commande_conteneur(c, tournait), stdout=subprocess.DEVNULL) != 0:
+        print("La machine virtuelle n'a pas pu être recréée.", file=sys.stderr)
+        return 1
+    return 0
+
+
+def confier(idents):
+    """Fixe la liste des appareils USB confiés à Windows. Rend 0 si c'est fait, 2 si c'est refusé."""
+    c = config()
+    if not c:
+        print("Le mode Windows n'est pas installé.", file=sys.stderr)
+        return 2
+    statut = conteneur()
+    if statut and not c.get("installe") and not windows_pret():
+        print("Windows s'installe encore : les appareils se confient une fois l'installation finie.", file=sys.stderr)
+        return 2
+    voulus = sorted(set(i.lower() for i in idents))
+    if len(voulus) > USB_MAXI or any(not USB_ID.match(i) for i in voulus):
+        print(f"Appareil refusé : il faut des identifiants « vvvv:pppp », {USB_MAXI} au plus.", file=sys.stderr)
+        return 2
+    connus = {u["id"]: u for u in appareils_usb(c)}
+    garde = actuel(c)["garde"]
+    for i in voulus:
+        if i not in connus:
+            print(f"L'appareil {i} n'est pas branché.", file=sys.stderr)
+            return 2
+        if connus[i]["saisie"] and garde and not connus[i]["confie"]:
+            print(f"{connus[i]['nom']} est un clavier ou une souris : il ne répondrait plus dans AetherOS tant que "
+                  "Windows tourne. Désactivez la sécurité pour le confier quand même.", file=sys.stderr)
+            return 2
+    if voulus == sorted(c.get("usb") or []):
+        return 0
+    if not set(voulus) <= set(regles_usb()):
+        # le droit d'ouvrir ces appareils sans être administrateur : une règle du système (mot de passe demandé).
+        # Reprendre un appareil ne demande rien : sa règle sera retirée à la prochaine demande.
+        if subprocess.call([USB_ADMIN] + voulus) != 0:
+            print("L'accès aux appareils n'a pas été accordé : rien n'a été changé.", file=sys.stderr)
+            return 1
+    avant = dict(c)
+    noms = dict(c.get("usb_noms") or {})
+    noms.update({i: connus[i]["nom"] for i in voulus})
+    c.update(usb=voulus, usb_noms={i: noms[i] for i in voulus})
+    ecrire_config(c)
+    if statut:
+        code = recreer(c, avant, statut)
+        if code != 0:
+            return code
+    if voulus:
+        print("Tant que Windows tourne, " + (connus[voulus[0]]["nom"] + " quitte" if len(voulus) == 1 else "ces appareils quittent")
+              + " AetherOS ; à l'arrêt de Windows, " + ("il lui revient." if len(voulus) == 1 else "ils lui reviennent."))
+    else:
+        print("Plus aucun appareil n'est confié à Windows.")
+    return 0
 
 
 def regler(ram, processeurs, disque, garde):
@@ -251,19 +395,9 @@ def regler(ram, processeurs, disque, garde):
     if not change or not statut:
         return 0
     # Les ressources sont fixées à la création de la machine : on l'arrête proprement et on la recrée.
-    tournait = statut == "running"
-    if tournait and arreter() != 0:
-        ecrire_config(avant)
-        print("Windows ne s'est pas arrêté : rien n'a été changé.", file=sys.stderr)
-        return 1
-    code, _, err = sh(["podman", "rm", NOM], 120)
+    code = recreer(c, avant, statut)
     if code != 0:
-        ecrire_config(avant)
-        print(err or "La machine virtuelle n'a pas pu être recréée : rien n'a été changé.", file=sys.stderr)
-        return 1
-    if subprocess.call(commande_conteneur(c, tournait), stdout=subprocess.DEVNULL) != 0:
-        print("La machine virtuelle n'a pas pu être recréée.", file=sys.stderr)
-        return 1
+        return code
     if voulu["disque"] > a["disque"]:
         print(f"Le disque passe à {voulu['disque']} Go. Dans Windows : clic droit sur Démarrer, « Gestion des disques », "
               "clic droit sur C:, « Étendre le volume ».")
@@ -299,9 +433,13 @@ def demarrer():
     statut = conteneur()
     if statut == "running":
         return 0
-    if not statut and config().get("installe"):
-        # la machine a disparu mais le disque de Windows est là (réglage interrompu) : on la recrée
-        if subprocess.call(commande_conteneur(config()), stdout=subprocess.DEVNULL) != 0:
+    c = config()
+    if c.get("installe") and (not statut or c.get("usb")):
+        # la machine a disparu mais le disque de Windows est là (réglage interrompu), ou des appareils USB
+        # lui sont confiés (leur place sur le bus a pu changer) : on la recrée
+        if statut and sh(["podman", "rm", NOM], 120)[0] != 0:
+            return 1
+        if subprocess.call(commande_conteneur(c), stdout=subprocess.DEVNULL) != 0:
             return 1
     elif subprocess.call(["podman", "start", NOM]) != 0:
         return 1
@@ -341,11 +479,11 @@ def lancer(fichier):
 
 def usb():
     """Les appareils USB branchés (à confier à Windows pour les logiciels de périphériques)."""
-    code, sortie, _ = sh(["lsusb"], 10)
-    for ligne in sortie.splitlines():
-        if "root hub" not in ligne:
-            print(ligne)
-    return code
+    for u in appareils_usb():
+        suite = [t for t, vrai in (("confié à Windows", u["confie"]), ("débranché", not u["branche"]),
+                                   ("clavier ou souris", u["saisie"])) if vrai]
+        print(f"{u['id']}  {u['nom']}" + (f"  ({', '.join(suite)})" if suite else ""))
+    return 0
 
 
 def supprimer():
@@ -368,6 +506,8 @@ def main():
     r.add_argument("--processeurs")
     r.add_argument("--disque")
     r.add_argument("--garde", choices=["oui", "non"])
+    k = sous.add_parser("confier")
+    k.add_argument("appareils", nargs="*")
     l = sous.add_parser("lancer")
     l.add_argument("fichier")
     a = p.parse_args()
@@ -378,6 +518,8 @@ def main():
         return installer(a.ram, a.disque, a.processeurs)
     if a.action == "regler":
         return regler(a.ram, a.processeurs, a.disque, None if a.garde is None else a.garde == "oui")
+    if a.action == "confier":
+        return confier(a.appareils)
     if a.action == "lancer":
         return lancer(a.fichier)
     if a.action == "bureau":

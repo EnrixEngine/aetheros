@@ -135,6 +135,9 @@ chmod 755 /usr/libexec/aetheros-notifications /usr/libexec/aetheros-gestionnaire
 # journalisés pour qu'aetheros-reseau puisse signaler un appareil qui insiste.
 install -m755 /usr/libexec/aetheros-parefeu-ouvrir /usr/libexec/aetheros-parefeu-proteger
 chmod 755 /usr/libexec/aetheros-parefeu-ouvrir /usr/libexec/aetheros-reseau
+# Appareils USB confiés au Windows du mode intégré : la règle d'accès s'écrit avec le mot de passe.
+chmod 755 /usr/libexec/aetheros-usb-windows
+python3 -m py_compile /usr/libexec/aetheros-usb-windows
 for conf in /etc/firewalld/firewalld.conf /usr/etc/firewalld/firewalld.conf; do
     [ -e "$conf" ] || continue
     sed -i --follow-symlinks -e 's/^DefaultZone=.*/DefaultZone=AetherPublic/' -e 's/^LogDenied=.*/LogDenied=unicast/' "$conf"

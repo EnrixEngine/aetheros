@@ -2920,6 +2920,21 @@ class Backend(QObject):
             self._load("windows")
         self._thread(job)
 
+    @Slot("QVariantList")
+    def windowsUsb(self, appareils):
+        """Fixe la liste des appareils USB confiés au Windows du mode intégré (il redémarre s'il tournait)."""
+        idents = [str(i) for i in (appareils or []) if re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", str(i))]
+        def job():
+            self._said.emit("Réglage des appareils de Windows…", "info")
+            # le mot de passe peut être demandé, puis Windows s'arrête proprement : on laisse le temps
+            code, out, err = sh(["aetheros-mode-windows", "confier"] + idents, 600)
+            if code != 0:
+                self._said.emit(err.splitlines()[-1] if err else "Les appareils n'ont pas pu être confiés à Windows.", "bad")
+            else:
+                self._said.emit(out.splitlines()[-1] if out else "Les appareils de Windows sont réglés.", "ok")
+            self._load("windows")
+        self._thread(job)
+
     # ---- Windows en double démarrage
     @Slot()
     def restartToWindows(self):
