@@ -24,6 +24,7 @@ SOURCES = os.environ.get("AETHEROS_FONDS_SOURCES", "/usr/share/aetheros/fonds")
 SORTIES = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "aetheros/fonds")
 PAQUETS = {"sombre": "/usr/share/wallpapers/AetherOS", "clair": "/usr/share/wallpapers/AetherOS-clair"}
 REMPLIR = 2                 # mode de remplissage de Plasma : l'image couvre l'écran, sans déformation
+NET = 0.8                   # en dessous (points de photo par point d'écran), la photo paraît floue
 QUALITE = 95
 VIEUX = 30 * 86400         # un recadrage inutilisé est gardé un mois
 
@@ -35,17 +36,24 @@ def cadrage(ecrans, principal, largeur, hauteur, centre=(0.5, 0.5), part=0.5):
 
     ecrans : [(x, y, l, h)] dans la disposition du bureau. Le centre de l'écran principal vise le
     point `centre` de la photo (en fractions) et, tant que tout tient, cet écran couvre `part` de
-    sa largeur. Si la disposition déborde de la photo, on recule (tout tient) puis on décale, sans
-    jamais sortir de la photo ni la déformer.
+    sa largeur. Si la disposition déborde de la photo, on recule jusqu'à ce que tout tienne autour
+    du point visé (il reste au centre de l'écran principal, même quand les écrans ne sont pas
+    rangés de façon symétrique). S'il fallait pour cela trop agrandir la photo, on garde la netteté
+    et c'est le point visé qui se décale. Jamais hors de la photo, jamais déformée.
     """
     gauche = min(e[0] for e in ecrans)
     haut = min(e[1] for e in ecrans)
     tout_l = max(e[0] + e[2] for e in ecrans) - gauche
     tout_h = max(e[1] + e[3] for e in ecrans) - haut
     px, py, pl, ph = ecrans[principal]
-    echelle = min(part * largeur / pl, largeur / tout_l, hauteur / tout_h)      # points de photo par point d'écran
-    x0 = centre[0] * largeur - echelle * (px + pl / 2 - gauche)
-    y0 = centre[1] * hauteur - echelle * (py + ph / 2 - haut)
+    avant_x, avant_y = px + pl / 2 - gauche, py + ph / 2 - haut         # du bord de la disposition au centre du principal
+    plein = min(part * largeur / pl, largeur / tout_l, hauteur / tout_h)        # points de photo par point d'écran
+    tenu = min(plein,
+               centre[0] * largeur / avant_x, (1 - centre[0]) * largeur / (tout_l - avant_x),
+               centre[1] * hauteur / avant_y, (1 - centre[1]) * hauteur / (tout_h - avant_y))
+    echelle = max(tenu, min(plein, NET))
+    x0 = centre[0] * largeur - echelle * avant_x
+    y0 = centre[1] * hauteur - echelle * avant_y
     x0 = min(max(x0, 0), largeur - echelle * tout_l)
     y0 = min(max(y0, 0), hauteur - echelle * tout_h)
     return [(x0 + echelle * (x - gauche), y0 + echelle * (y - haut), echelle * l, echelle * h) for x, y, l, h in ecrans]
