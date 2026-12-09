@@ -246,7 +246,7 @@ ApplicationWindow {
     component Lien: Text {
         id: lien
         signal clicked()
-        color: lienArea.containsMouse ? win.ink : win.accent
+        color: lienArea.containsMouse ? win.ink : Theme.accentInk
         font.family: win.face
         font.pixelSize: 13
         font.underline: lienArea.containsMouse
@@ -335,7 +335,7 @@ ApplicationWindow {
                         anchors.leftMargin: 10
                         wrapMode: Text.NoWrap
                         text: modelData.label
-                        color: index === ch.current ? win.accent : win.ink
+                        color: index === ch.current ? Theme.accentInk : win.ink
                     }
                     MouseArea { id: optArea; anchors.fill: parent; hoverEnabled: true; onClicked: { pop.close(); ch.picked(modelData.code) } }
                 }

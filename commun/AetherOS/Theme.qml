@@ -7,9 +7,12 @@ QtObject {
     // Rendu logiciel (machine virtuelle, mode sans échec) : pas d'animation d'ambiance, qui y occupe
     // plusieurs cœurs en continu. Réglé par aetheros_commun.regler_moteur().
     readonly property bool calme: typeof aetherosCalme !== "undefined" && aetherosCalme === true
-    readonly property color ink: dark ? "#f5f5f7" : "#1d1d1f"
-    readonly property color inkSoft: dark ? "#a1a1a6" : "#62636a"
-    readonly property color inkFaint: dark ? "#6e6e73" : "#93949b"
+    // Thème clair : tous les textes tiennent au moins 4,5 : 1 sur le blanc comme sur le verre posé sur un ciel
+    // bleu (WCAG AA). Les couleurs vives (cyan #00c2ff, rouge, vert) restent pour les aplats ; un texte ou un
+    // trait fin prend sa version foncée (accentInk, red, good, amber, info).
+    readonly property color ink: dark ? "#f5f5f7" : "#1a1b1e"
+    readonly property color inkSoft: dark ? "#a1a1a6" : "#55565d"
+    readonly property color inkFaint: dark ? "#6e6e73" : "#666770"
     // ---- Palette (choisie par Enrix le 2026-12-05). Le cyan est le seul accent ; le bleu glacier
     // sert de contraste (information, second plan) ; le rouge et le vert ne disent qu'un état.
     readonly property var cyan: ["#001F2E", "#003E5C", "#007EA7", "#00C2FF", "#7BEFFF", "#E6FCFF"]   // Electric Cyan
@@ -17,20 +20,20 @@ QtObject {
     readonly property var rubis: ["#E11D3A", "#FF4757"]                                             // Ruby Red
     readonly property var pistache: ["#5B8F43", "#8FCF6A"]                                          // Pistachio
     readonly property color accent: cyan[3]
-    readonly property color accentInk: dark ? cyan[3] : cyan[2]         // accent lisible en trait fin
+    readonly property color accentInk: dark ? cyan[3] : "#00607f"       // accent lisible en texte et en trait fin
     readonly property color accentVif: cyan[4]                           // lueur, liseré, point lumineux
     readonly property color accentPale: cyan[5]                          // cœur blanc d'une lueur
     readonly property color surAccent: cyan[0]                           // texte posé sur l'accent
-    readonly property color info: dark ? glacier[3] : glacier[2]
-    readonly property color good: dark ? pistache[1] : pistache[0]
-    readonly property color amber: dark ? "#f5c56b" : "#b97800"
-    readonly property color red: dark ? rubis[1] : rubis[0]
+    readonly property color info: dark ? glacier[3] : "#0e5cba"
+    readonly property color good: dark ? pistache[1] : "#3a6a24"
+    readonly property color amber: dark ? "#f5c56b" : "#80530a"
+    readonly property color red: dark ? rubis[1] : "#bf1229"
     function teinte(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     readonly property color hairline: veil(0.07)
     readonly property color surface: dark ? Qt.rgba(1, 1, 1, 0.042) : Qt.rgba(1, 1, 1, 0.72)
     readonly property color popup: dark ? "#0e1015" : "#ffffff"
     // Verre dépoli : panneau principal, bord clair des cartes
-    readonly property color glass: dark ? Qt.rgba(0.012, 0.016, 0.028, 0.7) : Qt.rgba(1, 1, 1, 0.55)
+    readonly property color glass: dark ? Qt.rgba(0.012, 0.016, 0.028, 0.7) : Qt.rgba(1, 1, 1, 0.68)
     readonly property color glassEdge: dark ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(1, 1, 1, 0.85)
     readonly property color window: dark ? "#05060a" : "#e9edf3"
     readonly property string face: "Inter"

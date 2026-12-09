@@ -43,7 +43,7 @@ Item {
                 centerX: backdrop.width * 0.08; centerY: backdrop.height * 0.05
                 focalX: centerX; focalY: centerY
                 centerRadius: backdrop.width * 0.55
-                GradientStop { position: 0; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.dark ? 0.26 : 0.34) }
+                GradientStop { position: 0; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.dark ? 0.26 : 0.16) }
                 GradientStop { position: 1; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0) }
             }
             PathRectangle { width: backdrop.width; height: backdrop.height }
@@ -54,7 +54,7 @@ Item {
                 centerX: backdrop.width * 0.95; centerY: backdrop.height
                 focalX: centerX; focalY: centerY
                 centerRadius: backdrop.width * 0.55
-                GradientStop { position: 0; color: Qt.rgba(0.545, 0.486, 1, Theme.dark ? 0.28 : 0.3) }
+                GradientStop { position: 0; color: Qt.rgba(0.545, 0.486, 1, Theme.dark ? 0.28 : 0.14) }
                 GradientStop { position: 1; color: Qt.rgba(0.545, 0.486, 1, 0) }
             }
             PathRectangle { width: backdrop.width; height: backdrop.height }

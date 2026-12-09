@@ -277,9 +277,9 @@ def rendre(largeur=REF, graine=None, jour=False):
     return image
 
 
-def ecran(rng, lin):
+def ecran(rng, lin, expo=1.35):
     """Du linéaire à l'écran : épaules douces, gamma, et un grain infime contre les bandes dans les dégradés."""
-    lin = 1 - np.exp(-lin * 1.35)
+    lin = 1 - np.exp(-lin * expo)
     vu = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
     grain = (rng.random(vu.shape, dtype=f4) + rng.random(vu.shape, dtype=f4) - 1) / 255
     return np.clip((vu + grain) * 255 + 0.5, 0, 255).astype(np.uint8)
@@ -337,29 +337,29 @@ def rendre_jour(rng, l, h, k, rayon, cx, cy, sommet, terres, nuages, relief):
         sol_ = mer * (1 - terre) + pays * terre
         # reflet du soleil sur la mer, large et doux
         reflet = np.exp(-(xs / k / 620) ** 2)[:, :, None] * np.exp(-fond / 620) * (1 - terre)
-        sol_ = sol_ + reflet * c(0.05, 0.07, 0.09)
+        sol_ = sol_ + reflet * c(0.03, 0.045, 0.06)
         # les nuages, éclairés depuis l'horizon : le bord tourné vers le soleil est blanc, le cœur un peu gris
         eclaire = np.clip(0.88 + 0.50 * (vers - epais), 0.62, 1.12)[:, :, None]
         coeur = 1 - 0.10 * np.clip((epais - 1) / 3, 0, 1)[:, :, None]
-        sol_ = sol_ * (1 - nuage) + c(1.02, 1.03, 1.06) * eclaire * coeur * nuage
+        sol_ = sol_ * (1 - nuage) + c(0.74, 0.76, 0.80) * eclaire * coeur * nuage
         # l'air : vu rasant, il bleuit puis blanchit le sol de plus en plus vers l'horizon
         air = 1 - np.exp(-0.050 / (rasant[:, :, None] + 0.010))
-        brume = c(0.22, 0.50, 1.05) * (1 - air) + (c(0.60, 0.80, 1.08) * (0.86 + 0.14 * cote_soleil)
-                                                  + cote_soleil * c(0.16, 0.10, 0.02)) * air
+        brume = c(0.16, 0.40, 0.85) * (1 - air) + (c(0.42, 0.60, 0.88) * (0.88 + 0.12 * cote_soleil)
+                                                  + cote_soleil * c(0.10, 0.06, 0.01)) * air
         sol_ = sol_ * (1 - air) + brume * air
 
         # le ciel : blanc lumineux sur l'horizon, puis de plus en plus bleu
-        ciel = (np.exp(-haut / 32) * (c(0.48, 0.40, 0.24) + cote_soleil * c(0.12, 0.08, 0.02))
-                + np.exp(-haut / 210) * c(0.17, 0.24, 0.27)
-                + np.exp(-haut / 1150) * c(0.060, 0.150, 0.300)
-                + c(0.045, 0.125, 0.40))
+        ciel = (np.exp(-haut / 30) * (c(0.30, 0.27, 0.19) + cote_soleil * c(0.08, 0.05, 0.01))
+                + np.exp(-haut / 210) * c(0.10, 0.15, 0.20)
+                + np.exp(-haut / 1150) * c(0.040, 0.100, 0.230)
+                + c(0.030, 0.085, 0.300))
         lin = sol_ * dedans + ciel * (1 - dedans)
 
         # le soleil du matin, bas dans la brume : une lueur blanche, sans disque dur
         rs = (np.hypot(xs, ys - soleil_y) / k)[:, :, None]
-        lin = lin + (np.exp(-(rs / 26) ** 2) * 1.6 + np.exp(-rs / 70) * c(0.55, 0.50, 0.42)
-                     + np.exp(-rs / 330) * c(0.16, 0.14, 0.11))
-        image[y0:y1] = ecran(rng, lin)
+        lin = lin + (np.exp(-(rs / 20) ** 2) * 0.9 + np.exp(-rs / 55) * c(0.30, 0.27, 0.22)
+                     + np.exp(-rs / 300) * c(0.08, 0.07, 0.055))
+        image[y0:y1] = ecran(rng, lin, 1.1)
     return image
 
 
