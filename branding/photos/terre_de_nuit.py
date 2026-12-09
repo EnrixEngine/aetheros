@@ -209,7 +209,7 @@ def rendre(largeur=REF, graine=None):
     # --- le reste se calcule ligne par ligne, par bandes
     image = np.zeros((h, l, 3), np.uint8)
     xs = (np.arange(l, dtype=f4) + 0.5 - cx)[None, :]
-    soleil_y = sommet - 3 * k
+    soleil_y = sommet - 1 * k
     bleu_nuit, terre_nuit = np.array([0.0016, 0.0030, 0.0075], f4), np.array([0.0030, 0.0034, 0.0050], f4)
     pas = 256
     for y0 in range(0, h, pas):
@@ -233,12 +233,12 @@ def rendre(largeur=REF, graine=None):
         sol_ = bleu_nuit * (1 - terre) + terre_nuit * terre
         sol_ = sol_ * (1 - 0.6 * nuage) + nuage * np.array([0.012, 0.0135, 0.018], f4)
         # l'aube : sous le soleil, l'air et les nuages s'éclairent, de plus en plus faiblement en s'éloignant
-        aube = 0.5 * cote_soleil * np.exp(-fond / 420) + 0.10 * np.exp(-(a / 0.30) ** 2)[:, :, None] * np.exp(-fond / 900)
+        aube = 0.20 * cote_soleil * np.exp(-fond / 420) + 0.05 * np.exp(-(a / 0.30) ** 2)[:, :, None] * np.exp(-fond / 900)
         sol_ = sol_ + aube * (np.array([0.030, 0.046, 0.075], f4) * (1 - 0.3 * terre)
                               + nuage * np.array([0.26, 0.20, 0.16], f4))
         # reflet du soleil sur la mer, juste sous lui
         reflet = np.exp(-(xs / k / 230) ** 2)[:, :, None] * np.exp(-fond / 260) * (1 - terre) * (1 - nuage)
-        sol_ = sol_ + reflet * np.array([0.16, 0.10, 0.06], f4)
+        sol_ = sol_ + reflet * np.array([0.040, 0.022, 0.012], f4)
         # les villes
         lum = villes[y0:y1][:, :, None]
         sol_ = sol_ + lum * np.array([1.0, 0.49, 0.16], f4) + (lum ** 2) * np.array([0.10, 0.10, 0.08], f4)
@@ -254,16 +254,19 @@ def rendre(largeur=REF, graine=None):
                                 + np.exp(-haut / 260) * np.array([0.0015, 0.006, 0.020], f4))
         lin = sol_ * dedans + ciel * (1 - dedans)
 
-        # le soleil : un cœur blanc, puis des lueurs de plus en plus larges et chaudes, par-dessus tout
+        # le soleil, tout au début de son lever : il n'est pas encore sorti, on n'en voit qu'un éclat écrasé sur
+        # l'horizon, puis des lueurs chaudes de plus en plus larges et faibles
         rs = rs[:, :, None]
+        ecrase = np.hypot(xs / 2.6, ys - soleil_y)[:, :, None] / k
         voile_terre = 1 - 0.55 * dedans * (1 - np.exp(-fond / 500))
-        lin = lin + (np.exp(-(rs / 24) ** 2) * 10.0 + np.exp(-rs / 36) * 4.5
-                     + np.exp(-rs / 75) * np.array([2.2, 1.9, 1.65], f4)
-                     + np.exp(-rs / 260) * np.array([0.26, 0.17, 0.125], f4) * voile_terre
-                     + (0.012 / (1 + (rs / 900) ** 2)) * np.array([1.0, 0.62, 0.52], f4) * voile_terre)
-        # le long de l'horizon, la lumière file de part et d'autre du soleil
-        file_ = np.exp(-np.abs(d)[:, :, None] / 6) * np.exp(-np.abs(xs / k)[:, :, None] / 1100)
-        lin = lin + file_ * np.array([1.3, 1.0, 0.85], f4)
+        lin = lin + (np.exp(-(ecrase / 7) ** 2) * 2.6
+                     + np.exp(-ecrase / 22) * np.array([1.0, 0.74, 0.50], f4)
+                     + np.exp(-rs / 95) * np.array([0.20, 0.105, 0.058], f4) * voile_terre
+                     + np.exp(-rs / 300) * np.array([0.045, 0.026, 0.019], f4) * voile_terre
+                     + (0.004 / (1 + (rs / 900) ** 2)) * np.array([1.0, 0.62, 0.52], f4) * voile_terre)
+        # le long de l'horizon, la lumière file de part et d'autre : orangée contre la Terre, plus claire au centre
+        file_ = np.exp(-np.abs(d)[:, :, None] / 5) * np.exp(-np.abs(xs / k)[:, :, None] / 800)
+        lin = lin + file_ * np.array([0.95, 0.60, 0.36], f4)
 
         # du linéaire à l'écran : épaules douces, gamma, et un grain infime contre les bandes dans les dégradés
         lin = 1 - np.exp(-lin * 1.35)
