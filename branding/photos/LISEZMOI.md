@@ -1,7 +1,7 @@
 # Photos du fond d'écran
 
-Le fond d'AetherOS est une grande image, pas un dessin vectoriel : la Terre de nuit pour le thème sombre,
-des sommets enneigés pour le thème clair. Tant que ce dossier ne contient pas l'image d'un thème, l'image
+Le fond d'AetherOS est une grande image, pas un dessin vectoriel : la Terre de nuit au lever du soleil pour
+le thème sombre, la même planète de jour pour le thème clair. Tant que ce dossier ne contient pas l'image d'un thème, l'image
 du système garde pour lui le fond dessiné (`branding/aetheros-fond*.svg`).
 
 Fichiers attendus :
@@ -29,4 +29,8 @@ l'écran principal en montre le cœur, les autres la suite, à la même échelle
   du projet. Demande d'Enrix du 9 décembre 2026 (une image nette, dans le style d'un rendu de la Terre vue
   de l'espace). Pour la refaire : `python3 terre_de_nuit.py sombre.jpg` (numpy et ffmpeg).
   Le soleil est au centre de l'image, à mi-hauteur : c'est le point que vise l'écran principal.
-- `clair.jpg` : pas encore choisie (sommets très enneigés vus d'en haut, en plein jour).
+  Le lever de soleil est volontairement discret (un éclat sur l'horizon et des lueurs chaudes faibles).
+- `clair.jpg` : la même planète en plein jour (mêmes terres et mêmes nuages), calculée par le même script :
+  mer bleue, nuages blancs, horizon lumineux et petit soleil du matin au centre. Image à nous aussi.
+  Pour la refaire : `python3 terre_de_nuit.py clair.jpg 7680 7 jour`. Enrix préférait d'abord une photo
+  de sommets enneigés (`montagne.jpg`, sans fichier d'origine ni licence connus) : non retenue.

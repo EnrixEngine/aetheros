@@ -2,6 +2,7 @@
 // Reçoit l'objet `backend` (voir aetheros_installateur.py).
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
@@ -19,7 +20,9 @@ ApplicationWindow {
     Component.onCompleted: if (Screen.desktopAvailableWidth < 1200 || Screen.desktopAvailableHeight < 800) showMaximized()
     color: Theme.window
 
-    // Même système de design que les Paramètres et le Magasin (dossier commun/AetherOS), en sombre.
+    // Même système de design que les Paramètres et le Magasin (dossier commun/AetherOS). L'installateur prend
+    // tout de suite le thème choisi à l'étape « Apparence » (sombre au départ).
+    Binding { target: Theme; property: "dark"; value: backend.choix.theme !== "clair" }
     readonly property color ink: Theme.ink
     readonly property color inkSoft: Theme.inkSoft
     readonly property color inkFaint: Theme.inkFaint
@@ -45,6 +48,7 @@ ApplicationWindow {
         var l = [{ key: "bienvenue", title: "Bienvenue" }]
         if (avecWindows) l.push({ key: "windows", title: "Reprise de Windows" })
         l.push({ key: "disque", title: "Disque" }, { key: "compte", title: "Votre compte" },
+               { key: "apparence", title: "Apparence" },
                { key: "resume", title: "Récapitulatif" }, { key: "installation", title: "Installation" })
         return l
     }
@@ -390,7 +394,7 @@ ApplicationWindow {
     }
 
     // ------------------------------------------------------------------ fond en verre
-    Fond { anchors.fill: parent; source: backend.fond }
+    Fond { anchors.fill: parent; source: backend.fonds[c.theme] || "" }
 
     // ------------------------------------------------------------------ panneau principal
     Rectangle {
@@ -541,6 +545,7 @@ ApplicationWindow {
                     case "windows": return pageWindows
                     case "disque": return pageDisque
                     case "compte": return pageCompte
+                    case "apparence": return pageApparence
                     case "resume": return pageResume
                     case "installation": return pageInstallation
                     case "fin": return pageFin
@@ -579,12 +584,12 @@ ApplicationWindow {
                     onClicked: backend.quitter()
                 }
                 Pill {
-                    visible: ["windows", "disque", "compte", "resume"].indexOf(backend.page) >= 0
+                    visible: ["windows", "disque", "compte", "apparence", "resume"].indexOf(backend.page) >= 0
                     text: "Retour"
                     onClicked: win.precedent()
                 }
                 Pill {
-                    visible: ["bienvenue", "windows", "disque", "compte"].indexOf(backend.page) >= 0
+                    visible: ["bienvenue", "windows", "disque", "compte", "apparence"].indexOf(backend.page) >= 0
                     primary: true
                     text: "Continuer"
                     enabled: manque.text === ""
@@ -872,6 +877,119 @@ ApplicationWindow {
     }
 
     Component {
+        id: pageApparence
+        ColumnLayout {
+            spacing: 14
+            Item { Layout.preferredHeight: 26 }
+            Titre { Layout.leftMargin: 40; Layout.rightMargin: 40; text: "Clair ou sombre ?" }
+            Sous {
+                Layout.leftMargin: 40; Layout.rightMargin: 40
+                text: "Choisissez l'apparence d'AetherOS : les fenêtres, la barre des tâches et le fond d'écran suivent. Vous pourrez en changer à tout moment dans Paramètres > Apparence."
+            }
+            RowLayout {
+                Layout.margins: 40
+                Layout.topMargin: 14
+                spacing: 18
+                Repeater {
+                    model: [
+                        { key: "sombre", title: "Sombre", bg: "#07080b", card: "#15171c", line: "#f5f5f7" },
+                        { key: "clair", title: "Clair", bg: "#dfe6f0", card: "#ffffff", line: "#1d1d1f" }
+                    ]
+                    // Un petit bureau : le fond d'écran du thème, une fenêtre et la barre des tâches
+                    delegate: Item {
+                        id: apercu
+                        required property var modelData
+                        readonly property bool choisi: c.theme === modelData.key
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        implicitHeight: cadre.height + 40
+                        activeFocusOnTab: true
+                        Keys.onReturnPressed: backend.regler("theme", modelData.key)
+                        Keys.onSpacePressed: backend.regler("theme", modelData.key)
+                        Rectangle {
+                            id: cadre
+                            width: parent.width
+                            height: Math.round(width * 9 / 16)
+                            radius: Theme.rayonFiche
+                            color: apercu.modelData.bg
+                            Image {
+                                id: photo
+                                anchors.fill: parent
+                                source: backend.fonds[apercu.modelData.key] || ""
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize.width: 800
+                                asynchronous: true
+                                visible: false
+                            }
+                            Rectangle { id: masque; anchors.fill: parent; radius: cadre.radius; visible: false; layer.enabled: true }
+                            MultiEffect {
+                                anchors.fill: parent
+                                source: photo
+                                maskEnabled: true
+                                maskSource: masque
+                                visible: photo.status === Image.Ready
+                            }
+                            Rectangle {
+                                id: fenetre
+                                x: Math.round(parent.width * 0.09); y: Math.round(parent.height * 0.14)
+                                width: Math.round(parent.width * 0.44); height: Math.round(parent.height * 0.48)
+                                radius: Theme.rayonDedans(cadre.radius, 12, 8)
+                                color: apercu.modelData.card
+                                opacity: 0.94
+                                border.width: 1
+                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.25)
+                                Rectangle { x: 14; y: 16; width: parent.width * 0.42; height: 6; radius: 3; color: apercu.modelData.line; opacity: 0.85 }
+                                Rectangle { x: 14; y: 32; width: parent.width * 0.70; height: 4; radius: 2; color: apercu.modelData.line; opacity: 0.3 }
+                                Rectangle { x: 14; y: 43; width: parent.width * 0.56; height: 4; radius: 2; color: apercu.modelData.line; opacity: 0.3 }
+                                Rectangle { x: parent.width - width - 14; y: parent.height - height - 13; width: 44; height: 15; radius: 7.5; color: win.accent }
+                            }
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: parent.height - height - 10
+                                width: Math.round(parent.width * 0.40); height: 18; radius: 9
+                                color: apercu.modelData.card
+                                opacity: 0.9
+                                border.width: 1
+                                border.color: Qt.rgba(0.5, 0.5, 0.5, 0.25)
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 7
+                                    Repeater {
+                                        model: 5
+                                        delegate: Rectangle {
+                                            required property int index
+                                            implicitWidth: 7; implicitHeight: 7; radius: 3.5
+                                            color: index === 0 ? win.accent : apercu.modelData.line
+                                            opacity: index === 0 ? 1 : 0.4
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: cadre.radius
+                                color: "transparent"
+                                border.width: apercu.choisi || apercu.activeFocus ? 2 : 1
+                                border.color: apercu.choisi ? Theme.accentInk : apercu.activeFocus ? win.ink : win.veil(0.14)
+                            }
+                        }
+                        Label {
+                            y: cadre.height + 14
+                            width: parent.width
+                            text: apercu.modelData.title
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 15
+                            color: apercu.choisi ? win.ink : win.inkSoft
+                            font.weight: apercu.choisi ? Font.DemiBold : Font.Normal
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.regler("theme", apercu.modelData.key) }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
         id: pageResume
         ColumnLayout {
             spacing: 14
@@ -895,6 +1013,11 @@ ApplicationWindow {
                         title: "Compte"
                         sub: c.nom + " (" + c.identifiant + ")" + (c.autologin ? " · session ouverte automatiquement" : "") + "\nOrdinateur : " + c.ordinateur
                         Lien { text: "Modifier"; onClicked: backend.aller("compte") }
+                    }
+                    Row {
+                        title: "Apparence"
+                        sub: c.theme === "clair" ? "Thème clair" : "Thème sombre"
+                        Lien { text: "Modifier"; onClicked: backend.aller("apparence") }
                     }
                     Row {
                         title: "Langue et région"

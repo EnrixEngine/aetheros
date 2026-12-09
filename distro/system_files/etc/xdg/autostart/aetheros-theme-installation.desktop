@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - thème choisi à l'installation
+Exec=/usr/libexec/aetheros-theme-installation
+Terminal=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1

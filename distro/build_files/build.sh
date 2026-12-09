@@ -214,7 +214,7 @@ fi
 # dans Paramètres > Affichage.
 chmod 755 /usr/libexec/aetheros-passage
 python3 -m py_compile /usr/libexec/aetheros-passage
-chmod 755 /usr/libexec/aetheros-fonds
+chmod 755 /usr/libexec/aetheros-fonds /usr/libexec/aetheros-theme-installation
 python3 -m py_compile /usr/libexec/aetheros-fonds
 python3 -c 'import json; m = json.load(open("/usr/share/kwin/scripts/aetheros-passage/metadata.json")); assert m["KPlugin"]["Id"] == "aetheros-passage"'
 test -s /usr/share/kwin/scripts/aetheros-passage/contents/code/main.js

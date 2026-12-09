@@ -50,12 +50,16 @@ def _commun():
 
 COMMUN = _commun()
 sys.path.insert(0, COMMUN)
-from aetheros_commun import fond_image, regler_moteur  # noqa: E402
+from aetheros_commun import fond_du_theme, regler_moteur  # noqa: E402
 
 RACINE = "/usr/libexec/aetheros-installateur-racine"
 TRAVAIL = "/tmp/aetheros-installateur"           # dossier de liveuser : choix, kickstart, journal
 # Nom distinct du dossier de travail : Qt crée ce socket dans /tmp, au même endroit
 SOCKET = "aetheros-installateur-instance"
+THEMES = ("sombre", "clair")
+# Le thème choisi est noté ici dans le dossier personnel ; /usr/libexec/aetheros-theme-installation l'applique
+# à la première ouverture de session (le thème sombre est celui d'origine : rien à noter).
+MARQUE_THEME = ".config/aetheros/theme-installation"
 GO = 1024 ** 3
 MINIMUM = 30 * GO                                  # place nécessaire pour AetherOS et ses mises à jour
 CONSEILLE = 60 * GO
@@ -378,16 +382,25 @@ def kickstart(c, mot_de_passe_chiffre):
     # chiffre (elle garde un lien vers le champ classique). Seule la longueur est notée, jamais le code.
     mot = c.get("motdepasse", "")
     if mot.isascii() and mot.isdigit() and 4 <= len(mot) <= 8:
-        qui = c["identifiant"]
-        l += ["%post --log=/var/log/aetheros-code.log",
-              f'd=$(getent passwd {qui} | cut -d: -f6)',
-              '[ -d "$d" ] || exit 0',
-              f'install -d -o {qui} -g {qui} "$d/.config" "$d/.config/aetheros"',
-              f'echo {len(mot)} > "$d/.config/aetheros/code-chiffres"',
-              f'chown {qui}:{qui} "$d/.config/aetheros/code-chiffres"',
-              'restorecon -RF "$d/.config" 2>/dev/null || true',
-              "%end", ""]
+        l += note_personnelle(c["identifiant"], "code-chiffres", str(len(mot)), "aetheros-code.log")
+    # Thème clair : appliqué à la première ouverture de session
+    if c.get("theme") == "clair":
+        l += note_personnelle(c["identifiant"], os.path.basename(MARQUE_THEME), "clair", "aetheros-theme.log")
     return "\n".join(l) + "\n"
+
+
+def note_personnelle(qui, nom, valeur, journal):
+    """Les lignes du fichier d'installation qui déposent ~/.config/aetheros/<nom> chez le nouveau compte.
+    `valeur` : des lettres ou des chiffres seulement (elle passe par une ligne de commande)."""
+    assert valeur.isalnum() and nom.replace("-", "").isalnum()
+    return [f"%post --log=/var/log/{journal}",
+            f'd=$(getent passwd {qui} | cut -d: -f6)',
+            '[ -d "$d" ] || exit 0',
+            f'install -d -o {qui} -g {qui} "$d/.config" "$d/.config/aetheros"',
+            f'echo {valeur} > "$d/.config/aetheros/{nom}"',
+            f'chown {qui}:{qui} "$d/.config/aetheros/{nom}"',
+            'restorecon -RF "$d/.config" 2>/dev/null || true',
+            "%end", ""]
 
 
 def chiffrer(mot):
@@ -450,7 +463,7 @@ class Backend(QObject):
         self._c = {"langue": langue, "clavier": conseil[2], "fuseau": conseil[3], "disque": "", "mode": "",
                    "confirme": False, "chiffrer": False, "phrase": "", "nom": "", "identifiant": "",
                    "identManuel": False, "motdepasse": "", "ordinateur": "", "ordiManuel": False,
-                   "autologin": False}
+                   "autologin": False, "theme": "sombre"}
         self._clavier_applique = ""
         self._clavier()
         self._progres.connect(self._sur_progres)
@@ -513,11 +526,15 @@ class Backend(QObject):
         p["journal"] = "\n".join(self._journal[-14:])
         return p
 
-    @Property(str, constant=True)
-    def fond(self):
-        """Adresse de l'image du fond d'écran, floutée derrière le panneau en verre."""
-        chemin = fond_image(True)
-        return QUrl.fromLocalFile(chemin).toString() if chemin else ""
+    @Property("QVariantMap", constant=True)
+    def fonds(self):
+        """Adresses des images des deux fonds d'écran (« sombre », « clair ») : aperçus du choix du thème, et
+        fond flouté derrière le panneau en verre."""
+        fait = {}
+        for theme in THEMES:
+            chemin = fond_du_theme(theme == "sombre")
+            fait[theme] = QUrl.fromLocalFile(chemin).toString() if chemin else ""
+        return fait
 
     @Property(bool, constant=True)
     def modeEssai(self):
@@ -563,7 +580,7 @@ class Backend(QObject):
 
     @Slot(str, "QVariant")
     def regler(self, cle, valeur):
-        if cle not in self._c:
+        if cle not in self._c or (cle == "theme" and valeur not in THEMES):
             return
         c = self._c
         c[cle] = valeur

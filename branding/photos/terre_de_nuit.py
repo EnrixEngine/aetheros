@@ -1,10 +1,12 @@
 #!/usr/bin/python3
-"""Le fond sombre d'AetherOS : l'horizon de la Terre de nuit, au lever du soleil.
+"""Les fonds d'AetherOS : l'horizon de la Terre, de nuit au lever du soleil (thème sombre) ou de jour (thème clair).
 
 Image calculée de bout en bout (aucune photo, aucune texture venue d'ailleurs) : elle est à nous, nette à
 n'importe quelle taille, et toujours la même (les tirages au sort partent d'une graine fixe).
 
-    terre_de_nuit.py sortie.jpg [largeur [graine]]      (7680 par défaut ; il faut numpy et ffmpeg)
+    terre_de_nuit.py sortie.jpg [largeur [graine [jour]]]      (7680 par défaut ; il faut numpy et ffmpeg)
+
+Avec « jour », c'est le même endroit (mêmes terres, mêmes nuages) vu en plein jour.
 
 La Terre est une sphère vue de très près du bord : un grand cercle dont on ne voit que le haut. Chaque
 point du sol est repéré par deux angles, `a` le long de l'horizon et `b` en s'éloignant de lui ; près de
@@ -108,7 +110,7 @@ def sol(rng):
     nuages = lisse(np.clip((nuages - 0.50) / 0.20, 0, 1))
     voile = bruit(rng, n, 5, base=2)
     nuages = np.clip(nuages * (0.35 + 0.9 * voile), 0, 1)
-    return terres, nuages, peuple
+    return terres, nuages, peuple, relief
 
 
 def lumieres(rng, peuple):
@@ -166,14 +168,16 @@ def lumieres(rng, peuple):
 
 
 # ---------------------------------------------------------------- l'image
-def rendre(largeur=REF, graine=None):
+def rendre(largeur=REF, graine=None, jour=False):
     rng = np.random.default_rng(GRAINE if graine is None else graine)
     k = largeur / REF
     l, h = largeur, int(round(largeur * RAPPORT))
     rayon = RAYON * k
     cx, sommet = l / 2, h * SOMMET
     cy = sommet + rayon
-    terres, nuages, peuple = sol(rng)
+    terres, nuages, peuple, relief = sol(rng)
+    if jour:
+        return rendre_jour(rng, l, h, k, rayon, cx, cy, sommet, terres, nuages, relief)
     la, lb, lf = lumieres(rng, peuple)
 
     # --- les lumières des villes, posées là où on les voit (tassées vers l'horizon)
@@ -269,10 +273,93 @@ def rendre(largeur=REF, graine=None):
         lin = lin + file_ * np.array([0.95, 0.60, 0.36], f4)
 
         # du linéaire à l'écran : épaules douces, gamma, et un grain infime contre les bandes dans les dégradés
-        lin = 1 - np.exp(-lin * 1.35)
-        ecran = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
-        grain = (rng.random(ecran.shape, dtype=f4) + rng.random(ecran.shape, dtype=f4) - 1) / 255
-        image[y0:y1] = np.clip((ecran + grain) * 255 + 0.5, 0, 255).astype(np.uint8)
+        image[y0:y1] = ecran(rng, lin)
+    return image
+
+
+def ecran(rng, lin):
+    """Du linéaire à l'écran : épaules douces, gamma, et un grain infime contre les bandes dans les dégradés."""
+    lin = 1 - np.exp(-lin * 1.35)
+    vu = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
+    grain = (rng.random(vu.shape, dtype=f4) + rng.random(vu.shape, dtype=f4) - 1) / 255
+    return np.clip((vu + grain) * 255 + 0.5, 0, 255).astype(np.uint8)
+
+
+def rendre_jour(rng, l, h, k, rayon, cx, cy, sommet, terres, nuages, relief):
+    """La même planète en plein jour : la mer bleue, quelques terres, des nuages blancs, et l'air qui
+    blanchit tout vers l'horizon."""
+    image = np.zeros((h, l, 3), np.uint8)
+    xs = (np.arange(l, dtype=f4) + 0.5 - cx)[None, :]
+    soleil_y = sommet - 46 * k
+    n = 4096
+    systemes = bruit(rng, 1024, 5, base=2)                          # où le ciel est chargé
+    pli, pli2 = bruit(rng, 1024, 4, base=2), bruit(rng, 1024, 4, base=2)
+    doux = bruit(rng, n, 5, base=5, persistance=0.6)                # les nuages vus de loin
+    fin = bruit(rng, n, 4, base=160, persistance=0.6)               # leur grain, vu de près
+    c = lambda *v: np.array(v, f4)
+
+    def ciel_charge(u, v, net):
+        """Épaisseur des nuages en (u, v) ; `net` : part du grain fin (il s'efface vers l'horizon, trop tassé)."""
+        du, dv = lire(pli, u, v) - 0.5, lire(pli2, u, v) - 0.5
+        uu, vv = u * 0.80 + 0.1 + 0.20 * du, v * 0.80 + 0.1 + 0.16 * dv
+        champ = 0.72 * lire(doux, uu, vv) + 0.28 * (0.5 + (lire(fin, uu, vv) - 0.5) * net)
+        seuil = 0.60 - 0.17 * lisse(np.clip((lire(systemes, u, v) - 0.40) / 0.25, 0, 1))
+        return np.clip((champ - seuil) / 0.085, 0, 6)
+
+    pas = 256
+    for y0 in range(0, h, pas):
+        y1 = min(h, y0 + pas)
+        ys = (np.arange(y0, y1, dtype=f4) + 0.5)[:, None]
+        monte = cy - ys
+        r = np.hypot(xs, monte)
+        d = (r - rayon) / k
+        dedans = np.clip(0.5 - d * k, 0, 1)[:, :, None]
+        a = np.arctan2(xs, monte)
+        b = np.arccos(np.clip(r / rayon, 0, 1))
+        u, v = a / DOMAINE + 0.5, b / DOMAINE
+        rasant = np.sqrt(np.clip(1 - (r / rayon) ** 2, 0, 1))
+        net = lisse(np.clip((rasant - 0.06) / 0.22, 0, 1))
+        haut_sol = lire(relief, u, v)
+        terre = lisse(np.clip((haut_sol - 0.555) / 0.03, 0, 1))[:, :, None]         # de jour, on ne garde que les hautes terres
+        epais = ciel_charge(u, v, net)
+        vers = ciel_charge(u, v + 0.0025, net)
+        nuage = lisse(np.clip(epais, 0, 1))[:, :, None]
+        fond = np.clip(-d, 0, None)[:, :, None]
+        haut = np.clip(d, 0, None)[:, :, None]
+        cote_soleil = np.exp(-(a / 0.22) ** 2)[:, :, None]
+
+        # la mer (plus claire près des côtes), les terres (ocre, neige sur les sommets), puis les nuages
+        rivage = np.exp(-((haut_sol - 0.548) / 0.012) ** 2)[:, :, None]
+        mer = c(0.006, 0.060, 0.280) + rivage * c(0.0, 0.07, 0.06)
+        monts = np.clip((haut_sol - 0.56) / 0.10, 0, 1)[:, :, None]
+        pays = c(0.050, 0.070, 0.030) * (1 - monts) + c(0.150, 0.118, 0.072) * monts
+        pays = pays + lisse(np.clip((monts - 0.70) / 0.2, 0, 1)) * (c(0.74, 0.77, 0.82) - pays)
+        sol_ = mer * (1 - terre) + pays * terre
+        # reflet du soleil sur la mer, large et doux
+        reflet = np.exp(-(xs / k / 620) ** 2)[:, :, None] * np.exp(-fond / 620) * (1 - terre)
+        sol_ = sol_ + reflet * c(0.05, 0.07, 0.09)
+        # les nuages, éclairés depuis l'horizon : le bord tourné vers le soleil est blanc, le cœur un peu gris
+        eclaire = np.clip(0.88 + 0.50 * (vers - epais), 0.62, 1.12)[:, :, None]
+        coeur = 1 - 0.10 * np.clip((epais - 1) / 3, 0, 1)[:, :, None]
+        sol_ = sol_ * (1 - nuage) + c(1.02, 1.03, 1.06) * eclaire * coeur * nuage
+        # l'air : vu rasant, il bleuit puis blanchit le sol de plus en plus vers l'horizon
+        air = 1 - np.exp(-0.050 / (rasant[:, :, None] + 0.010))
+        brume = c(0.22, 0.50, 1.05) * (1 - air) + (c(0.60, 0.80, 1.08) * (0.86 + 0.14 * cote_soleil)
+                                                  + cote_soleil * c(0.16, 0.10, 0.02)) * air
+        sol_ = sol_ * (1 - air) + brume * air
+
+        # le ciel : blanc lumineux sur l'horizon, puis de plus en plus bleu
+        ciel = (np.exp(-haut / 32) * (c(0.48, 0.40, 0.24) + cote_soleil * c(0.12, 0.08, 0.02))
+                + np.exp(-haut / 210) * c(0.17, 0.24, 0.27)
+                + np.exp(-haut / 1150) * c(0.060, 0.150, 0.300)
+                + c(0.045, 0.125, 0.40))
+        lin = sol_ * dedans + ciel * (1 - dedans)
+
+        # le soleil du matin, bas dans la brume : une lueur blanche, sans disque dur
+        rs = (np.hypot(xs, ys - soleil_y) / k)[:, :, None]
+        lin = lin + (np.exp(-(rs / 26) ** 2) * 1.6 + np.exp(-rs / 70) * c(0.55, 0.50, 0.42)
+                     + np.exp(-rs / 330) * c(0.16, 0.14, 0.11))
+        image[y0:y1] = ecran(rng, lin)
     return image
 
 
@@ -281,7 +368,7 @@ def main(args):
         print(__doc__)
         return 2
     largeur = int(args[1]) if len(args) > 1 else REF
-    image = rendre(largeur, int(args[2]) if len(args) > 2 else GRAINE)
+    image = rendre(largeur, int(args[2]) if len(args) > 2 else GRAINE, len(args) > 3 and args[3] == "jour")
     h, l = image.shape[:2]
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{l}x{h}",
                     "-i", "-", *(["-q:v", "1", "-pix_fmt", "yuvj444p"] if args[0].endswith(".jpg") else []), args[0]],

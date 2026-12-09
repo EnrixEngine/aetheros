@@ -28,22 +28,31 @@ def current_wallpaper():
     return ""
 
 
+def _image_de(chemin, sombre):
+    """Le fichier image d'un fond d'écran (un fichier, ou un dossier de fond d'écran de Plasma), ou ''."""
+    if not chemin:
+        return ""
+    if os.path.isfile(chemin):
+        return chemin
+    for sous in (("contents", "images_dark"), ("contents", "images")) if sombre else (("contents", "images"),):
+        dossier = os.path.join(chemin, *sous)
+        try:
+            images = [os.path.join(dossier, f) for f in os.listdir(dossier) if f.lower().endswith(IMAGES)]
+        except OSError:
+            continue
+        if images:
+            return min(images, key=os.path.getsize)
+    return ""
+
+
+def fond_du_theme(sombre=True):
+    """Le fichier image du fond d'écran d'AetherOS pour le thème sombre ou clair, ou ''."""
+    return _image_de(os.path.join(WALLPAPERS, "AetherOS" if sombre else "AetherOS-clair"), sombre)
+
+
 def fond_image(sombre=True):
     """Le fichier image du fond d'écran actuel (flouté derrière les panneaux en verre), ou ''."""
-    for chemin in (current_wallpaper(), os.path.join(WALLPAPERS, "AetherOS" if sombre else "AetherOS-clair")):
-        if not chemin:
-            continue
-        if os.path.isfile(chemin):
-            return chemin
-        for sous in (("contents", "images_dark"), ("contents", "images")) if sombre else (("contents", "images"),):
-            dossier = os.path.join(chemin, *sous)
-            try:
-                images = [os.path.join(dossier, f) for f in os.listdir(dossier) if f.lower().endswith(IMAGES)]
-            except OSError:
-                continue
-            if images:
-                return min(images, key=os.path.getsize)
-    return ""
+    return _image_de(current_wallpaper(), sombre) or fond_du_theme(sombre)
 
 
 def utilisateur():

@@ -1,0 +1,24 @@
+#!/usr/bin/bash
+# Applique, à la première ouverture de session, le thème choisi dans l'installateur (étape « Apparence »).
+# L'installateur ne note que le thème clair (~/.config/aetheros/theme-installation) : le sombre est celui
+# d'origine. Même chemin que Paramètres > Apparence : thème global, fond d'écran, barre rechargée.
+marque="${XDG_CONFIG_HOME:-$HOME/.config}/aetheros/theme-installation"
+[ -f "$marque" ] || exit 0
+theme=$(head -c 16 "$marque" | tr -cd 'a-z')
+[ "$theme" = clair ] || { rm -f "$marque"; exit 0; }
+paquet=org.aetheros.desktop.clair
+fond=/usr/share/wallpapers/AetherOS-clair
+[ -d "/usr/share/plasma/look-and-feel/$paquet" ] || { rm -f "$marque"; exit 0; }
+# Le bureau met quelques secondes à arriver : on attend qu'il réponde (une minute au plus)
+for _ in $(seq 30); do
+    busctl --user status org.kde.plasmashell >/dev/null 2>&1 && break
+    sleep 2
+done
+# La marque n'est retirée qu'une fois le thème appliqué : en cas d'échec, on réessaie à la session suivante
+plasma-apply-lookandfeel --apply "$paquet" || exit 1
+rm -f "$marque"
+plasma-apply-wallpaperimage "$fond" || :
+# la barre garde en mémoire les icônes de l'ancien thème : on la recharge
+systemctl --user restart plasma-plasmashell.service || :
+# sur plusieurs écrans, la photo continue d'un écran à l'autre
+exec /usr/libexec/aetheros-fonds --attendre
