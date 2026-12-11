@@ -42,6 +42,9 @@ PlasmoidItem {
     readonly property var epingleesDefaut: ["aetheros-fichiers.desktop", "org.mozilla.firefox.desktop", "aetheros-magasin.desktop",
         "aetheros-jeux.desktop", "aetheros-parametres.desktop", "aetheros-notes.desktop", "aetheros-coffre.desktop",
         "aetheros-capture.desktop", "org.kde.konsole.desktop"]
+    // version 1 : la liste ci-dessus ; version 2 : Mots de passe et Paramètres ajoutés (menus déjà créés sans eux)
+    readonly property int epingleesVersion: 2
+    readonly property var epingleesAjoutees: ["aetheros-coffre.desktop", "aetheros-parametres.desktop"]
 
     Kicker.RootModel {
         id: modeleApplis
@@ -67,6 +70,14 @@ PlasmoidItem {
                 if (Plasmoid.configuration.epingleesPosees !== true) {
                     if (favoritesModel.count < 1) favoritesModel.portOldFavorites(root.epingleesDefaut)
                     Plasmoid.configuration.epingleesPosees = true
+                    Plasmoid.configuration.epingleesVersion = root.epingleesVersion
+                }
+                // une liste d'office qui s'allonge : les applications ajoutées depuis sont épinglées une seule fois
+                // (la personne peut les désépingler ensuite : la version est retenue, elles ne reviennent pas)
+                if (Plasmoid.configuration.epingleesVersion < root.epingleesVersion) {
+                    for (const ident of root.epingleesAjoutees)
+                        if (!favoritesModel.isFavorite(ident)) favoritesModel.addFavorite(ident, -1)
+                    Plasmoid.configuration.epingleesVersion = root.epingleesVersion
                 }
             } catch (e) { console.warn("menu AetherOS : favoris", e) }
             refresh()
