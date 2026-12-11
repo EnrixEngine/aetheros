@@ -3,6 +3,9 @@ Description=AetherOS : applications de base au premier démarrage
 Wants=network-online.target
 After=network-online.target bazzite-flatpak-manager.service
 ConditionPathExists=!/var/lib/aetheros/applications-installees
+# une application introuvable ne doit pas relancer le téléchargement toutes les deux minutes pour toujours
+StartLimitIntervalSec=1d
+StartLimitBurst=10
 
 [Service]
 # « simple » : le démarrage n'attend pas la fin des téléchargements pour afficher l'écran de connexion
@@ -11,6 +14,8 @@ ExecStart=/usr/libexec/aetheros-applications
 Restart=on-failure
 RestartSec=120
 Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
 
 [Install]
 WantedBy=multi-user.target

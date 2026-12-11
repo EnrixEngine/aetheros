@@ -3,6 +3,9 @@ Description=Import des dossiers personnels de Windows
 # Seulement si l'installation venait d'un PC préparé sous Windows (choix déposés par l'installateur)
 ConditionPathExists=/var/lib/aetheros/migration.json
 After=local-fs.target systemd-user-sessions.service
+# on réessaie tant qu'aucune session n'a créé les dossiers, mais pas indéfiniment
+StartLimitIntervalSec=3h
+StartLimitBurst=300
 
 [Service]
 Type=simple

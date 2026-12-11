@@ -134,8 +134,17 @@ class Guard:
             self.answer_alert(key[1], choice)
 
     # ---- réseaux : de confiance ou public
-    def networks(self):
+    def networks(self, force=False):
         _, out = sh(["nmcli", "-t", "-e", "no", "-f", "UUID,TYPE,DEVICE,NAME", "connection", "show", "--active"])
+        # Les connexions actives n'ont pas changé : on ne refait pas les appels un par un (zone, adresses),
+        # sauf toutes les dix passes (une adresse peut changer) ou sur demande. Sur un petit PC, ces appels
+        # lancés toutes les vingt secondes pendant des heures pesaient pour rien.
+        cle = tuple(sorted(ligne.split(":", 3)[0] + ":" + ligne.split(":", 3)[2] for ligne in out.splitlines()
+                           if ligne.count(":") >= 3))
+        self._passes = getattr(self, "_passes", 0) + 1
+        if not force and cle == getattr(self, "_cle", None) and self._passes % 10:
+            return True
+        self._cle = cle
         trusted, mine = set(), set()
         for line in out.splitlines():
             parts = line.split(":", 3)
@@ -176,7 +185,7 @@ class Guard:
                 save(self.state)
                 self.notify("Réseau de confiance : " + name,
                             "Cet appareil y est visible. Paramètres > Sécurité permet de revenir en arrière.")
-                self.networks()
+                self.networks(force=True)
             else:
                 self.asked.discard(uuid)       # refus ou annulation : on reposera la question plus tard
         spawn(["pkexec", OUVRIR, "confiance", uuid], done)

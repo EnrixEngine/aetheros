@@ -99,14 +99,19 @@ def bureau(script):
 def main():
     os.makedirs(MARQUES, exist_ok=True)
     a_faire = [n for n in sorted(CHANGEMENTS) if not os.path.exists(os.path.join(MARQUES, str(n)))]
+    echecs = 0
     for n in a_faire:
         for _ in range(20):             # à l'ouverture de session, la barre met quelques secondes à arriver
+            if echecs >= 12:            # plasmashell ne répond pas : on réessaiera à la prochaine session
+                return 0
             if n in CONDITIONS and not CONDITIONS[n]():
+                echecs += 1
                 time.sleep(3)
                 continue
             if bureau(CHANGEMENTS[n]):
                 open(os.path.join(MARQUES, str(n)), "w").close()
                 break
+            echecs += 1
             time.sleep(3)
     return 0
 

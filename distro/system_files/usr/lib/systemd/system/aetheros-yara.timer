@@ -2,8 +2,9 @@
 Description=Mise à jour hebdomadaire des règles YARA d'AetherOS
 
 [Timer]
-OnBootSec=10min
-OnUnitActiveSec=7d
+# une fois par semaine (et au démarrage suivant si l'ordinateur était éteint), pas à chaque démarrage :
+# le téléchargement et la compilation des règles pèsent sur un petit PC
+OnCalendar=weekly
 Persistent=true
 RandomizedDelaySec=1h
 
