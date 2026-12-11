@@ -49,6 +49,7 @@ from aetheros_commun import OUTIL_FONDS, current_wallpaper, fond_image, regler_m
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import espace  # noqa: E402
 import hdr  # noqa: E402
 import maj  # noqa: E402
 import raccourcis  # noqa: E402
@@ -57,7 +58,7 @@ HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
 WALLPAPERS = "/usr/share/wallpapers"
 SOCKET = "aetheros-parametres"
-PAGES = ["systeme", "affichage", "son", "notifications", "energie", "ventilateurs", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj"]
+PAGES = ["systeme", "affichage", "son", "notifications", "energie", "ventilateurs", "reseau", "bluetooth", "apparence", "comptes", "jeux", "peripheriques", "windows", "securite", "maj", "espace"]
 
 def sh(cmd, timeout=15):
     """Lance une commande ; renvoie (code, sortie, erreur) sans jamais lever d'exception."""
@@ -1640,11 +1641,62 @@ BUREAU = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "plasmarc"
           "dolphinrc", "konsolerc", "krunnerrc", "plasmanotifyrc", "gtk-3.0/settings.ini", "gtk-4.0/settings.ini"]
 
 
+def load_espace():
+    """La place d'AetherOS et de Windows sur chaque disque fixe, et ce qui est possible (rien n'est modifié ici)."""
+    code, out, _ = sh(["lsblk", "-J", "-b", "-o",
+                       "NAME,PATH,TYPE,SIZE,START,PARTTYPE,PARTLABEL,PARTUUID,FSTYPE,LABEL,FSUSED,MOUNTPOINTS,RM,TRAN,MODEL"])
+    try:
+        disques_bruts = json.loads(out).get("blockdevices", []) if code == 0 else []
+    except ValueError:
+        disques_bruts = []
+    resultat = []
+    for brut in disques_bruts:
+        if brut.get("type") != "disk" or brut.get("rm") or (brut.get("tran") or "") == "usb" or not brut.get("children"):
+            continue
+        try:
+            table, infos = espace.depuis_lsblk(brut)
+            d = espace.disposition(table, infos)
+            actions = espace.possibilites(d)
+        except (KeyError, ValueError, TypeError):
+            continue
+        total = max(1, d["taille"])
+        elements = [(p["debut"], "part", p) for p in d["parts"]] + [(l["debut"], "libre", l) for l in d["libres"]]
+        segments = []
+        for _, genre, e in sorted(elements, key=lambda x: x[0]):
+            if genre == "libre":
+                segments.append({"nom": "Place libre", "role": "libre", "taille": taille_disque(e["taille"]),
+                                 "part": e["taille"] / total, "detail": "Non utilisée"})
+            else:
+                nom = espace.NOMS.get(e["role"], "Partition")
+                if e["etiquette"] and e["role"] in ("windows", "linux", "autre"):
+                    nom += " · " + e["etiquette"]
+                detail = ""
+                if e["utilise"] is not None:
+                    detail = f"{taille_disque(e['utilise'])} utilisés sur {taille_disque(e['taille'])}"
+                segments.append({"nom": nom, "role": e["role"], "taille": taille_disque(e["taille"]),
+                                 "part": e["taille"] / total, "detail": detail})
+        lignes = []
+        for a in actions:
+            p = next(x for x in d["parts"] if x["noeud"] == a["partition"])
+            nom = espace.NOMS.get(p["role"], "Partition")
+            if a["action"] == "refus" and p["role"] in ("efi", "recuperation"):
+                continue                        # du bruit : personne ne veut toucher à ces partitions
+            titre = {"agrandir": f"{nom} peut grandir de {taille_disque(a['taille_max'])} au plus",
+                     "reduire": f"{nom} peut rendre {taille_disque(a['taille_max'])} au plus",
+                     "rendre": f"{taille_disque(a['taille_max'])} peuvent revenir à {nom}",
+                     "refus": nom + " : on n'y touche pas ici"}[a["action"]]
+            lignes.append({"titre": titre, "sub": a["pourquoi"], "action": a["action"]})
+        modele = " ".join((brut.get("model") or "").split())
+        resultat.append({"nom": modele or "Disque", "taille": taille_disque(d["taille"]), "segments": segments,
+                         "lignes": lignes, "chemin": brut.get("path") or ""})
+    return {"disques": resultat}
+
+
 LOADERS = {"systeme": load_systeme, "affichage": load_affichage, "son": load_son, "notifications": load_notifications, "energie": load_energie, "ventilateurs": load_ventilateurs, "reseau": load_reseau,
            "bluetooth": load_bluetooth, "apparence": load_apparence, "comptes": load_comptes, "jeux": load_jeux,
            "peripheriques": load_peripheriques,
            "windows": load_windows,
-           "securite": load_securite, "maj": load_maj}
+           "securite": load_securite, "maj": load_maj, "espace": load_espace}
 
 
 class Backend(QObject):

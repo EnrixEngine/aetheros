@@ -108,6 +108,8 @@ ApplicationWindow {
     readonly property var pages: [
         { key: "systeme", groupe: "appareil", mots: "à propos stockage disque mémoire ram processeur carte graphique noyau version date heure fuseau horloge région applications par défaut navigateur courrier désinstaller windows double démarrage", title: "Système", sub: "Votre appareil et la version d'AetherOS",
           glyph: "M10 2.6a7.4 7.4 0 1 0 0 14.8a7.4 7.4 0 1 0 0-14.8zM10 9.2v4.4M10 6.3v.4" },
+        { key: "espace", groupe: "appareil", mots: "partition disque espace agrandir réduire taille windows double démarrage aetheros", title: "Espace disque", sub: "La place d'AetherOS et de Windows sur le disque",
+          glyph: "M4.600 4h10.800a1.600 1.600 0 0 1 1.600 1.600v8.800a1.600 1.600 0 0 1-1.600 1.600H4.600A1.600 1.600 0 0 1 3 14.400V5.600A1.600 1.600 0 0 1 4.600 4zM8 4v12M12.500 4v12" },
         { key: "affichage", groupe: "appareil", mots: "écran moniteur résolution hz hertz échelle zoom luminosité", title: "Affichage", sub: "Définition, fréquence et taille des éléments",
           glyph: "M5 4.2h10a2 2 0 0 1 2 2v5.4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.2a2 2 0 0 1 2-2zM7.4 16.6h5.200M10 13.600v3" },
         { key: "son", groupe: "appareil", mots: "audio volume casque micro haut-parleur enceinte", title: "Son", sub: "Sortie, micro et volume",
@@ -927,6 +929,7 @@ ApplicationWindow {
                                    : backend.page === "jeux" ? pageJeux
                                    : backend.page === "peripheriques" ? pagePeripheriques
                                    : backend.page === "windows" ? pageWindows
+                                   : backend.page === "espace" ? pageEspace
                                    : backend.page === "securite" ? pageSecurite : pageMaj
                 }
 
@@ -3479,6 +3482,85 @@ ApplicationWindow {
                 }
                 Empty { visible: history.length === 0; text: win.loading ? "Lecture…" : "Aucun programme analysé pour l'instant." }
             }
+        }
+    }
+
+    Component {
+        id: pageEspace
+        ColumnLayout {
+            spacing: 18
+            readonly property var disques: (win.d.espace || {}).disques || []
+            Label {
+                Layout.fillWidth: true; Layout.leftMargin: 4; Layout.rightMargin: 4
+                wrapMode: Text.WordWrap; color: win.inkSoft; font.pixelSize: 13
+                text: "Cette page montre comment le disque est partagé et ce qui est possible. Elle ne modifie rien."
+            }
+            Repeater {
+                model: parent.disques
+                delegate: ColumnLayout {
+                    id: unDisque
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Caption { text: unDisque.modelData.nom + " · " + unDisque.modelData.taille; Layout.leftMargin: 4 }
+                    Card {
+                        // la barre du disque : chaque partition à sa largeur, la place libre en creux
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: 54
+                            Row {
+                                id: barreDisque
+                                x: 18; y: 18; width: parent.width - 36; height: 18
+                                spacing: 2
+                                Repeater {
+                                    model: unDisque.modelData.segments
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: Math.max(4, (barreDisque.width - 2 * (unDisque.modelData.segments.length - 1)) * modelData.part)
+                                        height: barreDisque.height
+                                        radius: 4
+                                        color: modelData.role === "aetheros" ? win.accent
+                                             : modelData.role === "windows" ? win.inkSoft
+                                             : modelData.role === "libre" ? "transparent" : win.veil(0.22)
+                                        border.width: modelData.role === "libre" ? 1 : 0
+                                        border.color: win.veil(0.35)
+                                    }
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: unDisque.modelData.segments
+                            delegate: SettingRow {
+                                required property var modelData
+                                required property int index
+                                title: modelData.nom
+                                sub: modelData.detail
+                                last: index === unDisque.modelData.segments.length - 1
+                                glyph: "M4.600 4h10.800a1.600 1.600 0 0 1 1.600 1.600v8.800a1.600 1.600 0 0 1-1.600 1.600H4.600A1.600 1.600 0 0 1 3 14.400V5.600A1.600 1.600 0 0 1 4.600 4z"
+                                glyphTint: modelData.role === "aetheros" ? win.accentInk : win.inkSoft
+                                Label { text: modelData.taille; color: win.inkSoft; font.pixelSize: 13 }
+                            }
+                        }
+                    }
+                    Caption { text: "Ce qui est possible"; Layout.leftMargin: 4 }
+                    Card {
+                        Repeater {
+                            model: unDisque.modelData.lignes
+                            delegate: SettingRow {
+                                required property var modelData
+                                required property int index
+                                title: modelData.titre
+                                sub: modelData.sub
+                                last: index === unDisque.modelData.lignes.length - 1
+                                glyph: modelData.action === "refus" ? "M10 3.600a6.400 6.400 0 1 0 0 12.800a6.400 6.400 0 1 0 0-12.800zM5.500 14.500l9-9"
+                                                                    : "M4 10.600l4 4 8-9"
+                                glyphTint: modelData.action === "refus" ? win.inkFaint : win.good
+                            }
+                        }
+                    }
+                }
+            }
+            Empty { visible: parent.disques.length === 0; text: win.loading ? "Lecture…" : "Aucun disque fixe à afficher." }
         }
     }
 
