@@ -104,6 +104,15 @@ if [ -s "$choix" ]; then
         echo "choix de migration déposés dans $var/lib/aetheros"
     done
 fi
+# Installateur lancé depuis une partition du disque : le système installé la retire à son premier démarrage
+if [ -s /tmp/aetheros_installation/retrait-installateur.json ]; then
+    for var in /mnt/sysroot/ostree/deploy/*/var /mnt/sysimage/ostree/deploy/*/var; do
+        [ -d "$var" ] || continue
+        mkdir -p "$var/lib/aetheros"
+        install -m 600 /tmp/aetheros_installation/retrait-installateur.json "$var/lib/aetheros/retrait-installateur.json"
+        echo "partition de l'installateur notée pour retrait dans $var/lib/aetheros"
+    done
+fi
 # Journaux de l'installation, gardés pour le rapport d'essai
 for var in /mnt/sysroot/ostree/deploy/*/var /mnt/sysimage/ostree/deploy/*/var; do
     [ -d "$var" ] || continue

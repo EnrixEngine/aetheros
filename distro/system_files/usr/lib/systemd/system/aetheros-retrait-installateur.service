@@ -1,0 +1,13 @@
+[Unit]
+Description=Retrait de la partition de l'installateur AetherOS
+# Seulement si l'installateur a noté sa partition (installation depuis un PC préparé sous Windows)
+ConditionPathExists=/var/lib/aetheros/retrait-installateur.json
+After=local-fs.target systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aetheros-retrait-installateur
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

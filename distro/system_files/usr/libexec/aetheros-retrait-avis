@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# Annonce une fois le résultat du retrait de la partition de l'installateur (lancé à l'ouverture de session).
+ETAT=/var/lib/aetheros/retrait-installateur-etat.json
+TEMOIN="${XDG_STATE_HOME:-$HOME/.local/state}/aetheros/retrait-installateur-annonce"
+[ -f "$ETAT" ] && [ ! -f "$TEMOIN" ] || exit 0
+lire() { python3 -c 'import json,sys
+try: d=json.load(open(sys.argv[1],encoding="utf-8"))
+except Exception: d={}
+print(d.get(sys.argv[2],""))' "$ETAT" "$1" 2>/dev/null; }
+etat="$(lire etat)"
+mkdir -p "$(dirname "$TEMOIN")"
+case "$etat" in
+    fait)
+        notify-send -a "Installation" -i drive-harddisk "L'installateur a été retiré" "Sa place (environ 6 Go) est libre sur le disque. Pour la rendre à Windows, lancez « preparer.ps1 -Annuler » depuis Windows." ;;
+    abandon|refus)
+        notify-send -a "Installation" -i drive-harddisk "L'installateur est resté sur le disque" "$(lire message)" ;;
+    *) exit 0 ;;
+esac
+touch "$TEMOIN"

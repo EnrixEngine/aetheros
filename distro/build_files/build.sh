@@ -156,6 +156,9 @@ systemctl enable aetheros-applications.service
 # Venue de Windows : import des dossiers personnels au premier démarrage (voir migration/)
 chmod 755 /usr/libexec/aetheros-import /usr/libexec/aetheros-import-avis
 systemctl enable aetheros-import.service
+# Venue d'une partition d'installateur sur le disque (préparation sous Windows) : retirée au premier démarrage
+chmod 755 /usr/libexec/aetheros-retrait-installateur /usr/libexec/aetheros-retrait-avis
+systemctl enable aetheros-retrait-installateur.service
 # Menu de démarrage : thème GRUB (fond, logo, police Inter), posé dans /boot à chaque démarrage s'il a changé
 systemctl enable aetheros-demarrage.service
 # Ventilateurs : détection et profils (Paramètres > Ventilateurs). Tant qu'aucun profil n'est choisi, le

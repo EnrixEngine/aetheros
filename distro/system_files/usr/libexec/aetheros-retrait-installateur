@@ -1,0 +1,131 @@
+#!/usr/bin/python3
+"""Retire la partition de l'installateur une fois AetherOS installé.
+
+Quand l'installation vient d'un PC préparé sous Windows (preparer.ps1), l'installateur vit dans une
+partition d'environ 6 Go du disque. L'installateur note de laquelle il s'agit
+(/var/lib/aetheros/retrait-installateur.json) ; au premier démarrage du système installé, ce service
+la supprime, à ces conditions toutes réunies :
+
+  - la partition existe encore, avec le même identifiant (PARTUUID), la même taille, le même type GPT
+    (Linux, celui que preparer.ps1 pose) et le même système de fichiers (iso9660) que notés ;
+  - rien n'est monté dessus ;
+  - on n'y touche qu'à elle : une seule suppression d'entrée dans la table des partitions, pas un octet
+    du reste du disque.
+
+Au moindre doute, rien n'est supprimé et la raison est écrite dans retrait-installateur-etat.json.
+La place libérée revient à Windows par « preparer.ps1 -Annuler » (qui accepte que la partition ait déjà disparu).
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+BASE = os.environ.get("AETHEROS_BASE", "/var/lib/aetheros")
+SYS = os.environ.get("AETHEROS_SYS", "/sys/class/block")
+NOTE = os.path.join(BASE, "retrait-installateur.json")
+ETAT = os.path.join(BASE, "retrait-installateur-etat.json")
+TYPE_LINUX = "0fc63daf-8483-4772-8e79-3d69d8477de4"
+ESSAIS_MAX = 3
+
+
+def sh(cmd, timeout=60):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as err:
+        return 1, "", str(err)
+
+
+def ecrire_etat(etat, message):
+    try:
+        os.makedirs(BASE, exist_ok=True)
+        tmp = ETAT + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"etat": etat, "message": message, "date": time.strftime("%Y-%m-%d %H:%M:%S")}, f,
+                      ensure_ascii=False)
+        os.replace(tmp, ETAT)
+    except OSError:
+        pass
+    print(f"{etat} : {message}")
+
+
+def terminer(etat, message):
+    """Fin définitive : la note est retirée, le service ne reviendra pas."""
+    ecrire_etat(etat, message)
+    try:
+        os.remove(NOTE)
+    except OSError:
+        pass
+    return 0
+
+
+def reessayer(note, message):
+    """Échec peut-être passager : on garde la note pour le prochain démarrage, trois fois au plus."""
+    essais = int(note.get("essais", 0)) + 1
+    if essais >= ESSAIS_MAX:
+        return terminer("abandon", message + " Rien n'a été supprimé : « preparer.ps1 -Annuler » sous Windows le fera.")
+    note["essais"] = essais
+    try:
+        with open(NOTE, "w", encoding="utf-8") as f:
+            json.dump(note, f)
+    except OSError:
+        pass
+    ecrire_etat("attente", message)
+    return 0
+
+
+def main():
+    try:
+        with open(NOTE, encoding="utf-8") as f:
+            note = json.load(f)
+        uuid = str(note["partuuid"]).lower()
+        taille = int(note["taille"])
+        fstype = str(note["fstype"])
+        assert uuid and taille > 0 and fstype == "iso9660"
+    except (OSError, ValueError, KeyError, TypeError, AssertionError):
+        return terminer("ignore", "note de l'installateur illisible : rien n'est supprimé.")
+
+    code, sortie, _ = sh(["lsblk", "-bpJo", "NAME,PARTUUID,SIZE,FSTYPE,PARTTYPE,PKNAME,TYPE,MOUNTPOINTS"])
+    try:
+        if code != 0:
+            raise ValueError
+        lignes = json.loads(sortie)["blockdevices"]
+    except (ValueError, KeyError, TypeError):
+        return reessayer(note, "la liste des disques n'a pas pu être lue.")
+    trouvee = None
+    pile = list(lignes)
+    while pile:                                   # les partitions sont les enfants des disques
+        d = pile.pop()
+        pile.extend(d.get("children") or [])
+        if str(d.get("partuuid") or "").lower() == uuid:
+            trouvee = d
+    if not trouvee:
+        return terminer("deja", "la partition de l'installateur n'existe plus.")
+    nom, disque = trouvee.get("name") or "", trouvee.get("pkname") or ""
+    montee = [m for m in (trouvee.get("mountpoints") or []) if m]
+    try:
+        taille_vue = int(trouvee.get("size"))
+    except (TypeError, ValueError):
+        taille_vue = -1
+    if (trouvee.get("type") != "part" or taille_vue != taille or trouvee.get("fstype") != fstype
+            or str(trouvee.get("parttype") or "").lower() != TYPE_LINUX or not nom or not disque):
+        return terminer("refus", "la partition ne ressemble plus à celle de l'installateur : rien n'est supprimé.")
+    if montee or sh(["findmnt", "-rn", "-S", nom])[1]:
+        return reessayer(note, "la partition est utilisée.")
+    try:
+        with open(os.path.join(SYS, os.path.basename(nom), "partition")) as f:
+            numero = int(f.read().strip())
+    except (OSError, ValueError):
+        return terminer("refus", "numéro de partition introuvable : rien n'est supprimé.")
+
+    code, _, err = sh(["sfdisk", "--delete", disque, str(numero)])
+    if code != 0:
+        return reessayer(note, "la suppression a échoué (" + (err.splitlines() or ["?"])[-1][:120] + ").")
+    sh(["partprobe", disque])
+    sh(["udevadm", "settle", "--timeout=10"])
+    return terminer("fait", "la partition de l'installateur est supprimée.")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

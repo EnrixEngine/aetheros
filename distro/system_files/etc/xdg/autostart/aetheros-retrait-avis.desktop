@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Retrait de l'installateur
+Comment=Annonce que la partition de l'installateur a été retirée
+Exec=/usr/libexec/aetheros-retrait-avis
+NoDisplay=true
+X-KDE-autostart-phase=2
