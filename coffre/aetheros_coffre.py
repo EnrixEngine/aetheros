@@ -811,9 +811,9 @@ def main():
             def travail():
                 if cle.strip():
                     c.regler_code(chemin, cle, mdp)
-                    return "Code à usage unique ajouté."
+                    return "Code 2FA ajouté."
                 c.retirer_code(chemin, mdp)
-                return "Code à usage unique retiré."
+                return "Code 2FA retiré."
             if self._lancer("code", travail):
                 self._dire("")
 

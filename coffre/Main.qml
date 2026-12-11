@@ -610,7 +610,7 @@ ApplicationWindow {
                     text: boiteCode.empeche ? "Cette fiche porte des pièces jointes, et KeePassXC les viderait en changeant son code. Enregistrez-les ailleurs, retirez-les de la fiche, puis revenez ici : vous les remettrez après."
                           : boiteCode.ajout ? "Quand un site propose la validation en deux étapes avec une application, il montre un QR code et, à côté, une clé à recopier (« saisir la clé manuellement »). Collez cette clé ici : la fiche donnera le code demandé à chaque connexion."
                           : "La fiche ne donnera plus de code. Coupez d'abord la validation en deux étapes sur le site, sinon vous ne pourrez plus vous y connecter." }
-            Nom { visible: boiteCode.ajout && !boiteCode.empeche; text: "Clé donnée par le site" }
+            Nom { visible: boiteCode.ajout && !boiteCode.empeche; text: "Clé 2FA (secret TOTP)" }
             Champ { id: cleCode; objectName: "cleCode"; visible: boiteCode.ajout && !boiteCode.empeche; fixe: true; invite: "JBSW Y3DP EHPK 3PXP"; Layout.fillWidth: true
                     onValide: mdpCode.forceActiveFocus() }
             Nom { visible: !boiteCode.empeche; text: "Mot de passe du coffre" }
@@ -673,12 +673,12 @@ ApplicationWindow {
             Label { text: "Réglages du coffre"; font.pixelSize: 16; font.weight: Font.DemiBold }
             RowLayout {
                 Layout.fillWidth: true
-                Label { text: "Verrouiller après un temps sans activité"; Layout.fillWidth: true }
+                Label { text: "Verrouillage automatique"; Layout.fillWidth: true }
                 Choix { objectName: "choixVerrou"; options: backend.verrous; valeur: backend.reglages.verrou; onChange: (v) => backend.regler("verrou", v) }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Label { text: "Effacer un mot de passe copié après"; Layout.fillWidth: true }
+                Label { text: "Vider le presse-papiers après"; Layout.fillWidth: true }
                 Choix { objectName: "choixEfface"; options: backend.effaces; valeur: backend.reglages.efface; onChange: (v) => backend.regler("efface", v) }
             }
             RowLayout {
@@ -1048,7 +1048,7 @@ ApplicationWindow {
                                     onChoisi: (a) => win.saisir(a)
                                 }
                             }
-                            Label { Layout.fillWidth: true; Layout.leftMargin: 8; text: "Écrit à votre place dans la fenêtre où vous étiez"; color: win.inkFaint; font.pixelSize: 11
+                            Label { Layout.fillWidth: true; Layout.leftMargin: 8; text: "Saisie automatique dans la fenêtre active"; color: win.inkFaint; font.pixelSize: 11
                                     wrapMode: Text.WordWrap; maximumLineCount: 2 }
                         }
                         Label { objectName: "detailFige"; visible: !!win.detail.fige; text: win.detail.fige || ""; color: win.inkSoft; font.pixelSize: 12; wrapMode: Text.WordWrap
@@ -1085,7 +1085,7 @@ ApplicationWindow {
                         Info {
                             objectName: "detailCode"
                             visible: win.detail.code === true
-                            nom: "Code à usage unique"; fixe: true
+                            nom: "Code 2FA"; fixe: true
                             valeur: win.code.lisible || "—"
                             Label { objectName: "codeReste"; anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; font.pixelSize: 12
                                     text: win.code.reste === undefined ? "" : "change dans " + win.code.reste + " s"

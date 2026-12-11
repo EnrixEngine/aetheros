@@ -525,7 +525,7 @@ ApplicationWindow {
                 spacing: 6
                 Coche { objectName: "ouvrirAvecToujours"; cochee: ouvrirAvec.toujours; onBascule: ouvrirAvec.toujours = !ouvrirAvec.toujours }
                 Label {
-                    text: "Toujours utiliser cette application pour ce type de fichier"
+                    text: "Définir comme application par défaut pour ce type"
                     color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
                     MouseArea { anchors.fill: parent; onClicked: ouvrirAvec.toujours = !ouvrirAvec.toujours }
                 }
@@ -598,7 +598,7 @@ ApplicationWindow {
                     cochee: fenetreProprietes.p.programme !== undefined && fenetreProprietes.p.programme.coche
                     onBascule: backend.setProgramme(!cochee)
                 }
-                Label { text: "Autoriser ce fichier à se lancer comme un programme"; color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                Label { text: "Rendre exécutable"; color: win.inkSoft; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
             }
             RowLayout {
                 Layout.topMargin: 14

@@ -89,7 +89,7 @@ def _refus(texte):
     if "Could not find attachment" in texte:
         return "Cette pièce jointe n'existe plus."
     if "no TOTP set up" in texte:
-        return "Cette fiche n'a pas de code à usage unique."
+        return "Cette fiche n'a pas de code 2FA."
     if "not found" in texte or "Could not find" in texte:
         return "Cette fiche ou ce dossier n'existe plus dans le coffre : rouvrez-le."
     if "lock" in texte.lower():
@@ -1032,7 +1032,7 @@ class Coffre:
         self._avant()
         f = self._fiche_sure(cle)
         if not f["otp"]:
-            raise Erreur("Cette fiche n'a pas de code à usage unique.")
+            raise Erreur("Cette fiche n'a pas de code 2FA.")
 
         def retouche(fiche):
             for s in [s for s in fiche.findall("String") if s.findtext("Key") in CODES]:

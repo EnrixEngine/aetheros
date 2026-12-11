@@ -488,7 +488,7 @@ ApplicationWindow {
                 onClicked: backend.launchSandbox()
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
-                ToolTip.text: "Lancer isolé : sans accès à vos fichiers ni à Internet"
+                ToolTip.text: "Lancer en sandbox : sans accès à vos fichiers ni à Internet"
             }
             ActionButton {
                 visible: (backend.state === "report" || backend.state === "error") && win.info.modeWindows === true
@@ -496,7 +496,7 @@ ApplicationWindow {
                 onClicked: backend.openInWindowsMode()
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
-                ToolTip.text: "Ouvrir dans le Windows intégré, dans une fenêtre"
+                ToolTip.text: "Ouvrir en Mode Windows"
             }
             ActionButton {
                 visible: backend.state === "report" && win.info.windows === true
