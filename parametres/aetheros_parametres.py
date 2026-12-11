@@ -1658,6 +1658,9 @@ class Backend(QObject):
     _theme_verrou = threading.Lock()
     _theme_voulu = None
     _theme_en_cours = False
+    _style_voulu = None
+    _style_en_cours = False
+    _bureau_verrou = threading.Lock()       # un seul changement du bureau (thème, style) à la fois
     updateChanged = Signal()
     raiseRequested = Signal()
     _loaded = Signal(str, object)
@@ -2339,7 +2342,8 @@ class Backend(QObject):
                     self._theme_en_cours = False
                     return
             try:
-                self._theme_appliquer(mode)
+                with self._bureau_verrou:
+                    self._theme_appliquer(mode)
             except Exception as err:        # un échec ne doit pas bloquer les changements suivants
                 self._said.emit("Le thème n'a pas pu être appliqué. (" + str(err) + ")", "bad")
 
@@ -2377,6 +2381,26 @@ class Backend(QObject):
             pass
 
     def _apply_style(self, st):
+        """Applique un style (couleurs, accent, fond). Comme pour le thème : un changement redémarre la barre, donc
+        les demandes qui arrivent pendant qu'un changement tourne sont regroupées (la dernière gagne)."""
+        with self._theme_verrou:
+            self._style_voulu = st
+            if self._style_en_cours:
+                return
+            self._style_en_cours = True
+        while True:
+            with self._theme_verrou:
+                st, self._style_voulu = self._style_voulu, None
+                if st is None:
+                    self._style_en_cours = False
+                    return
+            try:
+                with self._bureau_verrou:
+                    self._apply_style_now(st)
+            except Exception as err:
+                self._said.emit("Le style n'a pas pu être appliqué. (" + str(err) + ")", "bad")
+
+    def _apply_style_now(self, st):
         cur = current_style()
         if st.get("lookandfeel") and st["lookandfeel"] != cur["lookandfeel"]:
             sh(["plasma-apply-lookandfeel", "--apply", st["lookandfeel"]], 60)

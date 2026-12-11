@@ -1,0 +1,5 @@
+# AetherOS : pas d'indexation des fichiers en arrière-plan (Baloo). Elle lit le disque et occupe le processeur
+# après l'installation et à chaque gros transfert (jeux, dossiers repris de Windows) ; notre gestionnaire de fichiers
+# ne s'en sert pas. Réactivable par l'utilisateur (baloofilerc dans son dossier personnel).
+[Basic Settings]
+Indexing-Enabled=false

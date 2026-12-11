@@ -746,6 +746,7 @@ class Backend(QObject):
     _said = Signal(str, str)
     _progress = Signal(str, str, int)
     _catalogue_arrive = Signal()
+    _programme_retire = Signal()
     visuelsChanged = Signal()
     fichesChanged = Signal()
     comptesChanged = Signal()
@@ -804,6 +805,7 @@ class Backend(QObject):
         self._said.connect(self._on_said)
         self._progress.connect(self._on_progress)
         self._catalogue_arrive.connect(lambda: self.refresh("applications"))
+        self._programme_retire.connect(lambda: self.refresh("programmes"))
         # comptes des lanceurs (voir comptes.py) : connexions et demandes en cours, heure du dernier essai
         self._comptes = set()
         self._essais_comptes = {}
@@ -1785,10 +1787,13 @@ class Backend(QObject):
                         os.remove(d)
             except OSError:
                 pass
-        code, _, _ = sh(["gio", "trash", prefixe], 120)
-        self._said.emit("Programme placé dans la corbeille." if code == 0 else "Le programme n'a pas pu être retiré.",
-                        "ok" if code == 0 else "bad")
-        self.refresh("programmes")
+
+        def job():          # mettre à la corbeille un dossier de plusieurs Go prend du temps : pas dans le fil de l'interface
+            code, _, _ = sh(["gio", "trash", prefixe], 120)
+            self._said.emit("Programme placé dans la corbeille." if code == 0 else "Le programme n'a pas pu être retiré.",
+                            "ok" if code == 0 else "bad")
+            self._programme_retire.emit()
+        self._thread(job)
 
 
 def main():
