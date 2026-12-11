@@ -11,7 +11,7 @@ import AetherOS
 ApplicationWindow {
     id: win
     visible: true
-    title: "Paramètres"
+    title: Qt.application.name || "Paramètres"
     width: 1100
     height: 740
     minimumWidth: 860

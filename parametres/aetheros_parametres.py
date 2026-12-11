@@ -3393,9 +3393,15 @@ def main():
     page = sys.argv[1] if len(sys.argv) > 1 else ""
     rubrique = sys.argv[2] if len(sys.argv) > 2 else ""
     app = QGuiApplication(sys.argv[:1])
-    app.setApplicationName("Paramètres")
-    app.setDesktopFileName("aetheros-parametres")
-    app.setWindowIcon(QIcon.fromTheme("systemsettings"))
+    # « Périphériques » est une appli à part pour la barre des tâches : son propre nom, sa propre icône,
+    # sa propre fenêtre (donc sa propre prise), la même page de Paramètres derrière.
+    global SOCKET
+    seule = page == "peripheriques" and not rubrique
+    if seule:
+        SOCKET = "aetheros-peripheriques"
+    app.setApplicationName("Périphériques" if seule else "Paramètres")
+    app.setDesktopFileName("aetheros-peripheriques" if seule else "aetheros-parametres")
+    app.setWindowIcon(QIcon.fromTheme("input-mouse" if seule else "systemsettings"))
 
     # Une seule fenêtre : un second lancement réveille la première et lui passe la page demandée.
     probe = QLocalSocket()

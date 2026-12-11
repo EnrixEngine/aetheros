@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Périphériques
+Name[en]=Devices
+GenericName=Souris, claviers, casques, éclairage, manettes
+Comment=Régler ses périphériques : souris, clavier, casque, éclairage RGB, manettes et appareils USB
+Exec=aetheros-parametres peripheriques
+Icon=input-mouse
+Terminal=false
+StartupWMClass=aetheros-peripheriques
+Categories=Settings;HardwareSettings;
+Keywords=périphériques;souris;clavier;casque;rgb;éclairage;manette;logitech;razer;corsair;asus;roland;dpi;usb;

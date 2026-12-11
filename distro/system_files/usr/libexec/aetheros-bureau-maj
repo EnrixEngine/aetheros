@@ -48,13 +48,13 @@ ZONE = """panels().forEach(function (p) { p.widgetIds.forEach(function (i) {
     t.reloadConfig()
 }) })"""
 ZONE_4 = ZONE.replace('"org.kde.plasma.notifications", ', "").replace('"org.kde.plasma.devicenotifier", ', "")
-# Mots de passe et Paramètres (où sont aussi les périphériques) : à portée de clic dans la barre, après les jeux
+# Mots de passe, Paramètres et Périphériques : à portée de clic dans la barre, après les jeux
 ACCES = """panels().forEach(function (p) { p.widgetIds.forEach(function (i) {
     var w = p.widgetById(i)
     if (w.type !== "org.kde.plasma.icontasks") return
     w.currentConfigGroup = ["General"]
     var l = String(w.readConfig("launchers")).split(",")
-    var voulus = ["applications:aetheros-coffre.desktop", "applications:aetheros-parametres.desktop"]
+    var voulus = ["applications:aetheros-coffre.desktop", "applications:aetheros-parametres.desktop", "applications:aetheros-peripheriques.desktop"]
     var apres = l.indexOf("applications:aetheros-jeux.desktop")
     voulus.forEach(function (v) {
         if (l.indexOf(v) >= 0) return
@@ -69,6 +69,7 @@ CHANGEMENTS = {
     3: ZONE,
     4: ZONE_4,
     5: ACCES,
+    6: ACCES,        # + Périphériques (les barres déjà passées par 5 reçoivent le lanceur en plus)
 }
 
 

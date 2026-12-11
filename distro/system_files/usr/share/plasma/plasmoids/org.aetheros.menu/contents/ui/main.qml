@@ -41,10 +41,10 @@ PlasmoidItem {
     // épinglées d'office, la première fois : ce qu'on ouvre le plus sur un PC neuf
     readonly property var epingleesDefaut: ["aetheros-fichiers.desktop", "org.mozilla.firefox.desktop", "aetheros-magasin.desktop",
         "aetheros-jeux.desktop", "aetheros-parametres.desktop", "aetheros-notes.desktop", "aetheros-coffre.desktop",
-        "aetheros-capture.desktop", "org.kde.konsole.desktop"]
-    // version 1 : la liste ci-dessus ; version 2 : Mots de passe et Paramètres ajoutés (menus déjà créés sans eux)
-    readonly property int epingleesVersion: 2
-    readonly property var epingleesAjoutees: ["aetheros-coffre.desktop", "aetheros-parametres.desktop"]
+        "aetheros-peripheriques.desktop", "aetheros-capture.desktop", "org.kde.konsole.desktop"]
+    // version 1 : la liste ci-dessus ; version 2 : Mots de passe et Paramètres ajoutés (menus déjà créés sans eux) ; version 3 : Périphériques
+    readonly property int epingleesVersion: 3
+    readonly property var epingleesAjoutees: ["aetheros-coffre.desktop", "aetheros-parametres.desktop", "aetheros-peripheriques.desktop"]
 
     Kicker.RootModel {
         id: modeleApplis
