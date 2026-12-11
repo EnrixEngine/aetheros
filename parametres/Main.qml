@@ -2374,7 +2374,7 @@ ApplicationWindow {
             Caption { text: "Pendant le jeu"; Layout.leftMargin: 4 }
             Card {
                 SettingRow {
-                    title: "Indicateur de performances"
+                    title: "Overlay FPS"
                     sub: j.mangohud === false ? "MangoHud n'est pas installé sur ce système"
                        : "Images/s, températures, processeur. En jeu : Maj droite + F12"
                     glyph: "M3.500 14.500l4-5 3 3 6-7.500M13 5h3.500v3.500"
@@ -2383,7 +2383,7 @@ ApplicationWindow {
                 }
                 SettingRow {
                     last: true
-                    title: "Enregistrer et revoir les dernières secondes"
+                    title: "Replay instantané"
                     sub: j.enregistreur ? "GPU Screen Recorder. En jeu : Alt + Z ouvre son menu"
                                         : "GPU Screen Recorder, l'équivalent de la Game Bar"
                     glyph: "M10 6.200a3.800 3.800 0 1 0 0 7.600a3.800 3.800 0 1 0 0-7.600zM10 2.800a7.200 7.200 0 1 0 0 14.400a7.200 7.200 0 1 0 0-14.400z"
@@ -2491,7 +2491,7 @@ ApplicationWindow {
                 }
                 SettingRow {
                     last: true
-                    title: "Compteur sur les icônes de la barre"
+                    title: "Badges sur les icônes"
                     sub: "Le nombre de messages non lus, sur l'icône de l'application"
                     Toggle { visible: n.possible === true; on: n.InTaskManager === true; onToggled: value => backend.setNotification("InTaskManager", value) }
                 }
@@ -3490,13 +3490,13 @@ ApplicationWindow {
                     Label { text: s.firewall ? "Actif" : "Inactif"; color: s.firewall ? win.good : win.amber; font.pixelSize: 13 }
                 }
                 SettingRow {
-                    title: "Système protégé en écriture"
+                    title: "Système en lecture seule"
                     sub: "Les fichiers du système ne peuvent pas être modifiés par un programme"
                     Label { text: "Actif"; color: win.good; font.pixelSize: 13 }
                 }
                 SettingRow {
                     last: true
-                    title: "Cloisonnement des applications"
+                    title: "Sandbox"
                     sub: "Chaque application du système est limitée à ce dont elle a besoin (SELinux)"
                     Label { text: s.selinux ? "Actif" : "Inactif"; color: s.selinux ? win.good : win.amber; font.pixelSize: 13 }
                 }
@@ -3681,26 +3681,26 @@ ApplicationWindow {
             Caption { text: "Fonctionnement"; Layout.leftMargin: 4 }
             Card {
                 SettingRow {
-                    title: "Sans risque"
-                    sub: "La version précédente est conservée : en cas de souci, elle reste disponible au démarrage"
+                    title: "Rollback"
+                    sub: "La version précédente reste disponible au démarrage"
                     glyph: "M10 2.600l5.400 2a.6.6 0 0 1 .4.600v4c0 3.600-2.300 6.300-5.500 7.900a.7.7 0 0 1-.6 0c-3.200-1.600-5.500-4.300-5.500-7.900v-4a.6.6 0 0 1 .4-.600z"
                 }
                 SettingRow {
                     last: true
-                    title: "Vos fichiers et programmes sont conservés"
-                    sub: "Une mise à jour remplace le système, jamais vos documents, vos jeux ni vos réglages"
+                    title: "Données conservées"
+                    sub: "Fichiers, jeux et réglages ne sont jamais touchés"
                     glyph: "M3.400 6.500a2 2 0 0 1 2-2h2.400a1.600 1.600 0 0 1 1.300.6l.6.800a1.600 1.600 0 0 0 1.300.6h3.600a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5.400a2 2 0 0 1-2-2z"
                 }
             }
             Caption { text: "Récupération"; Layout.leftMargin: 4 }
             Card {
                 SettingRow {
-                    title: "Revenir à la version précédente"
+                    title: "Rollback"
                     sub: m.previous && m.previous.version ? (asking === "rollback" ? "Le système redémarrera sur la version " + m.previous.version + ". Vos fichiers ne changent pas."
                                                                                      : "Version " + m.previous.version + (m.previous.date ? " · du " + m.previous.date : ""))
                                                           : "Aucune version précédente pour le moment"
                     glyph: "M4.500 8.500h8a3.500 3.500 0 0 1 0 7H9M7.500 5.500l-3 3 3 3"
-                    Pill { visible: !!(m.previous && m.previous.version) && asking !== "rollback"; text: "Revenir"; onClicked: asking = "rollback" }
+                    Pill { visible: !!(m.previous && m.previous.version) && asking !== "rollback"; text: "Rollback"; onClicked: asking = "rollback" }
                     Pill { visible: asking === "rollback"; text: "Annuler"; onClicked: asking = "" }
                     Pill { visible: asking === "rollback"; text: "Confirmer"; primary: true; onClicked: { asking = ""; backend.rollback() } }
                 }
@@ -3715,7 +3715,7 @@ ApplicationWindow {
                 }
                 SettingRow {
                     last: true
-                    title: "Tout effacer et réinstaller"
+                    title: "Reset complet"
                     sub: "Depuis la clé USB d'AetherOS, option « Effacer le disque » (sauvegardez avant)"
                     glyph: "M10 3v9M6.500 8.500l3.500 3.500 3.500-3.500M4 15.500h12"
                 }

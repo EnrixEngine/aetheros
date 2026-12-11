@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Capture d'écran
+Name=Screen
 Comment=Sélectionner une zone de l'écran : elle est copiée et enregistrée dans Images
 Exec=/usr/libexec/aetheros-capture
 Icon=aetheros-capture

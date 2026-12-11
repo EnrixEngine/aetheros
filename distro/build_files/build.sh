@@ -267,8 +267,8 @@ ajouter_raccourci /usr/share/applications/org.kde.krunner.desktop Meta+R
 ajouter_raccourci /usr/share/applications/org.kde.plasma-systemmonitor.desktop Ctrl+Shift+Esc
 # L'outil de capture porte un nom parlant, dans le menu comme dans ses notifications
 for f in /usr/share/applications/org.kde.spectacle.desktop /usr/share/knotifications6/spectacle.notifyrc; do
-    sed -i -e "s/^Name=Spectacle$/Name=Capture d'écran/" -e "s/^Name\[fr\]=Spectacle$/Name[fr]=Capture d'écran/" "$f"
-    grep -q "^Name=Capture d'écran$" "$f"
+    sed -i -e "s/^Name=Spectacle$/Name=Screen/" -e "s/^Name\[fr\]=Spectacle$/Name[fr]=Screen/" "$f"
+    grep -q "^Name=Screen$" "$f"
 done
 
 # Clic droit du bureau : « Personnaliser » et « Affichage » ouvrent les Paramètres d'AetherOS

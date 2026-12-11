@@ -158,7 +158,7 @@ PlasmoidItem {
                         { icone: "media-playback-start", nom: "Lecteur", action: "lecteur", actif: true },
                         { icone: "internet-web-browser", nom: "Navigateur", action: "aetheros-lancer org.mozilla.firefox" },
                         { icone: "folder", nom: "Fichiers", action: "aetheros-lancer aetheros-fichiers" },
-                        { icone: "applets-screenshooter", nom: "Capture d'écran", action: "aetheros-lancer org.kde.spectacle" },
+                        { icone: "applets-screenshooter", nom: "Screen", action: "aetheros-lancer org.kde.spectacle" },
                         { icone: "smartphone", nom: "Téléphone", action: "aetheros-lancer org.kde.kdeconnect.app" },
                         { icone: "audio-headphones", nom: "Son", action: "systemsettings kcm_pulseaudio" }
                     ]
