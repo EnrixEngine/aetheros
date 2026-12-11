@@ -47,7 +47,7 @@ ApplicationWindow {
         image: "M4.500 4h11A1.500 1.500 0 0 1 17 5.500v9a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14.500v-9A1.500 1.500 0 0 1 4.500 4zM3.500 13.500l3.500-3.500 3 3 2.500-2.500 4 4M12.800 7.100a.9.9 0 1 0 0 1.800.9.9 0 0 0 0-1.800z",
         video: "M4.500 4.500h11A1.500 1.500 0 0 1 17 6v8a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14V6a1.500 1.500 0 0 1 1.500-1.500zM8.500 7.500v5l4.200-2.500z",
         audio: "M8 14.500V5l7-1.500v9.500M8 14.500a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM15 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
-        archive: "M4.500 4h11A1.500 1.500 0 0 1 17 5.500v9a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14.500v-9A1.500 1.500 0 0 1 4.500 4zM10 4v2M10 7.500v1.500M10 10.500v2",
+        archive: "M3.500 4.500h13a.5.5 0 0 1 .5.5v2.500a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5zM4.500 8v7a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V8M8 11h4",
         programme: "M4.500 4h11A1.500 1.500 0 0 1 17 5.500v9a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 14.500v-9A1.500 1.500 0 0 1 4.500 4zM3 7.500h14M6.500 10.500l2 1.500-2 1.500M10.500 13.500h3",
         accueil: "M3.500 9.200L10 3.600l6.500 5.600M5.200 8v7.600a.8.8 0 0 0 .8.8h8a.8.8 0 0 0 .8-.8V8M8.300 16.400v-4.200h3.400v4.200",
         ejecter: "M5.200 11.200L10 5l4.800 6.200zM5.200 14.600h9.600",
@@ -1315,7 +1315,7 @@ ApplicationWindow {
                 MouseArea {
                     id: cadre
                     readonly property Item v: win.e.vue === "icones" ? grille : liste
-                    visible: backend.plusieurs && !win.e.chargement
+                    visible: backend.plusieurs     // pas coupé par une relecture du dossier (la surveillance en déclenche)
                     // il déborde sur les marges du volet : on peut partir du bord, à gauche des pictogrammes comme à droite
                     x: -dossierVue.anchors.leftMargin
                     y: v.y

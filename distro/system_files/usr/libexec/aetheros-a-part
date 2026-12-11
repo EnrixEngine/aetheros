@@ -5,7 +5,14 @@
 # sa propre place dans la session ; lancée d'ailleurs (terminal, fichier .desktop), rien ne change.
 if grep -qs 'plasma-plasmashell' /proc/self/cgroup && command -v systemd-run >/dev/null 2>&1 \
         && systemctl --user show-environment >/dev/null 2>&1; then
-    # code 1 : systemd-run n'a pas pu créer la place, on lance alors sans elle
-    exec setsid -f sh -c 'systemd-run --user --scope --quiet --collect -- "$@"; [ $? -ne 1 ] || exec "$@"' aetheros-a-part "$@"
+    # systemd-run n'a pas pu créer la place : on lance alors sans elle. On le sait à une marque que l'appli
+    # pose dès qu'elle démarre ; sans elle, une appli qui plante (code 1) ne serait pas relancée pour rien.
+    exec setsid -f sh -c '
+m="${XDG_RUNTIME_DIR:-/tmp}/aetheros-a-part.$$"
+systemd-run --user --scope --quiet --collect -- sh -c "touch \"\$0\" && exec \"\$@\"" "$m" "$@"
+code=$?
+[ -e "$m" ] || exec "$@"
+rm -f "$m"
+exit $code' aetheros-a-part "$@"
 fi
 exec "$@"

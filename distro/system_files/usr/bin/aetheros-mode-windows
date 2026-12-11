@@ -45,6 +45,7 @@ Tout est rangé dans ~/.local/share/aetheros/mode-windows (disque virtuel, ident
 """
 import argparse
 import contextlib
+import glob
 import json
 import os
 import re
@@ -103,14 +104,19 @@ INSTALLE_PS1 = r"""$ErrorActionPreference = 'Stop'
 $Host.UI.RawUI.WindowTitle = 'AetherOS - installation'
 $nom = '@NOM@'
 $tout = @TOUT@
+$voisins = @(@VOISINS@)
 $source = '\\tsclient\aetheros'
 $ici = Join-Path $env:SystemDrive 'AetherOS\Installation'
 try {
     Write-Host 'Copie de l''installateur dans Windows...'
     if (Test-Path -LiteralPath $ici) { Remove-Item -LiteralPath $ici -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $ici | Out-Null
-    if ($tout) { Copy-Item -Path (Join-Path $source '*') -Destination $ici -Recurse -Force }
-    else { Copy-Item -LiteralPath (Join-Path $source $nom) -Destination $ici -Force }
+    if ($tout) { Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $ici -Recurse -Force }
+    else {
+        Copy-Item -LiteralPath (Join-Path $source $nom) -Destination $ici -Force
+        # les fichiers posés à côté qui vont avec lui (Setup.dat, .cab, .msi…) : un installateur les cherche près de lui
+        foreach ($v in $voisins) { Copy-Item -LiteralPath (Join-Path $source $v) -Destination $ici -Force -ErrorAction SilentlyContinue }
+    }
     $cible = Join-Path $ici $nom
     Write-Host 'Installation en cours. Cette fenetre se ferme toute seule a la fin.'
     if ($nom -like '*.msi') { Start-Process -FilePath 'msiexec.exe' -ArgumentList ('/i "' + $cible + '"') -WorkingDirectory $ici -Wait }
@@ -316,9 +322,30 @@ def _lu(*chemin):
         return ""
 
 
+def _stockage_ouvert(base):
+    """Une partition d'un disque ou d'une clé USB (dossier sysfs « base ») est-elle ouverte dans AetherOS ?"""
+    noms = set()
+    for chemin in glob.glob(os.path.join(base, "*", "host*", "target*", "*", "block", "*")):
+        noms.add(os.path.basename(chemin))
+    if not noms:
+        return False
+    try:
+        with open("/proc/mounts", encoding="utf-8", errors="replace") as f:
+            for ligne in f:
+                source = ligne.split(" ", 1)[0]
+                if source.startswith("/dev/") and any(re.fullmatch(re.escape(n) + r"p?\d*", source[5:]) for n in noms):
+                    return True
+    except OSError:
+        pass
+    return False
+
+
 def appareils_usb(c=None):
     """Les appareils USB branchés (sans les concentrateurs) et ceux confiés à Windows, même débranchés :
-    [{"id": "vvvv:pppp", "nom", "confie", "branche", "saisie", "noeuds"}]. « saisie » : clavier ou souris."""
+    [{"id": "vvvv:pppp", "nom", "confie", "branche", "saisie", "systeme", "noeuds"}]. « saisie » : clavier ou
+    souris. « systeme » : ce qu'AetherOS utilise lui-même, qu'on ne confie pas à Windows : "bluetooth" (une
+    antenne Bluetooth, la manette et le casque d'AetherOS en dépendent) ou "stockage" (un disque ou une clé dont
+    une partition est ouverte : deux systèmes ne doivent pas écrire dessus à la fois), sinon ""."""
     confies = [i for i in ((config() if c is None else c).get("usb") or []) if USB_ID.match(str(i))]
     vus = {}
     try:
@@ -345,9 +372,12 @@ def appareils_usb(c=None):
         except OSError:
             pass
         saisie = touches and classes == {"03"}
+        systeme = "bluetooth" if "e0" in classes or _lu(base, "bDeviceClass") == "e0" \
+            else "stockage" if "08" in classes and _stockage_ouvert(base) else ""
         a = vus.setdefault(ident, {"id": ident, "nom": nom or ident, "confie": ident in confies, "branche": True,
-                                   "saisie": False, "noeuds": []})
+                                   "saisie": False, "systeme": "", "noeuds": []})
         a["saisie"] = a["saisie"] or saisie
+        a["systeme"] = a["systeme"] or systeme
         try:
             a["noeuds"].append(os.path.join(USB_DEV, f"{int(_lu(base, 'busnum')):03d}", f"{int(_lu(base, 'devnum')):03d}"))
         except ValueError:
@@ -355,7 +385,7 @@ def appareils_usb(c=None):
     noms = (config() if c is None else c).get("usb_noms") or {}
     for ident in confies:
         vus.setdefault(ident, {"id": ident, "nom": noms.get(ident) or ident, "confie": True, "branche": False,
-                               "saisie": False, "noeuds": []})
+                               "saisie": False, "systeme": "", "noeuds": []})
     return sorted(vus.values(), key=lambda a: (not a["confie"], a["nom"].lower()))
 
 
@@ -573,7 +603,7 @@ def etat():
     return {"etat": e, "manque": prerequis() if e == "absent" else "", "conteneur": statut,
             "ram": c.get("ram", ""), "disque": c.get("disque", ""), "ecran": f"http://127.0.0.1:{WEB}/",
             "ressources": a, "machine": m, "mini": MINI, "profils": profils(m), "occupe": occupe(),
-            "usb": [dict({k: u[k] for k in ("id", "nom", "confie", "branche", "saisie")}, windows=u["id"] in tenus)
+            "usb": [dict({k: u[k] for k in ("id", "nom", "confie", "branche", "saisie", "systeme")}, windows=u["id"] in tenus)
                     for u in appareils_usb(c)],
             "logiciels": programmes() or [], "fond": en_fond(c), "actif": actif(c), "elan": c.get("elan") or None,
             "limites": {"avec": limites(True, m, a["disque"]), "sans": limites(False, m, a["disque"])}}
@@ -658,6 +688,12 @@ def confier(idents):
     for i in voulus:
         if i not in connus:
             print(f"L'appareil {i} n'est pas branché.", file=sys.stderr)
+            return 2
+        if connus[i]["systeme"] and not connus[i]["confie"]:
+            print(f"{connus[i]['nom']} est utilisé par AetherOS ("
+                  + ("l'antenne Bluetooth : la manette, le casque et la souris sans fil en dépendent"
+                     if connus[i]["systeme"] == "bluetooth" else "un disque ou une clé ouvert") + ") : il ne se confie pas à Windows.",
+                  file=sys.stderr)
             return 2
         if connus[i]["saisie"] and garde and not connus[i]["confie"]:
             print(f"{connus[i]['nom']} est un clavier ou une souris : il ne répondrait plus dans AetherOS tant que "
@@ -1191,7 +1227,9 @@ def lancer(fichier, installation=False):
     shutil.rmtree(OUTIL, ignore_errors=True)
     os.makedirs(OUTIL, exist_ok=True)
     with open(os.path.join(OUTIL, "installe.ps1"), "w", encoding="utf-8-sig", newline="\r\n") as f:
-        f.write(INSTALLE_PS1.replace("@NOM@", nom.replace("'", "''")).replace("@TOUT@", "$true" if tout else "$false"))
+        voisins = [] if tout else fichiers_voisins(fichier)
+        f.write(INSTALLE_PS1.replace("@NOM@", nom.replace("'", "''")).replace("@TOUT@", "$true" if tout else "$false")
+                .replace("@VOISINS@", ", ".join("'" + v.replace("'", "''") + "'" for v in voisins)))
     # sans liste d'avant, tout ce que Windows contient déjà passerait pour nouveau : on la lui demande d'abord
     connu = os.path.exists(os.path.join(PARTAGE, "programmes.json"))
     if not connu:
@@ -1223,6 +1261,31 @@ def lancer(fichier, installation=False):
         journal("mis au menu après installation : " + ", ".join(e["nom"] for e in neufs))
     print(json.dumps({"ajoutes": [e["nom"] for e in neufs]}, ensure_ascii=False))
     return 0
+
+
+def fichiers_voisins(fichier, maxi=40, poids_maxi=2 * GO):
+    """Quand le dossier est un dossier commun (Téléchargements, Bureau…) on n'y prend pas tout : ce sont des
+    fichiers sans rapport entre eux, et on ne les envoie pas dans Windows. On emporte seulement ceux qui portent
+    le même nom de base que l'installateur (Setup.exe → Setup.dat, Setup.ini…) : il les cherche près de lui."""
+    dossier, nom = os.path.split(fichier)
+    base = os.path.splitext(nom)[0].lower()
+    trouves, poids = [], 0
+    try:
+        noms = sorted(os.listdir(dossier))
+    except OSError:
+        return []
+    for n in noms:
+        chemin = os.path.join(dossier, n)
+        if n == nom or os.path.splitext(n)[0].lower() != base or not os.path.isfile(chemin) or os.path.islink(chemin):
+            continue
+        try:
+            poids += os.path.getsize(chemin)
+        except OSError:
+            continue
+        if len(trouves) >= maxi or poids > poids_maxi:
+            break
+        trouves.append(n)
+    return trouves
 
 
 def dossier_a_emporter(fichier):
@@ -1261,7 +1324,8 @@ def usb():
     """Les appareils USB branchés (à confier à Windows pour les logiciels de périphériques)."""
     for u in appareils_usb():
         suite = [t for t, vrai in (("confié à Windows", u["confie"]), ("débranché", not u["branche"]),
-                                   ("clavier ou souris", u["saisie"])) if vrai]
+                                   ("clavier ou souris", u["saisie"]),
+                                   ("utilisé par AetherOS", bool(u["systeme"]))) if vrai]
         print(f"{u['id']}  {u['nom']}" + (f"  ({', '.join(suite)})" if suite else ""))
     return 0
 

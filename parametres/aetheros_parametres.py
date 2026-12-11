@@ -1537,6 +1537,20 @@ def load_ventilateurs():
 
 
 # --------------------------------------------------------------------------- Programmes Windows
+_TAILLES_PREFIXES = {}       # chemin -> (heure, taille) : « du » sur un préfixe de plusieurs Go prend des dizaines de secondes
+
+
+def taille_prefixe(path):
+    """La taille d'un préfixe Wine, relue au plus toutes les dix minutes (la page se relit toutes les 8 s pendant
+    l'installation de Windows : un « du » à chaque fois occupait le disque pour rien)."""
+    vu = _TAILLES_PREFIXES.get(path)
+    if vu and time.monotonic() - vu[0] < 600:
+        return vu[1]
+    size = sh(["du", "-sb", path], 40)[1].split("\t")[0]
+    _TAILLES_PREFIXES[path] = (time.monotonic(), size)
+    return size
+
+
 def load_windows():
     items = []
     try:
@@ -1547,7 +1561,7 @@ def load_windows():
         path = os.path.join(PREFIXES, name)
         if not os.path.isdir(path):
             continue
-        size = sh(["du", "-sb", path], 40)[1].split("\t")[0]
+        size = taille_prefixe(path)
         try:
             used = time.strftime("%d/%m/%Y", time.localtime(os.path.getmtime(path)))
         except OSError:
@@ -3022,7 +3036,14 @@ class Backend(QObject):
         if action not in ("installer", "demarrer", "arreter", "bureau", "supprimer"):
             return
         if action == "bureau":
-            subprocess.Popen(["aetheros-mode-windows", "bureau"], stdin=subprocess.DEVNULL, start_new_session=True)
+            def bureau():
+                # la page relit l'état quand Windows démarre puis quand son bureau se ferme
+                p = subprocess.Popen(["aetheros-mode-windows", "bureau"], stdin=subprocess.DEVNULL, start_new_session=True)
+                time.sleep(4)
+                self._load("windows")
+                p.wait()
+                self._load("windows")
+            self._thread(bureau)
             return
         textes = {"installer": ("Préparation du mode Windows…", "Windows s'installe en arrière-plan (30 à 60 minutes).",
                                 "Le mode Windows n'a pas pu être préparé."),

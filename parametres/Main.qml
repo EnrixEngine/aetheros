@@ -3092,6 +3092,11 @@ ApplicationWindow {
             readonly property var mode: win.d.windows.mode || {}
             property string asking: ""
             // l'installation dure une demi-heure : la page se relit toute seule pour dire quand Windows est prêt
+            // on revient sur la fenêtre après un redémarrage ou un autre travail : l'état de Windows se relit
+            Connections {
+                target: win
+                function onActiveChanged() { if (win.active && win.visible) backend.refresh("windows") }
+            }
             Timer {
                 objectName: "windowsSuiviInstallation"
                 interval: 8000; repeat: true
@@ -3244,9 +3249,11 @@ ApplicationWindow {
                         delegate: SettingRow {
                             required property var modelData
                             // sécurité : un clavier ou une souris confiés ne répondent plus dans AetherOS
-                            readonly property bool bloque: modelData.saisie && appareils.garde && !modelData.confie
+                            readonly property bool bloque: (modelData.saisie && appareils.garde || !!modelData.systeme) && !modelData.confie
                             title: modelData.nom
                             sub: !modelData.branche ? "Débranché"
+                               : modelData.systeme === "bluetooth" && bloque ? "Antenne Bluetooth : AetherOS s'en sert pour la manette et le casque, elle ne se confie pas à Windows"
+                               : modelData.systeme === "stockage" && bloque ? "Disque ou clé ouvert dans AetherOS : il ne se confie pas à Windows"
                                : bloque ? "Clavier ou souris : désactivez la sécurité, dans les ressources de Windows, pour le confier"
                                : modelData.saisie ? "Clavier ou souris : il ne répondra plus dans AetherOS tant que son logiciel Windows est ouvert" : "Branché"
                             Toggle {

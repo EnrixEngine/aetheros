@@ -339,6 +339,7 @@ class Backend(QObject):
     _mesure = Signal(int, object, bool)
     _lu = Signal(int, object, str)
     _disques_lus = Signal(object)
+    _place_prete = Signal()
     _dit = Signal(str)
     _avance = Signal(str, float)
     _fini = Signal(str)
@@ -386,6 +387,8 @@ class Backend(QObject):
         self._efface_avis.timeout.connect(lambda: self._on_dit(""))
         self._lu.connect(self._on_lu)
         self._disques_lus.connect(self._on_disques)
+        self._places, self._places_en_cours = {}, set()
+        self._place_prete.connect(self.disquesChanged)
         self._dit.connect(self._on_dit)
         self._avance.connect(self._on_avance)
         self._fini.connect(self._on_fini)
@@ -503,16 +506,37 @@ class Backend(QObject):
 
     @Property("QVariantMap", notify=disquesChanged)
     def place(self):
-        """La place du disque où se trouve le dossier affiché."""
+        """La place du disque où se trouve le dossier affiché. Mesurée hors du fil de l'interface : sur un montage
+        réseau qui ne répond plus, la mesure peut attendre longtemps et figerait la fenêtre."""
         if self._lieu in (CEPC,):
             return {}
-        try:
-            a = dans_archive(self._lieu)
-            du = shutil.disk_usage(HOME if self._lieu == CORBEILLE else os.path.dirname(a[0]) if a else self._lieu)
-        except OSError:
-            return {}
-        ratio = 1 - du.free / du.total if du.total else 0
-        return {"texte": f"{P.taille_disque(du.free)} libres sur {P.taille_disque(du.total)}", "ratio": ratio, "plein": ratio >= 0.9}
+        lieu = self._lieu
+        vu = self._places.get(lieu)
+        if vu is None or time.monotonic() - vu[0] > 5:
+            self._mesurer_place(lieu)
+        return vu[1] if vu else {}
+
+    def _mesurer_place(self, lieu):
+        if lieu in self._places_en_cours:
+            return
+        self._places_en_cours.add(lieu)
+
+        def travail():
+            valeur = {}
+            try:
+                a = dans_archive(lieu)
+                du = shutil.disk_usage(HOME if lieu == CORBEILLE else os.path.dirname(a[0]) if a else lieu)
+                ratio = 1 - du.free / du.total if du.total else 0
+                valeur = {"texte": f"{P.taille_disque(du.free)} libres sur {P.taille_disque(du.total)}",
+                          "ratio": ratio, "plein": ratio >= 0.9}
+            except OSError:
+                pass
+            ancien = self._places.get(lieu)
+            self._places[lieu] = (time.monotonic(), valeur)
+            self._places_en_cours.discard(lieu)
+            if ancien is None or ancien[1] != valeur:
+                self._place_prete.emit()
+        threading.Thread(target=travail, daemon=True).start()
 
     @Property(str, notify=avisChanged)
     def avis(self):
