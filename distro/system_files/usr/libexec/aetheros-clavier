@@ -125,24 +125,91 @@ def du_systeme():
     return disposition, trouve("X11 Variant"), trouve("X11 Options")
 
 
-def regler_systeme():
-    """Au démarrage, en root : un système sans disposition en reçoit une, avant l'écran de connexion."""
+def disposition_du_systeme():
+    """(disposition, variante) enregistrées pour le système, sinon devinées d'après la console ou la langue."""
     console = fichier("/etc/vconsole.conf")
-    if re.search(r"^XKBLAYOUT=.", console, re.M) or "XkbLayout" in fichier("/etc/X11/xorg.conf.d/00-keyboard.conf"):
-        return 0
-    disposition, variante = devinee()
-    if not disposition:
-        return 0
-    lignes = [l for l in console.splitlines() if not l.startswith(("XKBLAYOUT=", "XKBVARIANT=", "XKBMODEL="))]
-    lignes += [f"XKBLAYOUT={disposition}", "XKBMODEL=pc105"] + ([f"XKBVARIANT={variante}"] if variante else [])
+    xorg = fichier("/etc/X11/xorg.conf.d/00-keyboard.conf")
+    d = (re.search(r'^XKBLAYOUT="?([a-z0-9_,]+)', console, re.M)
+         or re.search(r'"XkbLayout"\s+"([a-z0-9_,]+)', xorg))
+    v = (re.search(r'^XKBVARIANT="?([a-z0-9_,-]*)', console, re.M)
+         or re.search(r'"XkbVariant"\s+"([a-z0-9_,-]*)', xorg))
+    if d:
+        return d.group(1), (v.group(1) if v else "")
+    return devinee()
+
+
+def regler_ecran_connexion(disposition, variante):
+    """L'écran de connexion (Plasma Login Manager) ne lit pas la session : il prend la disposition de
+    localed, ou à défaut le kxkbrc de son propre compte. Sans cela il est en QWERTY et le mot de passe
+    tapé en AZERTY est refusé (vu en VM le 11 décembre 2026). On écrit donc les deux endroits.
+    Rend True si quelque chose a changé."""
+    change = False
+    xorg = RACINE + "/etc/X11/xorg.conf.d/00-keyboard.conf"
+    if "XkbLayout" not in fichier("/etc/X11/xorg.conf.d/00-keyboard.conf"):
+        texte = ('Section "InputClass"\n        Identifier "system-keyboard"\n'
+                 '        MatchIsKeyboard "on"\n        Option "XkbLayout" "%s"\n' % disposition
+                 + ('        Option "XkbVariant" "%s"\n' % variante if variante else "") + "EndSection\n")
+        try:
+            os.makedirs(os.path.dirname(xorg), exist_ok=True)
+            with open(xorg, "w", encoding="utf-8") as f:
+                f.write(texte)
+            change = True
+        except OSError as e:
+            print(f"00-keyboard.conf non écrit : {e}", file=sys.stderr)
     try:
-        # écrit sur place : le fichier garde son étiquette de sécurité
-        with open(RACINE + "/etc/vconsole.conf", "w", encoding="utf-8") as f:
-            f.write("\n".join(lignes) + "\n")
+        import pwd
+        compte = pwd.getpwnam("plasmalogin")
+    except (ImportError, KeyError):
+        return change
+    dossier = RACINE + os.path.join(compte.pw_dir, ".config")
+    chemin = dossier + "/kxkbrc"
+    import configparser
+    cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    cfg.optionxform = str
+    try:
+        cfg.read(chemin, encoding="utf-8")
+    except (OSError, configparser.Error):
+        cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+        cfg.optionxform = str
+    if not cfg.has_section("Layout"):
+        cfg.add_section("Layout")
+    voulu = {"Use": "true", "LayoutList": disposition, "VariantList": variante}
+    if all(cfg["Layout"].get(k) == v for k, v in voulu.items()):
+        return change
+    cfg["Layout"].update(voulu)
+    try:
+        os.makedirs(dossier, exist_ok=True)
+        with open(chemin, "w", encoding="utf-8") as f:
+            cfg.write(f, space_around_delimiters=False)
+        if not RACINE:
+            os.chown(dossier, compte.pw_uid, compte.pw_gid)
+            os.chown(chemin, compte.pw_uid, compte.pw_gid)
+        return True
     except OSError as e:
-        print(f"disposition du clavier non écrite : {e}", file=sys.stderr)
-        return 1
-    print(f"clavier du système : {disposition} {variante}".strip())
+        print(f"kxkbrc de l'écran de connexion non écrit : {e}", file=sys.stderr)
+        return change
+
+
+def regler_systeme():
+    """Au démarrage, en root : un système sans disposition en reçoit une, avant l'écran de connexion,
+    et l'écran de connexion reçoit la même."""
+    console = fichier("/etc/vconsole.conf")
+    if not (re.search(r"^XKBLAYOUT=.", console, re.M) or "XkbLayout" in fichier("/etc/X11/xorg.conf.d/00-keyboard.conf")):
+        disposition, variante = devinee()
+        if disposition:
+            lignes = [l for l in console.splitlines() if not l.startswith(("XKBLAYOUT=", "XKBVARIANT=", "XKBMODEL="))]
+            lignes += [f"XKBLAYOUT={disposition}", "XKBMODEL=pc105"] + ([f"XKBVARIANT={variante}"] if variante else [])
+            try:
+                # écrit sur place : le fichier garde son étiquette de sécurité
+                with open(RACINE + "/etc/vconsole.conf", "w", encoding="utf-8") as f:
+                    f.write("\n".join(lignes) + "\n")
+            except OSError as e:
+                print(f"disposition du clavier non écrite : {e}", file=sys.stderr)
+                return 1
+            print(f"clavier du système : {disposition} {variante}".strip())
+    disposition, variante = disposition_du_systeme()
+    if disposition and regler_ecran_connexion(disposition, variante):
+        print(f"clavier de l'écran de connexion : {disposition} {variante}".strip())
     return 0
 
 

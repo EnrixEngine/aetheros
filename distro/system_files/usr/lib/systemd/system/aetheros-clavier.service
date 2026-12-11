@@ -2,7 +2,7 @@
 Description=AetherOS : donne une disposition de clavier au système s'il n'en a pas
 # Avant l'écran de connexion et avant que localed lise le réglage : sans disposition, tout le
 # bureau est en clavier américain (vu sur le PC d'Enrix, « X11 Layout: (unset) »).
-Before=display-manager.service systemd-localed.service
+Before=display-manager.service plasmalogin.service systemd-localed.service
 ConditionPathExists=/usr/libexec/aetheros-clavier
 
 [Service]
