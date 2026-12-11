@@ -1655,6 +1655,9 @@ class Backend(QObject):
     displayPendingChanged = Signal()
     darkChanged = Signal()
     _themed = Signal(bool)
+    _theme_verrou = threading.Lock()
+    _theme_voulu = None
+    _theme_en_cours = False
     updateChanged = Signal()
     raiseRequested = Signal()
     _loaded = Signal(str, object)
@@ -2315,27 +2318,53 @@ class Backend(QObject):
     # ---- apparence
     @Slot(str)
     def setTheme(self, mode):
-        """Bascule tout le système (fenêtres, barre, icônes) entre le thème sombre et le thème clair."""
+        """Bascule tout le système (fenêtres, barre, icônes) entre le thème sombre et le thème clair.
+        Un changement redémarre la barre et recalcule le fond sur chaque écran : plusieurs clics de suite ne
+        lancent pas plusieurs changements à la fois (le bureau se figeait une vingtaine de secondes), on garde
+        le dernier thème demandé et on l'applique quand le changement en cours est fini."""
         if mode not in THEMES:
             return
-        package, wallpaper = THEMES[mode]
+        with self._theme_verrou:
+            self._theme_voulu = mode
+            if self._theme_en_cours:
+                return
+            self._theme_en_cours = True
+        self._thread(self._theme_suite)
 
-        def job():
-            self._snapshot()
-            code, _, err = sh(["plasma-apply-lookandfeel", "--apply", package], 60)
-            if code != 0:
-                self._said.emit("Le thème n'a pas pu être appliqué." + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
-            else:
-                # le fond d'écran suit le thème, sauf si l'utilisateur a choisi une autre image
-                current = current_wallpaper()
-                if not current or os.path.basename(current).startswith("AetherOS"):
-                    sh(["plasma-apply-wallpaperimage", os.path.join(WALLPAPERS, wallpaper)])
-                # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
-                sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
-                sh([OUTIL_FONDS, "--attendre"], 90)     # sur plusieurs écrans, la photo continue d'un écran à l'autre
-            self._themed.emit(is_dark())
+    def _theme_suite(self):
+        while True:
+            with self._theme_verrou:
+                mode, self._theme_voulu = self._theme_voulu, None
+                if mode is None:
+                    self._theme_en_cours = False
+                    return
+            try:
+                self._theme_appliquer(mode)
+            except Exception as err:        # un échec ne doit pas bloquer les changements suivants
+                self._said.emit("Le thème n'a pas pu être appliqué. (" + str(err) + ")", "bad")
+
+    def _theme_appliquer(self, mode):
+        package, wallpaper = THEMES[mode]
+        fond = (current_wallpaper() or "").rstrip("/")
+        fond_a_nous = os.path.basename(fond).startswith("AetherOS")
+        if (mode == "sombre") == is_dark() and (not fond_a_nous or fond.endswith(wallpaper)):
+            self._themed.emit(is_dark())            # déjà le bon thème : rien à redémarrer
             self._load("apparence")
-        self._thread(job)
+            return
+        self._snapshot()
+        code, _, err = sh(["plasma-apply-lookandfeel", "--apply", package], 60)
+        if code != 0:
+            self._said.emit("Le thème n'a pas pu être appliqué." + (f" ({err.splitlines()[-1]})" if err else ""), "bad")
+        else:
+            # le fond d'écran suit le thème, sauf si l'utilisateur a choisi une autre image
+            current = current_wallpaper()
+            if not current or os.path.basename(current).startswith("AetherOS"):
+                sh(["plasma-apply-wallpaperimage", os.path.join(WALLPAPERS, wallpaper)])
+            # la barre garde en mémoire les icônes de l'ancien thème : on la recharge
+            sh(["systemctl", "--user", "restart", "plasma-plasmashell.service"], 30)
+            sh([OUTIL_FONDS, "--attendre"], 90)     # sur plusieurs écrans, la photo continue d'un écran à l'autre
+        self._themed.emit(is_dark())
+        self._load("apparence")
 
     # ---- styles (gestionnaire de thèmes)
     def _snapshot(self):

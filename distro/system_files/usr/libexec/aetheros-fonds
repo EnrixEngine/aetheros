@@ -272,10 +272,29 @@ def cadre(source, cx, cy, part, taille, sortie):
     return 0 if garde and recadrer(image, rect, (l, h), sortie) else 1
 
 
+def un_seul_a_la_fois():
+    """Une seule découpe à la fois : lancée en rafale (changements de thème répétés, ouverture de session),
+    elle ouvrirait la grande photo plusieurs fois en même temps (plus de 100 Mo chacune) et le bureau se
+    figerait. Les suivantes attendent leur tour ; le travail déjà fait est gardé (recadrages en cache)."""
+    import fcntl
+    dossier = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    try:
+        verrou = open(os.path.join(dossier, "aetheros-fonds.verrou"), "a")
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        return verrou                               # le verrou tombe quand le programme se termine
+    except OSError:
+        return None
+
+
 def main(args):
     if args[:1] == ["--cadre"] and len(args) == 7:
         return cadre(*args[1:])
-    return poser(attendre="--attendre" in args)
+    verrou = un_seul_a_la_fois()
+    try:
+        return poser(attendre="--attendre" in args)
+    finally:
+        if verrou:
+            verrou.close()
 
 
 if __name__ == "__main__":
