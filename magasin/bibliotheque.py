@@ -220,6 +220,8 @@ def lire_licences(chemin):
     """Les identifiants des applications couvertes par les licences du compte (packageinfo.vdf).
     Lève ValueError ou OSError si le fichier n'est pas compris."""
     possede, maintenant = set(), time.time()
+    if os.path.getsize(chemin) > 64 * 1024 * 1024:     # un vrai fichier fait quelques Mo
+        raise ValueError("packageinfo.vdf anormalement gros")
     with open(chemin, "rb") as f:
         buf = f.read()
     (magie,) = struct.unpack_from("<I", buf, 0)

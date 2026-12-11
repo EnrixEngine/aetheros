@@ -14,6 +14,7 @@ Aucune dépendance : Python 3.8+ standard uniquement.
 import argparse
 import glob
 import json
+import mmap
 import os
 import platform
 import re
@@ -436,8 +437,17 @@ def find_protons():
 # 2. Analyse du .exe (lecture de l'en-tête PE, sans l'exécuter)
 # ---------------------------------------------------------------------------
 def parse_pe(path):
+    """Lit l'en-tête PE sans charger tout le fichier en mémoire (un installateur
+    de jeu peut peser plusieurs Go : sur un PC modeste, le lire en entier
+    ferait swapper toute la machine)."""
     with open(path, "rb") as f:
-        data = f.read()
+        if os.fstat(f.fileno()).st_size == 0:
+            raise ValueError("ce n'est pas un exécutable Windows (fichier vide)")
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return _lire_pe(data)
+
+
+def _lire_pe(data):
     if data[:2] != b"MZ":
         raise ValueError("ce n'est pas un exécutable Windows (signature MZ absente)")
     pe = struct.unpack_from("<I", data, 0x3C)[0]
@@ -495,7 +505,7 @@ def parse_pe(path):
 
     clr = ndd > 14 and struct.unpack_from("<I", data, dd + 14 * 8)[0] != 0
     return {"machine": machine, "is64": is64, "subsystem": subsystem,
-            "imports": sorted(set(imports)), "dotnet": clr, "raw": data}
+            "imports": sorted(set(imports)), "dotnet": clr, "raw": bytes(data[:2_000_000])}
 
 
 # Signatures d'anti-cheat (fichiers dans le dossier du jeu) -> (nom, bloquant ?)
@@ -558,7 +568,19 @@ def analyze_exe(path, rep):
         return
     try:
         pe = parse_pe(path)
-    except (OSError, ValueError, struct.error) as e:
+    except struct.error:
+        rep.add("bad", "Analyse impossible : le fichier est tronqué ou abîmé (téléchargement incomplet ?).")
+        rep.blocking = True
+        return
+    except FileNotFoundError:
+        rep.add("bad", "Analyse impossible : le fichier n'existe plus.")
+        rep.blocking = True
+        return
+    except PermissionError:
+        rep.add("bad", "Analyse impossible : le fichier n'est pas lisible (droits insuffisants).")
+        rep.blocking = True
+        return
+    except (OSError, ValueError) as e:
         rep.add("bad", f"Analyse impossible : {e}")
         rep.blocking = True
         return

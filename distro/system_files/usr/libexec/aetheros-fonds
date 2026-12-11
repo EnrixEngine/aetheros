@@ -167,10 +167,11 @@ def ecrans_du_bureau(app):
     return faits
 
 
-def recadrer(source, rect, taille, sortie):
-    """Écrit dans `sortie` le morceau `rect` de l'image `source` (déjà lue), à la taille de l'écran."""
+def recadrer(source, rect, taille, sortie, facteur=1):
+    """Écrit dans `sortie` le morceau `rect` de l'image `source` (déjà lue, réduite de `facteur`), à la taille
+    de l'écran. `rect` est donné dans la photo entière."""
     from PySide6.QtCore import QRect, Qt
-    x, y, l, h = rect
+    x, y, l, h = [v / facteur for v in rect]
     morceau = source.copy(QRect(round(x), round(y), max(1, round(l)), max(1, round(h))))
     morceau = morceau.scaled(taille[0], taille[1], Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
     provisoire = sortie + ".part"
@@ -180,11 +181,31 @@ def recadrer(source, rect, taille, sortie):
     return True
 
 
-def lire_image(chemin):
+def facteur_de_lecture(travaux):
+    """De combien on peut réduire la photo en la lisant (1, 2, 4 ou 8) sans qu'un écran en manque : `travaux` =
+    [(rectangle de la photo, taille de l'écran)]. Un petit écran (portable) ne prend que le quart de la photo
+    dans sa vraie taille : lue en entier (7680 × 4320 = 130 Mo en mémoire) elle ferait surtout trop travailler un
+    PC modeste ; le décodeur JPEG sait la lire réduite, bien plus vite et avec un tiers de la mémoire."""
+    besoin = 0.0                                    # points de photo gardés par point d'écran, au plus exigeant
+    for (x, y, l, h), (tl, th) in travaux:
+        if l > 0 and h > 0:
+            besoin = max(besoin, tl / l, th / h)
+    facteur = 1
+    while besoin > 0 and facteur < 8 and besoin * facteur * 2 <= 1.0:
+        facteur *= 2
+    return facteur
+
+
+def lire_image(chemin, facteur=1):
+    from PySide6.QtCore import QSize
     from PySide6.QtGui import QImageReader
     QImageReader.setAllocationLimit(0)              # nos photos sont grandes, et ce sont les nôtres
     lecteur = QImageReader(chemin)
     lecteur.setAutoTransform(True)
+    if facteur > 1:
+        taille = lecteur.size()
+        if taille.isValid():
+            lecteur.setScaledSize(QSize(taille.width() // facteur, taille.height() // facteur))
     image = lecteur.read()
     return None if image.isNull() else image
 
@@ -231,12 +252,13 @@ def poser(attendre=False):
         if not os.path.exists(sortie):
             a_faire.append((rect, taille, sortie))
     if a_faire:
-        source = lire_image(reglage["image"])
+        facteur = facteur_de_lecture([(rect, taille) for rect, taille, _ in a_faire])
+        source = lire_image(reglage["image"], facteur)
         if source is None:
             return 1
         os.makedirs(SORTIES, exist_ok=True)
         for rect, taille, sortie in a_faire:
-            if not recadrer(source, rect, taille, sortie):
+            if not recadrer(source, rect, taille, sortie, facteur):
                 return 1
     a_poser = {nom: "file://" + f for nom, f in voulus.items()
                if (actuels.get(nom) or "").replace("file://", "") != f}
