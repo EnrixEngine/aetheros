@@ -15,6 +15,12 @@ Item {
     implicitWidth: rang.implicitWidth + 2 * marge
     implicitHeight: 32
 
+    // où est l'onglet i dans la rangée (pour la faire défiler jusqu'à lui) : { x, w } ou null
+    function geometrie(i) {
+        var t = onglets.itemAt(i)
+        return t ? { x: rang.x + t.x, w: t.width } : null
+    }
+
     function titre(t) { return typeof t === "string" ? t : (t && t.title !== undefined ? t.title : "") }
 
     // la capsule

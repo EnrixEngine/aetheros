@@ -1347,6 +1347,14 @@ def load_peripheriques():
         appareils.append({"nom": nom, "marque": marque, "outils": [
             dict(OUTILS[o], id=o, installe=OUTILS[o].get("flatpak", "") in poses or "flatpak" not in OUTILS[o])
             for o in outils]})
+    # un seul groupe par marque : deux appareils ASUS donnent une rubrique « ASUS » avec leurs deux noms,
+    # et les outils de la marque ne sont proposés qu'une fois
+    groupes = {}
+    for a in appareils:
+        g = groupes.setdefault(a["marque"], {"marque": a["marque"], "noms": [], "outils": []})
+        g["noms"].append(a["nom"])
+        g["outils"] += [o for o in a["outils"] if all(o["id"] != x["id"] for x in g["outils"])]
+    appareils = list(groupes.values())
     vm = verr_maj()
     return {"appareils": appareils, "modeWindows": bool(shutil.which("aetheros-mode-windows")),
             "pointeurs": pointeurs(), "defilements": [{"label": t} for _, t in DEFILEMENTS],

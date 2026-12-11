@@ -859,27 +859,62 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.left: parent.left
                 anchors.leftMargin: scroll.gutter + 4
-                anchors.right: sectionRow.left
+                anchors.right: sectionBox.left
                 anchors.rightMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
-                Label { text: win.current.title; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                Label { id: pageTitre; text: win.current.title; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.fillWidth: true; Layout.minimumWidth: implicitWidth }
                 // masquée plutôt que coupée quand les rubriques prennent la place
                 Label { text: win.current.sub; color: win.inkSoft; font.pixelSize: 13; Layout.fillWidth: true; opacity: implicitWidth <= width + 1 ? 1 : 0 }
             }
             // rubriques de la page : onglets en pilule qui glisse vers la rubrique lue
-            Onglets {
-                id: sectionRow
+            // Beaucoup de rubriques : la rangée garde la place du titre et défile de côté au lieu de passer dessous
+            Item {
+                id: sectionBox
                 // seulement quand la page est assez longue pour défiler : sinon un clic ne mènerait nulle part
                 visible: win.sections.length > 1 && scroll.contentHeight - scroll.height > 60
-                width: visible ? implicitWidth : 0
+                readonly property real place: pagebar.width - (scroll.gutter + 4) - pageTitre.implicitWidth - 20 - (scroll.gutter + 2)
+                width: visible ? Math.max(0, Math.min(sectionRow.implicitWidth, place)) : 0
+                height: sectionRow.implicitHeight
                 anchors.right: parent.right
                 anchors.rightMargin: scroll.gutter + 2
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 10
-                titres: win.sections
-                courant: win.section
-                onChoisi: (i) => win.reveal(i)
+                clip: width < sectionRow.implicitWidth
+                Flickable {
+                    id: sectionDefile
+                    anchors.fill: parent
+                    contentWidth: sectionRow.implicitWidth
+                    contentHeight: height
+                    interactive: contentWidth > width
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.HorizontalFlick
+                    // la rubrique lue reste visible dans la rangée
+                    function montrer() {
+                        if (contentWidth <= width) { contentX = 0; return }
+                        var c = sectionRow.geometrie(win.section)
+                        if (!c) return
+                        if (c.x < contentX) contentX = Math.max(0, c.x - 8)
+                        else if (c.x + c.w > contentX + width) contentX = Math.min(contentWidth - width, c.x + c.w - width + 8)
+                    }
+                    // une fois la rangée remise en place (les rubriques arrivent avec les données de la page)
+                    Connections { target: win; function onSectionChanged() { Qt.callLater(sectionDefile.montrer) } }
+                    Connections { target: win; function onSectionsChanged() { sectionDefile.contentX = 0; Qt.callLater(sectionDefile.montrer) } }
+                    // la molette fait aussi défiler la rangée
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: event => {
+                            var d = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x
+                            sectionDefile.contentX = Math.max(0, Math.min(sectionDefile.contentWidth - sectionDefile.width, sectionDefile.contentX - d))
+                        }
+                    }
+                    Onglets {
+                        id: sectionRow
+                        titres: win.sections
+                        courant: win.section
+                        onChoisi: (i) => win.reveal(i)
+                    }
+                }
             }
         }
 
@@ -2843,12 +2878,17 @@ ApplicationWindow {
                     spacing: 10
                     Caption { text: modelData.marque; Layout.leftMargin: 4 }
                     Card {
-                        SettingRow {
-                            title: modelData.nom
-                            sub: "Branché"
-                            glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800"
-                            glyphTint: win.accentInk
-                            last: modelData.outils.length === 0
+                        Repeater {
+                            model: groupe.modelData.noms
+                            delegate: SettingRow {
+                                required property string modelData
+                                required property int index
+                                title: modelData
+                                sub: "Branché"
+                                glyph: "M10 2.800c-3 0-4.800 2-4.800 5v4.400c0 3 1.800 5 4.800 5s4.800-2 4.800-5V7.800c0-3-1.800-5-4.800-5zM10 5.400v2.800"
+                                glyphTint: win.accentInk
+                                last: groupe.modelData.outils.length === 0 && index === groupe.modelData.noms.length - 1
+                            }
                         }
                         Repeater {
                             model: modelData.outils
@@ -3031,7 +3071,7 @@ ApplicationWindow {
                 visible: appareils.length === 0
                 Empty { text: win.loading ? "Recherche des appareils branchés…" : "Aucun appareil de marque à régler n'est branché." }
             }
-            Caption { text: "Si votre appareil n'est pas reconnu"; Layout.leftMargin: 4 }
+            Caption { text: "Appareil non reconnu"; Layout.leftMargin: 4 }
             Card {
                 SettingRow {
                     last: true
