@@ -1755,6 +1755,8 @@ class Backend(QObject):
         self._busy.discard(page)
         self.dataChanged.emit()
         self.busyChanged.emit()
+        if page == "maj" and isinstance(value, dict) and value.get("restart"):
+            self._verifier_plus_recent()
         if page == "apparence":
             self.fondChanged.emit()
 
@@ -3229,8 +3231,51 @@ class Backend(QObject):
                 dire("uptodate", "Le système est à jour.")
             elif code == 0:
                 dire("done", "La nouvelle version sera active au prochain redémarrage.")
+                self._plus_recent_verifie = True
+                if self._plus_recent():       # une autre version est sortie pendant ce temps
+                    dire("newer", "Une version plus récente est disponible.")
             else:
                 dire("error", re.sub(r"^error:\s*", "", suivi.derniere) or "Aucun détail donné par le système.")
+            self._load("maj")
+        self._thread(job)
+
+    _plus_recent_verifie = False
+
+    def _plus_recent(self):
+        """Vrai quand une version plus récente que celle déjà préparée est disponible (rien n'est téléchargé).
+
+        Comme Windows, qui propose la suite sans attendre le redémarrage : si une autre version est sortie
+        pendant qu'on installait la précédente, on propose de l'installer avant de redémarrer, pour ne
+        redémarrer qu'une fois. Au moindre doute (commande en échec, réponse inattendue), on ne propose rien :
+        « Mettre à jour » reste de toute façon sans danger, rpm-ostree dit s'il n'y a rien de neuf."""
+        code, out, _ = sh(["rpm-ostree", "upgrade", "--check"], 180)
+        return code == 0 and "AvailableUpdate" in out
+
+    def _verifier_plus_recent(self):
+        """Au premier affichage de la page avec une version déjà prête : y en a-t-il une plus récente ?"""
+        if self._plus_recent_verifie or self._upd["state"] in ("running", "newer"):
+            return
+        self._plus_recent_verifie = True
+
+        def job():
+            if self._plus_recent() and self._upd["state"] != "running":
+                self._update.emit("newer", "Une version plus récente est disponible.", -1.0, "", "")
+        self._thread(job)
+
+    @Slot()
+    def chercherPlusRecent(self):
+        """« Chercher une version plus récente » : relance la vérification à la demande."""
+        if self._upd["state"] == "running":
+            return
+        self._plus_recent_verifie = False
+        self._on_update("running", "Recherche d'une version plus récente")
+
+        def job():
+            if self._plus_recent():
+                self._update.emit("newer", "Une version plus récente est disponible.", -1.0, "", "")
+            else:
+                self._update.emit("uptodate", "Aucune version plus récente.", -1.0, "", "")
+            self._plus_recent_verifie = True
             self._load("maj")
         self._thread(job)
 

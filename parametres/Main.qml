@@ -3494,24 +3494,28 @@ ApplicationWindow {
                 SettingRow {
                     implicitHeight: 92
                     last: !running
-                    title: m.restart ? "Une nouvelle version est prête"
+                    title: u.state === "newer" && !running ? "Une version plus récente est disponible"
+                         : m.restart ? "Une nouvelle version est prête"
                          : u.state === "uptodate" ? "AetherOS est à jour"
                          : running ? "Mise à jour en cours"
                          : u.state === "error" ? "La mise à jour n'a pas abouti" : "Version installée"
-                    sub: m.restart ? "Elle sera active après un redémarrage. Vos fichiers ne sont pas modifiés."
+                    sub: u.state === "newer" && !running ? "Installez-la avant de redémarrer : un seul redémarrage suffira."
+                       : m.restart ? "Elle sera active après un redémarrage. Vos fichiers ne sont pas modifiés."
                        : running ? u.text + (u.part < 0 ? "…" : "")
                        : u.state === "error" ? u.text
                        : (m.version ? "Version " + m.version + (m.date ? " · du " + m.date : "") : "Lecture de la version…")
-                    glyph: m.restart ? "M4 10.6l4 4 8-9"
+                    glyph: m.restart && u.state !== "newer" ? "M4 10.6l4 4 8-9"
                          : "M16.5 10a6.5 6.5 0 0 1-11.6 4M3.5 10a6.5 6.5 0 0 1 11.6-4M15.4 3v3.2h-3.2M4.6 17v-3.2h3.2"
-                    glyphTint: u.state === "error" ? win.red : m.restart ? win.good : win.accentInk
+                    glyphTint: u.state === "error" ? win.red : m.restart && u.state !== "newer" ? win.good : win.accentInk
                     Label {
                         visible: running && u.part >= 0
                         text: Math.floor(u.part * 100) + " %"
                         color: win.ink; font.pixelSize: 22; font.weight: Font.DemiBold
                     }
                     Pill { visible: !m.restart && !running; text: "Mettre à jour"; primary: true; onClicked: backend.startUpdate() }
-                    Pill { visible: m.restart === true; text: "Redémarrer"; primary: true; onClicked: backend.restart() }
+                    Pill { visible: m.restart === true && !running && u.state !== "newer"; text: "Chercher une autre version"; onClicked: backend.chercherPlusRecent() }
+                    Pill { visible: m.restart === true && !running && u.state === "newer"; text: "Installer"; primary: true; onClicked: backend.startUpdate() }
+                    Pill { visible: m.restart === true && !running; text: "Redémarrer"; primary: u.state !== "newer"; onClicked: backend.restart() }
                 }
                 // La barre : où en est la mise à jour (le téléchargement en fait les neuf dixièmes, la
                 // préparation de la version le reste), ou un trait qui passe tant qu'on ne le sait pas
