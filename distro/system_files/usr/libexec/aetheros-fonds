@@ -326,7 +326,32 @@ def un_seul_a_la_fois():
         return None
 
 
+def diagnostic():
+    """--etat : ce que l'outil voit (écrans, principal de Qt, barre des tâches, écran choisi, cadrages). Écrit en clair,
+    sans rien changer : de quoi comprendre un fond mal placé sur une disposition inhabituelle."""
+    from PySide6.QtGui import QGuiApplication
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    ecrans = [e for e in ecrans_du_bureau(app) if e["l"] > 0 and e["h"] > 0 and e["nom"]]
+    barre = set()
+    actuels = fonds_actuels([e["nom"] for e in ecrans], barre)
+    for e in ecrans:
+        print("écran", e["nom"], f'{e["l"]}x{e["h"]} en ({e["x"]},{e["y"]})', "x%s" % e["dpr"],
+              "| principal de Qt" if e.get("principal") else "", "| barre des tâches" if e["nom"] in barre else "")
+    if not ecrans:
+        return 1
+    choisi = ecran_principal(ecrans, barre)
+    print("écran qui reçoit la lueur :", ecrans[choisi]["nom"], "(plasmashell répond)" if actuels is not None else "(plasmashell ne répond pas)")
+    reglage = reglages()["sombre"]
+    dim = (7680, 4320)
+    for e, r in zip(ecrans, cadrage([(e["x"], e["y"], e["l"], e["h"]) for e in ecrans], choisi, dim[0], dim[1],
+                                    reglage["centre"], reglage["part"])):
+        print("cadrage", e["nom"], [round(v) for v in r], "(photo 7680x4320, centre %s)" % (reglage["centre"],))
+    return 0
+
+
 def main(args):
+    if args[:1] == ["--etat"]:
+        return diagnostic()
     if args[:1] == ["--cadre"] and len(args) == 7:
         return cadre(*args[1:])
     verrou = un_seul_a_la_fois()
