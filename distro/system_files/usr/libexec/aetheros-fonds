@@ -112,12 +112,14 @@ def bureau(script):
 
 
 LIRE = """
-var noms = %s, lignes = [];
+var noms = %s, lignes = [], sur = [];
+panels().forEach(function (p) { sur.push(p.screen); });
 noms.forEach(function (nom) {
-    var d = desktopForScreen(screenForConnector(nom));
+    var id = screenForConnector(nom);
+    var d = desktopForScreen(id);
     if (!d || d.screen < 0) { return; }
     d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
-    lignes.push(JSON.stringify([nom, String(d.wallpaperPlugin), String(d.readConfig('Image', ''))]));
+    lignes.push(JSON.stringify([nom, String(d.wallpaperPlugin), String(d.readConfig('Image', '')), sur.indexOf(id) >= 0]));
 });
 print('aetheros-fonds\\n' + lignes.join('\\n'));
 """
@@ -137,17 +139,20 @@ print('aetheros-fonds ' + faits);
 """
 
 
-def fonds_actuels(noms):
-    """{écran: image de fond actuelle} pour les écrans qui montrent une image, ou None si le bureau n'est pas là."""
+def fonds_actuels(noms, barre=None):
+    """{écran: image de fond actuelle} pour les écrans qui montrent une image, ou None si le bureau n'est pas là.
+    `barre`, si on en donne un (ensemble), reçoit les écrans qui portent la barre des tâches."""
     dit = bureau(LIRE % json.dumps(noms))
     if dit is None or not dit.startswith("aetheros-fonds"):
         return None
     actuels = {}
     for ligne in dit.splitlines()[1:]:
         try:
-            nom, greffon, image = json.loads(ligne)
+            nom, greffon, image, *reste = json.loads(ligne)
         except ValueError:
             continue
+        if barre is not None and reste and reste[0] is True:
+            barre.add(nom)
         if greffon == "org.kde.image":
             actuels[nom] = image
     return actuels
@@ -165,6 +170,18 @@ def ecrans_du_bureau(app):
         faits.append({"nom": s.name(), "x": g.x(), "y": g.y(), "l": g.width(), "h": g.height(),
                       "dpr": s.devicePixelRatio(), "principal": s is principal or s.name() == principal.name()})
     return faits
+
+
+def ecran_principal(ecrans, barre):
+    """L'indice de l'écran qui reçoit la lueur : celui qui porte la barre des tâches, car c'est l'écran de
+    travail d'Enrix (Qt appelle « principal » le premier écran de la liste, qui n'est pas toujours celui-là :
+    avec deux écrans l'un sur l'autre, la lueur tombait sur l'écran du haut, 12 décembre 2026). S'il y en a
+    plusieurs, le principal de Qt parmi eux ; aucun : le principal de Qt."""
+    qt = next((i for i, e in enumerate(ecrans) if e.get("principal")), 0)
+    avec = [i for i, e in enumerate(ecrans) if e["nom"] in barre]
+    if not avec or qt in avec:
+        return qt
+    return avec[0]
 
 
 def recadrer(source, rect, taille, sortie, facteur=1):
@@ -217,15 +234,16 @@ def poser(attendre=False):
     if not ecrans:
         return 0
     actuels = None
+    barre = set()
     for _ in range(30 if attendre else 1):          # à l'ouverture de session, le bureau met quelques secondes
-        actuels = fonds_actuels([e["nom"] for e in ecrans])
+        actuels = fonds_actuels([e["nom"] for e in ecrans], barre)
         if actuels:
             break
         if attendre:
             time.sleep(2)
     if not actuels:
         return 1 if actuels is None else 0
-    principal = next((i for i, e in enumerate(ecrans) if e.get("principal")), 0)
+    principal = ecran_principal(ecrans, barre)
     mode = mode_de(actuels.get(ecrans[principal]["nom"]))
     if not mode:                                    # l'écran principal porte une image choisie : on ne touche à rien
         return 0
