@@ -15,6 +15,13 @@ VERSION="0.1"
 dnf5 -y install --setopt=install_weak_deps=False python3-pyside6 python3-gobject-base rsms-inter-fonts     clamav clamav-freshclam osslsigncode yara bubblewrap freerdp xcb-util-cursor keepassxc bsdtar
 # les définitions antivirus se téléchargent et se tiennent à jour toutes seules
 systemctl enable clamav-freshclam.service
+# openrgb : l'éclairage RGB de presque toutes les marques, piloté par notre page Périphériques (sans sa fenêtre) ;
+# openrgb-udev-rules : le droit, pour la personne connectée, de parler aux appareils USB. Non bloquant : sans lui, la
+# page n'affiche pas la carte d'éclairage.
+dnf5 -y install --setopt=install_weak_deps=False openrgb openrgb-udev-rules || echo "ATTENTION : openrgb n'a pas pu être installé, éclairage RGB indisponible"
+if [ -f /usr/share/applications/org.openrgb.OpenRGB.desktop ]; then
+    sed -i '/^NoDisplay=/d; 0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' /usr/share/applications/org.openrgb.OpenRGB.desktop
+fi
 dnf5 clean all
 
 # --- Outil de compatibilité Windows
@@ -32,7 +39,7 @@ python3 -m py_compile /usr/share/aetheros/commun/aetheros_commun.py
 # Application Paramètres
 install -d /usr/share/aetheros/parametres
 install -m644 /ctx/parametres/* /usr/share/aetheros/parametres/
-python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr/share/aetheros/parametres/hdr.py /usr/share/aetheros/parametres/maj.py /usr/share/aetheros/parametres/mire.py /usr/share/aetheros/parametres/espace.py
+python3 -m py_compile /usr/share/aetheros/parametres/aetheros_parametres.py /usr/share/aetheros/parametres/hdr.py /usr/share/aetheros/parametres/maj.py /usr/share/aetheros/parametres/mire.py /usr/share/aetheros/parametres/espace.py /usr/share/aetheros/parametres/rgb.py
 
 # Fichiers : notre explorateur (page « Ce PC », dossiers, disques ; s'appuie sur le module des Paramètres)
 install -d /usr/share/aetheros/fichiers
@@ -217,7 +224,7 @@ fi
 # dans Paramètres > Affichage.
 chmod 755 /usr/libexec/aetheros-passage
 python3 -m py_compile /usr/libexec/aetheros-passage
-chmod 755 /usr/libexec/aetheros-fonds /usr/libexec/aetheros-theme-installation
+chmod 755 /usr/libexec/aetheros-fonds /usr/libexec/aetheros-theme-installation /usr/libexec/aetheros-rgb
 python3 -m py_compile /usr/libexec/aetheros-fonds
 python3 -c 'import json; m = json.load(open("/usr/share/kwin/scripts/aetheros-passage/metadata.json")); assert m["KPlugin"]["Id"] == "aetheros-passage"'
 test -s /usr/share/kwin/scripts/aetheros-passage/contents/code/main.js

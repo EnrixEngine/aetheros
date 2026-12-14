@@ -53,6 +53,7 @@ import espace  # noqa: E402
 import hdr  # noqa: E402
 import maj  # noqa: E402
 import raccourcis  # noqa: E402
+import rgb  # noqa: E402
 import reseau  # noqa: E402
 HOME = os.path.expanduser("~")
 PREFIXES = os.path.join(HOME, ".local/share/exedoctor/prefixes")
@@ -1187,17 +1188,15 @@ OUTILS = {
                "role": "Récepteurs, souris et claviers Logitech : batterie, boutons, appairage"},
     "piper": {"nom": "Piper", "flatpak": "org.freedesktop.Piper",
               "role": "Souris de jeu : sensibilité (DPI), boutons, éclairage"},
-    "openrgb": {"nom": "OpenRGB", "flatpak": "org.openrgb.OpenRGB",
-                "role": "Éclairage RGB de presque toutes les marques, au même endroit"},
     "tablette": {"nom": "Tablette graphique", "kcm": "kcm_tablet", "role": "Zone, pression et boutons du stylet"},
     "manette": {"nom": "Reconnue automatiquement", "role": "Manettes : prêtes pour Steam et les jeux, sans rien installer"},
 }
 FABRICANTS = {
-    "046d": ("Logitech", ["solaar", "piper", "openrgb"]), "1532": ("Razer", ["openrgb", "piper"]),
-    "1b1c": ("Corsair", ["openrgb"]), "1038": ("SteelSeries", ["openrgb", "piper"]),
-    "0951": ("HyperX", ["openrgb"]), "03f0": ("HyperX", ["openrgb"]), "0b05": ("ASUS", ["openrgb"]),
-    "1e71": ("NZXT", ["openrgb"]), "3633": ("Glorious", ["openrgb"]), "258a": ("Glorious", ["openrgb"]),
-    "1044": ("Gigabyte", ["openrgb"]), "1462": ("MSI", ["openrgb"]), "0738": ("Mad Catz", ["piper"]),
+    "046d": ("Logitech", ["solaar", "piper"]), "1532": ("Razer", ["piper"]),
+    "1b1c": ("Corsair", []), "1038": ("SteelSeries", ["piper"]),
+    "0951": ("HyperX", []), "03f0": ("HyperX", []), "0b05": ("ASUS", []),
+    "1e71": ("NZXT", []), "3633": ("Glorious", []), "258a": ("Glorious", []),
+    "1044": ("Gigabyte", []), "1462": ("MSI", []), "0738": ("Mad Catz", ["piper"]),
     "056a": ("Wacom", ["tablette"]), "28bd": ("XP-Pen", ["tablette"]), "256c": ("Huion", ["tablette"]),
     "045e": ("Microsoft (Xbox)", ["manette"]), "054c": ("Sony (PlayStation)", ["manette"]),
     "057e": ("Nintendo", ["manette"]), "2dc8": ("8BitDo", ["manette"]), "0f0d": ("Hori", ["manette"]),
@@ -1361,7 +1360,7 @@ def load_peripheriques():
             "clavier": clavier(vm), "clavierPossible": bool(shutil.which("kwriteconfig6")), "verrMaj": vm,
             "verrNum": verr_num(),
             "raccourcis": load_raccourcis(), "touches": [{"label": nom, "cle": cle} for cle, nom, _ in raccourcis.TOUCHES],
-            "imprimantes": imprimantes()}
+            "imprimantes": imprimantes(), "rgb": rgb.etat()}
 
 
 def verr_num():
@@ -2769,6 +2768,56 @@ class Backend(QObject):
                 self._said.emit("La disposition du clavier n'a pas pu être changée.", "bad")
             self._load("peripheriques")
         self._thread(job)
+
+    # Éclairage RGB (voir rgb.py) : un seul réglage pour tous les appareils, appliqué par OpenRGB en coulisse.
+    _rgb_verrou = threading.Lock()
+
+    def _rgb(self, cle, valeur, relire=False):
+        def job():
+            with self._rgb_verrou:                 # une commande d'OpenRGB à la fois
+                ok, message = rgb.changer(cle, valeur)
+            if not ok and message:
+                self._said.emit(message, "bad")
+            if relire or not ok:
+                self._load("peripheriques")
+        self._thread(job)
+
+    @Slot()
+    def rgbChercher(self):
+        def job():
+            with self._rgb_verrou:
+                liste = rgb.chercher_appareils()
+                if liste and rgb.lire_reglage() is not None:
+                    rgb.appliquer(rgb.lire_reglage(), liste)
+            if not liste:
+                self._said.emit("Aucun appareil d'éclairage trouvé. Les appareils USB compatibles sont reconnus ; "
+                                "l'éclairage de la mémoire vive et de certaines cartes mères n'est volontairement pas touché.", "bad")
+            self._load("peripheriques")
+        self._thread(job)
+
+    @Slot(bool)
+    def rgbActif(self, actif):
+        self._rgb("actif", actif, True)
+
+    @Slot(int)
+    def rgbEffet(self, index):
+        self._rgb("effet", rgb.EFFETS[min(max(index, 0), len(rgb.EFFETS) - 1)][0], True)
+
+    @Slot(int)
+    def rgbCouleur(self, index):
+        self._rgb("couleur", rgb.PRESETS[min(max(index, 0), len(rgb.PRESETS) - 1)][0], True)
+
+    @Slot(int)
+    def rgbTeinte(self, valeur):
+        self._rgb("teinte", valeur, True)
+
+    @Slot(int)
+    def rgbLuminosite(self, valeur):
+        self._rgb("luminosite", valeur, False)
+
+    @Slot(str, bool)
+    def rgbExclure(self, nom, exclu):
+        self._rgb("exclure", (nom, exclu), True)
 
     @Slot(bool)
     def setVerrNum(self, allume):

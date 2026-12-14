@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+"""Éclairage RGB : à l'ouverture de session, remet le réglage retenu (voir parametres/rgb.py)."""
+import sys
+
+sys.path.insert(0, "/usr/share/aetheros/parametres")
+import rgb  # noqa: E402
+
+sys.exit(rgb.main(sys.argv[1:]))

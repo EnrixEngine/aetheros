@@ -1,0 +1,10 @@
+[Unit]
+Description=AetherOS : serveur d'OpenRGB (éclairage des appareils)
+# Lancé à la demande par la page Périphériques et par aetheros-rgb --appliquer : jamais au démarrage tout seul.
+ConditionPathExists=/usr/bin/openrgb
+
+[Service]
+# Le serveur scanne les appareils une seule fois ; les commandes qui suivent s'y connectent et répondent vite.
+ExecStart=/usr/bin/openrgb --server --noautoconnect
+Nice=10
+Restart=no

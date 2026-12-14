@@ -2909,6 +2909,74 @@ ApplicationWindow {
                     }
                 }
             }
+            // Éclairage RGB : un réglage pour tous les appareils (OpenRGB en coulisse, voir rgb.py)
+            Caption { visible: rgbCarte.visible; text: "Éclairage RGB"; Layout.leftMargin: 4 }
+            Card {
+                id: rgbCarte
+                readonly property var g: p.rgb || ({})
+                visible: g.present === true
+                SettingRow {
+                    visible: rgbCarte.g.cherches !== true
+                    last: true
+                    title: "Appareils d'éclairage"
+                    sub: "Cherche vos claviers, souris, ventilateurs et cartes mères qui s'éclairent. Quelques secondes"
+                    glyph: "M10 2.500a5 5 0 0 0-3 9v2.500h6V11.500a5 5 0 0 0-3-9zM8 16.500h4"
+                    Pill { text: "Chercher"; primary: true; onClicked: backend.rgbChercher() }
+                }
+                SettingRow {
+                    visible: rgbCarte.g.cherches === true
+                    title: "Éclairage"
+                    sub: "Tous les appareils compatibles, au démarrage aussi"
+                    glyph: "M10 2.500a5 5 0 0 0-3 9v2.500h6V11.500a5 5 0 0 0-3-9zM8 16.500h4"
+                    Toggle { on: rgbCarte.g.actif === true; onToggled: value => backend.rgbActif(value) }
+                }
+                SettingRow {
+                    visible: rgbCarte.g.cherches === true && rgbCarte.g.actif === true
+                    title: "Effet"
+                    Choice { implicitWidth: 220; model: rgbCarte.g.effets || []; current: rgbCarte.g.effet || 0; onPicked: index => backend.rgbEffet(index) }
+                }
+                SettingRow {
+                    visible: rgbCarte.g.cherches === true && rgbCarte.g.actif === true && rgbCarte.g.effet !== 2
+                    title: "Couleur"
+                    Rectangle { width: 22; height: 22; radius: 11; color: rgbCarte.g.apercu || "#00c2ff"; border.width: 1; border.color: win.veil(0.25) }
+                    Choice { implicitWidth: 220; model: rgbCarte.g.presets || []; current: rgbCarte.g.couleur || 0; onPicked: index => backend.rgbCouleur(index) }
+                }
+                SettingRow {
+                    visible: rgbCarte.g.cherches === true && rgbCarte.g.actif === true && rgbCarte.g.effet !== 2 && rgbCarte.g.couleur === 9
+                    title: "Teinte"
+                    Level {
+                        to: 359
+                        value: rgbCarte.g.teinte || 0
+                        onPressedChanged: if (!pressed) backend.rgbTeinte(Math.round(value))
+                    }
+                }
+                SettingRow {
+                    visible: rgbCarte.g.cherches === true && rgbCarte.g.actif === true && rgbCarte.g.effet !== 2
+                    title: "Luminosité"
+                    Level {
+                        from: 1
+                        value: rgbCarte.g.luminosite || 100
+                        onPressedChanged: if (!pressed) backend.rgbLuminosite(Math.round(value))
+                    }
+                }
+                Repeater {
+                    model: rgbCarte.g.cherches === true ? (rgbCarte.g.appareils || []) : []
+                    delegate: SettingRow {
+                        required property var modelData
+                        title: modelData.nom
+                        sub: modelData.type + (modelData.effets.length === 0 ? " · effets non reconnus" : "")
+                        Toggle { on: modelData.inclus === true; onToggled: value => backend.rgbExclure(modelData.nom, !value) }
+                    }
+                }
+                SettingRow {
+                    visible: rgbCarte.g.cherches === true
+                    last: true
+                    title: "Chercher à nouveau"
+                    sub: "Après avoir branché un appareil. L'éclairage de la mémoire vive et de certaines cartes mères n'est volontairement pas touché"
+                    Pill { text: "Chercher"; onClicked: backend.rgbChercher() }
+                }
+            }
+
             Caption { visible: clavierCarte.visible; text: "Clavier"; Layout.leftMargin: 4 }
             Card {
                 id: clavierCarte

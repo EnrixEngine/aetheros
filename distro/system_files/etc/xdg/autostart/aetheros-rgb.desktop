@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AetherOS - éclairage RGB
+Exec=/usr/libexec/aetheros-rgb --appliquer
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2
