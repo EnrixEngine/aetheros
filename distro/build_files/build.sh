@@ -173,6 +173,10 @@ systemctl enable aetheros-demarrage.service
 chmod 755 /usr/libexec/aetheros-ventilateurs
 python3 -m py_compile /usr/libexec/aetheros-ventilateurs
 systemctl enable aetheros-ventilateurs.service
+# L'écran de connexion reçoit la disposition des écrans de la session (sinon plusieurs écrans s'y recouvrent)
+chmod 755 /usr/libexec/aetheros-ecran-connexion
+python3 -m py_compile /usr/libexec/aetheros-ecran-connexion
+systemctl enable aetheros-ecran-connexion.service
 # Un système sans disposition de clavier en reçoit une au démarrage (voir aetheros-clavier --systeme)
 systemctl enable aetheros-clavier.service
 # Ctrl+Alt comme AltGr dans toutes les applications, navigateurs compris : keyd, construit à l'étape

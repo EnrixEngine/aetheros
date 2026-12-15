@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+"""Disposition des écrans pour l'écran de connexion (Plasma Login Manager).
+
+L'écran de connexion tourne sous son propre compte (« plasmalogin ») avec son propre KWin, qui ne
+connaît pas la disposition des écrans réglée dans la session. Sans elle, sur un PC à plusieurs écrans de
+définitions différentes, les écrans se recouvrent : chaque écran montre l'écran de connexion de tous les
+autres, décalé (deux horloges côte à côte, un avatar net et un fantôme), vu sur le PC d'Enrix le
+15 décembre 2026 au premier démarrage. KDE ne règle cela que par le bouton « Appliquer les réglages de
+Plasma » de sa page Écran de connexion, qui copie ~/.config/kwinoutputconfig.json chez plasmalogin.
+
+Cet outil fait cette copie tout seul, au démarrage, avant l'écran de connexion (en root) :
+  - la disposition la plus récente parmi celles des comptes de la machine ;
+  - à défaut (premier démarrage, personne ne s'est encore connecté), celle de la session
+    d'installation, déposée par l'installateur dans /var/lib/aetheros/ecrans-installation.json.
+
+    aetheros-ecran-connexion          copie si besoin (service aetheros-ecran-connexion.service)
+    aetheros-ecran-connexion --etat   affiche la source choisie, sans rien écrire
+
+AETHEROS_RACINE préfixe tous les chemins (essais hors machine).
+"""
+import json
+import os
+import pwd
+import sys
+
+RACINE = os.environ.get("AETHEROS_RACINE", "").rstrip("/")
+NOM = "kwinoutputconfig.json"
+INSTALLATION = "/var/lib/aetheros/ecrans-installation.json"
+
+
+def lire(chemin):
+    """Le texte d'une disposition de KWin, ou None si le fichier manque ou n'en est pas une."""
+    try:
+        with open(RACINE + chemin, encoding="utf-8") as f:
+            texte = f.read()
+        donnees = json.loads(texte)
+    except (OSError, ValueError):
+        return None
+    # [{"name": "outputs", "data": [...]}, {"name": "setups", "data": [...]}]
+    if not isinstance(donnees, list) or not any(isinstance(d, dict) and d.get("name") == "setups" for d in donnees):
+        return None
+    return texte
+
+
+def comptes():
+    """Les comptes de personnes (pas les comptes du système)."""
+    for p in pwd.getpwall():
+        if 1000 <= p.pw_uid < 60000 and not p.pw_shell.endswith(("nologin", "false")):
+            yield p
+
+
+def source():
+    """(chemin, texte) de la disposition à donner à l'écran de connexion, ou (None, None)."""
+    choix = []
+    for p in comptes():
+        chemin = os.path.join(p.pw_dir, ".config", NOM)
+        texte = lire(chemin)
+        if texte is not None:
+            choix.append((os.stat(RACINE + chemin).st_mtime, chemin, texte))
+    if choix:
+        _, chemin, texte = max(choix)
+        return chemin, texte
+    texte = lire(INSTALLATION)
+    return (INSTALLATION, texte) if texte is not None else (None, None)
+
+
+def main():
+    try:
+        compte = pwd.getpwnam("plasmalogin")
+    except KeyError:
+        print("pas de compte plasmalogin : l'écran de connexion n'est pas celui de Plasma, rien à faire")
+        return 0
+    chemin, texte = source()
+    if "--etat" in sys.argv:
+        print(json.dumps({"source": chemin}))
+        return 0
+    if texte is None:
+        print("aucune disposition d'écrans connue pour l'instant")
+        return 0
+    dossier = RACINE + os.path.join(compte.pw_dir, ".config")
+    cible = os.path.join(dossier, NOM)
+    try:
+        with open(cible, encoding="utf-8") as f:
+            if f.read() == texte:
+                print(f"écran de connexion déjà à jour ({chemin})")
+                return 0
+    except OSError:
+        pass
+    os.makedirs(dossier, mode=0o755, exist_ok=True)
+    provisoire = cible + ".aetheros"
+    with open(provisoire, "w", encoding="utf-8") as f:
+        f.write(texte)
+    if not RACINE:
+        os.chown(dossier, compte.pw_uid, compte.pw_gid)
+        os.chown(provisoire, compte.pw_uid, compte.pw_gid)
+    os.chmod(provisoire, 0o644)
+    os.replace(provisoire, cible)
+    print(f"disposition des écrans de {chemin} donnée à l'écran de connexion")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

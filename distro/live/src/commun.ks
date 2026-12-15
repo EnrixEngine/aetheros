@@ -113,6 +113,17 @@ if [ -s /tmp/aetheros_installation/retrait-installateur.json ]; then
         echo "partition de l'installateur notée pour retrait dans $var/lib/aetheros"
     done
 fi
+# Disposition des écrans de la session d'installation : l'écran de connexion la reçoit dès le premier
+# démarrage (aetheros-ecran-connexion). Sans elle, plusieurs écrans s'y recouvrent (horloges dédoublées).
+ecrans=/home/liveuser/.config/kwinoutputconfig.json
+if [ -s "$ecrans" ]; then
+    for var in /mnt/sysroot/ostree/deploy/*/var /mnt/sysimage/ostree/deploy/*/var; do
+        [ -d "$var" ] || continue
+        mkdir -p "$var/lib/aetheros"
+        install -m 644 "$ecrans" "$var/lib/aetheros/ecrans-installation.json"
+        echo "disposition des écrans déposée dans $var/lib/aetheros"
+    done
+fi
 # Journaux de l'installation, gardés pour le rapport d'essai
 for var in /mnt/sysroot/ostree/deploy/*/var /mnt/sysimage/ostree/deploy/*/var; do
     [ -d "$var" ] || continue

@@ -1,0 +1,14 @@
+[Unit]
+Description=AetherOS : donne la disposition des écrans à l'écran de connexion
+# Sans elle, plusieurs écrans de définitions différentes se recouvrent à l'écran de connexion
+# (horloges et avatars dédoublés, vu sur le PC d'Enrix le 15 décembre 2026).
+Before=display-manager.service plasmalogin.service
+After=local-fs.target systemd-sysusers.service systemd-tmpfiles-setup.service
+ConditionPathExists=/usr/libexec/aetheros-ecran-connexion
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aetheros-ecran-connexion
+
+[Install]
+WantedBy=multi-user.target
