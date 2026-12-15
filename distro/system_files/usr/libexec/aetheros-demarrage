@@ -42,6 +42,13 @@ if loadfont $prefix/themes/aetheros/terminal.pf2 ; then
     loadfont $prefix/themes/aetheros/inter-32.pf2
     set theme=$prefix/themes/aetheros/theme.txt
     export theme
+else
+    # Secure Boot actif : GRUB refuse les polices non signées, donc pas de thème graphique. Le menu
+    # texte prend au moins les couleurs d'AetherOS (fond noir, sélection cyan).
+    set color_normal=dark-gray/black
+    set color_highlight=black/cyan
+    set menu_color_normal=light-gray/black
+    set menu_color_highlight=black/light-cyan
 fi
 # AetherOS : menu de démarrage (fin)
 CFG
@@ -64,7 +71,10 @@ bloc=""
 tmp="$(mktemp -d)"
 while read -r chemin uuid; do
     [ -n "$chemin" ] && [ -n "$uuid" ] || continue
-    point="$(findmnt -n -o TARGET --source "$chemin" 2>/dev/null | head -n1)"
+    # findmnt répond 1 quand la partition n'est pas montée : sans « || : », set -e arrêtait tout le
+    # script sur la partition EFI de Windows posée sur un autre disque (non montée), et Windows
+    # n'arrivait jamais au menu (vu sur le PC d'Enrix : Windows sur un disque, AetherOS sur l'autre).
+    point="$(findmnt -n -o TARGET --source "$chemin" 2>/dev/null | head -n1 || :)"
     monte=0
     if [ -z "$point" ]; then
         mount -o ro "$chemin" "$tmp" 2>/dev/null || continue
@@ -83,9 +93,10 @@ menuentry 'Windows' --class windows --class os {
     search --no-floppy --fs-uuid --set=root $uuid
     chainloader /EFI/Microsoft/Boot/bootmgfw.efi
 }
-# Deux systèmes sur ce PC : le menu reste affiché le temps de choisir (une seconde d'origine)
+# Deux systèmes sur ce PC : le menu reste affiché 30 secondes pour choisir (une seconde d'origine).
+# Une touche arrête le compte à rebours ; sans rien toucher, AetherOS démarre.
 set timeout_style=menu
-set timeout=5
+set timeout=30
 $fin
 CFG
 )
